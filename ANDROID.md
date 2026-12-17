@@ -30,7 +30,7 @@ mkdir "$HOME/spoolpilot-tls" && openssl req -x509 -newkey rsa:3072 -nodes -days 
 python3 server.py --share 192.168.1.50 --cert "$HOME/spoolpilot-tls/server.pem" --key "$HOME/spoolpilot-tls/server.key"
 ```
 
-Użyj prywatnego IPv4 komputera lub Pi. Nie udostępniaj portu 8443 w internecie. Przeglądarkę administracyjną otwórz lokalnie. W sekcji „Parowanie telefonu” wybierz „Utwórz link”. Przekaż go prywatnie na telefon. W aplikacji rozwiń „Magazyn serwera”, wklej link i wybierz „Połącz”. Link zawiera odcisk certyfikatu i jednorazowy sekret, wygasa po pięciu minutach. Każdy nowy link unieważnia poprzedni niewykorzystany link.
+Użyj prywatnego IPv4 komputera lub Pi. Nie udostępniaj portu 8443 w internecie. Przeglądarkę administracyjną otwórz lokalnie. W ustawieniach, w sekcji „Parowanie telefonu”, wybierz „Utwórz link”. Przekaż go prywatnie na telefon. W ustawieniach aplikacji rozwiń „Magazyn serwera”, wklej link i wybierz „Połącz”. Link zawiera odcisk certyfikatu i jednorazowy sekret, wygasa po pięciu minutach. Każdy nowy link unieważnia poprzedni niewykorzystany link.
 
 „Odśwież” pobiera aktualny stan aktywnych szpul. Zmiany lokalne telefonu pozostają w oddzielnej bazie. „Zapomnij” usuwa zapisany dostęp na telefonie. „Cofnij wszystkie dostępy” w panelu komputera lub restart serwera unieważnia sesje po stronie serwera. Na telefonie pozostaje prywatna kopia ostatnio odebranych danych do pracy bez połączenia. Cofnięcie dostępu nie usuwa tej kopii. Użyj „Zapomnij”, aby usunąć ją z telefonu.
 

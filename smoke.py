@@ -27,6 +27,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert not p.locator('#readings').inner_text()
     server.monitor.connection('disabled')
     p.reload()
+    p.click('#plan')
     p.click('#slice summary')
     model = project({'Metadata/plate_1.gcode':'; filament used [g] = 900',
                      'Metadata/plate_2.gcode':'; filament used [g] = 125, 6.5'})
@@ -37,6 +38,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.get_by_text('Użyj T0 · 125 g').click()
     assert p.input_value('#need')=='125'
     p.click('#slice > summary')
+    p.click('#stock')
     p.click('#add')
     p.fill('dialog [name=name]','PLA biały')
     p.select_option('dialog [name=slot]','A1')
@@ -46,7 +48,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.fill('dialog [name=tare]','184')
     assert p.input_value('dialog [name=grams]')=='608'
     p.click('form .accent')
-    p.get_by_text('Liczba kopii przy tej rezerwie: 4').wait_for()
+    p.locator('#items article').wait_for()
     p.click('#labels summary')
     image = p.locator('#sample svg').screenshot()
     p.set_input_files('#labelPhoto',dict(name='qr.png',mimeType='image/png',buffer=image))
@@ -61,6 +63,8 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
         assert 'SP-1' in html and '<svg' in html and 'spoolpilot://' not in html
         assert ('size:50mm 25mm' if paper=='roll' else 'size:A4') in html
     p.click('#labels summary')
+    p.click('#plan')
+    p.get_by_text('Liczba kopii przy tej rezerwie: 4').wait_for()
     p.get_by_label('Do serii · SP-1').check()
     p.select_option('#unit','m')
     p.fill('#need','10')
@@ -70,13 +74,21 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
     p.select_option('#unit','g')
     p.fill('#need','125')
+    p.click('#stock')
+    p.check('#archived')
+    p.locator('.empty').wait_for()
+    p.click('#plan')
+    p.get_by_label('Do serii · SP-1').wait_for()
+    assert p.get_by_label('Do serii · SP-1').is_checked()
     p.click('#unpick')
+    p.click('#stock')
+    p.uncheck('#archived')
     p.get_by_text('Rozlicz wydruk').click()
     p.fill('dialog [name=title]','Model')
     p.click('form .accent')
-    p.get_by_text('483 g',exact=True).wait_for()
+    p.locator('#items').get_by_text('483 g',exact=True).wait_for()
     p.reload()
-    p.get_by_text('483 g',exact=True).wait_for()
+    p.locator('#items').get_by_text('483 g',exact=True).wait_for()
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
     p.click('#log')
     p.get_by_text('Model', exact=True).wait_for()
@@ -131,23 +143,27 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     card.locator('summary').click()
     card.locator('[name=quantity]').fill('3')
     card.get_by_text('Dodaj do zakupów').click()
+    p.click('#workTab')
     p.get_by_text('Zakupy (1) · Aktywne suszenie (0)').wait_for()
-    p.click('#workSummary')
     p.click('#orders summary')
     p.fill('#orders [name=quantity]','2')
     p.click('#orders details button')
     p.get_by_text('Szpula · do odbioru 1 szt.').wait_for()
     assert p.locator('#items article').count()==4
+    p.click('#stock')
     first=p.locator('#items article').first
     first.locator('summary').click()
     first.locator('[name=minutes]').fill('60')
     first.locator('[name=temperature]').fill('42')
     first.get_by_text('Uruchom minutnik').click()
+    p.click('#workTab')
     p.get_by_text('Zakupy (1) · Aktywne suszenie (1)').wait_for()
     p.reload()
-    p.click('#workSummary')
+    p.click('#workTab')
     p.locator('#sessions').get_by_text('Zakończ',exact=True).click()
     p.locator('#sessions').get_by_text('Zakończono',exact=False).wait_for()
+    p.click('#settings')
+    p.select_option('#theme','dark')
     p.click('#recovery summary')
     with p.expect_download() as download:
         p.click('#backup')
@@ -157,16 +173,31 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert p.locator('#restoreBackup').is_hidden()
     server.DB = tmp+'/fresh.sqlite'
     p.reload()
+    p.click('#settings')
+    assert p.input_value('#theme')=='dark'
     p.click('#recovery summary')
     p.set_input_files('#backupFile',backup)
     p.get_by_text('Możesz odtworzyć tę kopię.',exact=False).wait_for()
     p.once('dialog',lambda dialog:dialog.accept())
     with p.expect_navigation():
         p.click('#restoreBackup')
+    p.click('#workTab')
     p.get_by_text('Zakupy (1) · Aktywne suszenie (0)').wait_for()
     assert p.locator('#items article').count()==4
     p.click('#log')
     p.get_by_text('Dwie szpule',exact=True).wait_for()
+    for width in (375,1280):
+        p.set_viewport_size(dict(width=width,height=812))
+        for tab in ('stock','plan','workTab','log','settings'):
+            p.click('#'+tab)
+            assert p.locator('nav [aria-current]').get_attribute('id')==tab
+            assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),(width,tab)
+    p.emulate_media(color_scheme='light')
+    assert p.locator('html').get_attribute('data-theme')=='dark'
+    p.select_option('#theme','auto')
+    p.wait_for_selector('html[data-theme=light]')
+    p.emulate_media(color_scheme='dark')
+    p.wait_for_selector('html[data-theme=dark]')
     assert not errors, errors
     browser.close()
     http.shutdown()

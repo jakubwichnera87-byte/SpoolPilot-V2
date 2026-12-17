@@ -34,7 +34,7 @@ public class StandaloneTest {
         org.junit.Assume.assumeNotNull(link);
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#join')?.onclick");
-            evaluate(app,"document.querySelector('#pairing').open=true");
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#pairing').open=true");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
             evaluate(app,"document.querySelector('#secret').value="+org.json.JSONObject.quote(link)+
                 ";document.querySelector('#join').click()");
@@ -45,7 +45,7 @@ public class StandaloneTest {
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 1')");
             app.recreate();
             waitUntil(app,"!!document.querySelector('#join')?.onclick");
-            evaluate(app,"document.querySelector('#pairing').open=true");
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#pairing').open=true");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 1')");
             evaluate(app,"document.querySelector('#sync').click()");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('zapisano 1')");

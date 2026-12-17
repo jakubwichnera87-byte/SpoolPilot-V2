@@ -48,14 +48,23 @@ function drawPlan(){
 }
 $('#unpick').onclick=()=>{selectedReels.clear();draw()}
 function draw() {
-  $('#series').hidden=$('#archived').checked
+  const archive=document.body.dataset.view==='stock' && $('#archived').checked
   const q = $('#search').value.toLowerCase().trim()
   drawPlan()
-  const list = reels.filter(r=>r.archived===$("#archived").checked && (/^sp-\d+$/.test(q)?q==='sp-'+r.id:[r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q)))
+  const list = reels.filter(r=>r.archived===archive && (/^sp-\d+$/.test(q)?q==='sp-'+r.id:[r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q)))
   labels(list)
-  $('#summary').textContent = list.length+' szpul · '+Number(sum(list,r=>r.grams).toFixed(2))+' g · '+money(sum(list,r=>Math.round(r.price*r.grams/1000)))
+  $('#total').textContent=list.length
+  $('#weight').textContent=Number(sum(list,r=>r.grams).toFixed(2)).toLocaleString('pl-PL')+' g'
+  $('#value').textContent=money(sum(list,r=>Math.round(r.price*r.grams/1000)))
   $('#items').replaceChildren()
-  if (!list.length) $('#items').append(node('p',reels.length?'Brak wyników.':'Dodaj pierwszą szpulę, aby sprawdzić, na ile wydruków wystarczy.'))
+  if (!list.length) {
+    const empty=node('div','')
+    empty.className='empty'
+    empty.append($('header b svg').cloneNode(true),
+      node('h2',q?'Brak wyników':archive?'Archiwum jest puste':'Dodaj pierwszą szpulę'),
+      node('p',q?'Zmień zapytanie lub wyczyść wyszukiwanie.':archive?'Tutaj znajdziesz zarchiwizowane szpule.':'W magazynie podaj materiał i masę filamentu. Planer obliczy, na ile wydruków wystarczy.'))
+    $('#items').append(empty)
+  }
   for (const r of list) {
     const card = node('article','')
     const dot = node('i','')
@@ -76,9 +85,14 @@ function draw() {
       drawPlan()
     }
     choice.append(pick,' Do serii · SP-'+r.id)
+    const copiesText=node('p','Liczba kopii przy tej rezerwie: '+copies)
+    copiesText.className=choice.className='planning'
+    const actions=node('div','')
+    actions.className='actions'
+    actions.append(job,edit)
     card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')),
       node('h2',r.material+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
-      node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,node('p','Liczba kopii przy tej rezerwie: '+copies),job,edit)
+      node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,copiesText,actions)
     const toggle=node('button',r.archived?'Przywróć':'Archiwizuj')
     toggle.onclick=async()=>{
       if(!r.archived&&!confirm('Przenieść SP-'+r.id+' do archiwum i zwolnić podajnik?')) return
@@ -91,7 +105,8 @@ function draw() {
       }catch(e){$('#error').textContent=e.message}
     }
     if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',r.material+' · '+r.name),node('p',r.grams+' g'))
-    card.append(toggle)
+    if(r.archived) card.append(toggle)
+    else actions.append(toggle)
     supply.tools(card,r)
     $('#items').append(card)
   }
@@ -243,8 +258,34 @@ fields.grams.oninput=()=>$('#gross').value=''
 $('#remove').onclick=()=>{if(confirm('Usunąć szpulę? Historia wydruków pozostanie.'))save('delete')}
 $('#add').onclick=()=>openForm('add')
 $('#cancel').onclick=()=>modal.close()
-$('#stock').onclick=()=>{$('#inventory').hidden=false;$('#history').hidden=true;refresh()}
-$('#log').onclick=()=>{$('#inventory').hidden=true;$('#history').hidden=false;refresh()}
+const views={stock:'#inventory',plan:'#inventory',log:'#history',workTab:'#workshop',settings:'#preferences'}
+for(const button of document.querySelectorAll('nav button')){
+  button.onclick=()=>{
+    const view=button.id
+    document.body.dataset.view=view
+    $('nav [aria-current]').removeAttribute('aria-current')
+    button.setAttribute('aria-current','page')
+    for(const panel of new Set(Object.values(views))) $(panel).hidden=panel!==views[view]
+    $('#inventory h1').textContent=view==='plan'?'Planer wydruku':'Szpule'
+    window.scrollTo(0,0)
+    if(view==='stock'||view==='plan'||view==='log') refresh()
+  }
+}
+const theme=$('#theme')
+const systemDark=matchMedia('(prefers-color-scheme: dark)')
+function setTheme(){
+  document.documentElement.dataset.theme=theme.value==='auto'?(systemDark.matches?'dark':'light'):theme.value
+}
+systemDark.addEventListener('change',setTheme)
+try {
+  const saved=localStorage.getItem('theme')
+  if(['light','dark'].includes(saved)) theme.value=saved
+} catch {}
+setTheme()
+theme.onchange=()=>{
+  setTheme()
+  try {localStorage.setItem('theme',theme.value)} catch {}
+}
 $('#archived').onchange=draw
 $('.filters').oninput=draw
 $('#selection').oninput=drawHistory

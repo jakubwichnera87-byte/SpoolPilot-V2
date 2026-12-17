@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
         });
         setContentView(view);
         WebSettings settings = view.getSettings();
+        settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setJavaScriptEnabled(true);

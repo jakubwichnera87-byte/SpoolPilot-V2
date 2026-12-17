@@ -31,7 +31,7 @@ Testy logiki analizy i eksportu uruchom przez `node analysis.test.mjs` (sprawdzo
 
 ## Plan serii
 
-W magazynie wybierz jednostkę i podaj zużycie jednej kopii razem z odpadem, liczbę sztuk i rezerwę w gramach na każdej szpuli. Zaznacz „Do serii” przy zgodnych szpulach. Wyszukiwanie nie usuwa wyboru. Przed drukowaniem sprawdź listę identyfikatorów, kolory oraz profile.
+W zakładce „Planer” wybierz jednostkę i podaj zużycie jednej kopii razem z odpadem, liczbę sztuk i rezerwę w gramach na każdej szpuli. Zaznacz „Do serii” przy zgodnych szpulach. Wyszukiwanie nie usuwa wyboru. Przed drukowaniem sprawdź listę identyfikatorów, kolory oraz profile.
 
 Dla metrów wpisz średnicę i gęstość z karty materiału. Plan zaokrągla zużycie jednej sztuki w górę do pełnego grama. Każda kopia mieści się na jednej szpuli. Plan zaczyna od szpuli o największej liczbie możliwych kopii, by ograniczyć liczbę zmian. Koszt obejmuje materiał dla zaplanowanych sztuk. Rozliczenie rzeczywistego zużycia jest oddzielne.
 
@@ -118,7 +118,7 @@ Grafika i dekodowanie działają lokalnie. Plik `web/qr.mjs` zawiera qrcode-gene
 
 ## Zakupy i suszenie
 
-Rozwiń „Zakupy i suszenie” na karcie szpuli. Wpisz masę netto pojedynczego opakowania i liczbę sztuk. Zaznacz, czy kupujesz wkład. W panelu nad magazynem sprawdzisz łączny zapas aktywnych szpul każdego materiału względem wpisanego progu. Lista zakupów jest lokalna. Żadne zamówienie nie trafia do sklepu.
+Rozwiń „Zakupy i suszenie” na karcie szpuli. Wpisz masę netto pojedynczego opakowania i liczbę sztuk. Zaznacz, czy kupujesz wkład. W zakładce „Warsztat” sprawdzisz łączny zapas aktywnych szpul każdego materiału względem wpisanego progu. Lista zakupów jest lokalna. Żadne zamówienie nie trafia do sklepu.
 
 Przy odbiorze podaj rzeczywistą liczbę opakowań, masę jednej sztuki, cenę za kg, tarę i lokalizację. Każde odebrane opakowanie tworzy oddzielną szpulę bez przypisania do podajnika. Reszta pozostaje na liście. Przy wkładach uzupełnij tarę użytej szpuli. Jednorazowo przyjmiesz maksymalnie 100 sztuk.
 
@@ -128,7 +128,7 @@ Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje za
 
 ## Kopia i odtwarzanie V2
 
-1. Zakończ rozliczanie wydruków i zsynchronizuj oczekujące zmiany telefonu. Na urządzeniu przechowującym dane otwórz „Kopia danych V2” i wybierz „Pobierz kopię JSON”.
+1. Zakończ rozliczanie wydruków i zsynchronizuj oczekujące zmiany telefonu. Na urządzeniu przechowującym dane otwórz zakładkę „Ustawienia”, rozwiń „Kopia danych V2” i wybierz „Pobierz kopię JSON”.
 2. Wskaż zapisany plik w polu podglądu. V2 sprawdza sumę SHA-256 oraz próbuje odtworzyć dane w pamięci. Porównaj liczbę szpul, wpisów w archiwum, wydruków, cykli i pozycji zakupowych. Suma pomaga wykryć uszkodzenie pliku. Korzystaj wyłącznie z własnych kopii.
 3. Na komputerze uruchom serwer z nową ścieżką bazy, np. `SPOOL_DB="$HOME/proba-odzyskania.sqlite" python3 server.py` w Bash. Na Androidzie użyj czystej instalacji na urządzeniu testowym. Wskaż kopię i wybierz „Odtwórz w pustej bazie”. Program ponownie sprawdzi pustą bazę przed zapisem. Nie kasuj dotychczasowych danych w celu zwolnienia miejsca na import.
 4. Porównaj szpule, powiązania, ceny, historię i ostatnie pomiary z oryginałem. Sprawdź stan minutników na urządzeniu, ponieważ kopia zawiera też cykle będące w toku. Po odtworzeniu utwórz nowe powiązanie telefonu z nową bazą.

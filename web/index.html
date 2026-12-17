@@ -5,45 +5,31 @@
 <title>SpoolPilot V2</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
-<header><b>◉ SpoolPilot <small>V2</small></b><nav><button id="stock">Magazyn</button><button id="log">Historia</button></nav></header>
+<body data-view="stock">
+<header><b><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle cx="18" cy="18" r="6"/><path d="M18 28a10 10 0 1 1 10-10v9q0 6 6 6"/></svg>SpoolPilot <small>V2</small></b>
+<nav aria-label="Główne">
+<button id="stock" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Magazyn</button>
+<button id="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg>Planer</button>
+<button id="workTab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v13H3z M8 7V4h8v3 M3 12h18 M8 11v3 M16 11v3"/></svg>Warsztat</button>
+<button id="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v5l3 2"/></svg>Historia</button>
+<button id="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4m4 0h10 M3 16h10m4 0h4 M7 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M13 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Ustawienia</button>
+</nav></header>
 <script type="module" src="/slices.js"></script>
 <script type="module" src="/live.js"></script>
 <script type="module" src="/pairing.js"></script>
 <script type="module" src="/recovery.js"></script>
 <main>
-<details id="pairing" hidden>
-<summary id="pairSummary">Parowanie telefonu</summary>
-<div id="desktopPair" hidden>
-<p>Telefon uzyska podgląd aktywnych szpul. Link działa raz przez pięć minut. Przekaż go prywatnie.</p>
-<label><input type="checkbox" id="writable"> Zezwól na zmianę lokalizacji szpul</label>
-<button id="invite">Utwórz link</button><button id="revoke">Cofnij wszystkie dostępy</button>
-<div id="pairCode"></div>
-<textarea id="ticket" aria-label="Prywatny link" readonly hidden></textarea>
-</div>
-<div id="mobilePair" hidden>
-<p>Podgląd serwera jest oddzielony od magazynu telefonu. Wklej link z własnego komputera lub Pi.</p>
-<label>Zdjęcie kodu parowania<input type="file" id="pairPhoto" accept="image/*"></label>
-<label>Link parowania<input type="password" id="secret" autocomplete="off"></label>
-<button id="join">Połącz</button><button id="pull">Odśwież</button><button id="sync" hidden>Synchronizuj</button><button id="forget">Zapomnij</button>
-</div>
-<p role="status" id="pairStatus"></p>
-<div id="remoteItems"></div>
-</details>
 <section id="live" hidden>
 <div class="line"><b>Drukarka LAN</b><span role="status" id="link"></span></div>
 <div id="readings"></div>
 </section>
 <section id="inventory">
 <div class="line"><h1>Szpule</h1><button class="accent" id="add">＋ Dodaj szpulę</button></div>
-<label><input id="archived" type="checkbox"> Pokaż archiwum</label>
-<p id="summary"></p>
-<details id="work">
-<summary id="workSummary">Zakupy i suszenie</summary>
-<label>Próg niskiego zapasu na materiał (g)<input id="threshold" type="number" min="0" value="250"></label>
-<p id="low"></p>
-<h2>Lista zakupów</h2><div id="orders"></div>
-<h2>Suszenie</h2><div id="sessions"></div>
-</details>
+<div id="summary" aria-live="polite">
+<div>Szpule<strong id="total"></strong></div>
+<div>Masa łączna<strong id="weight"></strong></div>
+<div>Wartość<strong id="value"></strong></div>
+</div>
 <details id="labels">
 <summary>Etykiety i odczyt QR</summary>
 <label>Odczytaj zdjęcie etykiety<input type="file" id="labelPhoto" accept="image/*"></label>
@@ -61,6 +47,7 @@
 </details>
 <div class="filters">
 <label>Wyszukaj<input id="search" type="search" placeholder="Marka, materiał, SP-…"></label>
+<label class="archive"><input id="archived" type="checkbox"> Pokaż archiwum</label>
 <label>Na kopię<input id="need" type="number" step="0.001" min="0.001" value="125"></label>
 <label>Jednostka<select id="unit"><option value="g">Gramy</option><option value="m">Metry</option></select></label>
 <label>Seria (szt.)<input id="count" type="number" min="1" value="1"></label>
@@ -83,6 +70,37 @@
 <button id="clear">Wyczyść filtry</button>
 </div>
 <div aria-live="polite"><div id="cost"></div><p id="prior"></p></div><div id="jobs"></div></section>
+<section id="workshop" hidden>
+<h1>Warsztat</h1>
+<div id="work">
+<b id="workSummary">Zakupy i suszenie</b>
+<label>Próg niskiego zapasu na materiał (g)<input id="threshold" type="number" min="0" value="250"></label>
+<p id="low"></p>
+<h2>Lista zakupów</h2><div id="orders"></div>
+<h2>Suszenie</h2><div id="sessions"></div>
+</div>
+</section>
+<section id="preferences" hidden>
+<h1>Ustawienia</h1>
+<label class="appearance">Motyw aplikacji<select id="theme"><option value="auto">Systemowy</option><option value="light">Jasny</option><option value="dark">Ciemny</option></select></label>
+<details id="pairing" hidden>
+<summary id="pairSummary">Parowanie telefonu</summary>
+<div id="desktopPair" hidden>
+<p>Telefon uzyska podgląd aktywnych szpul. Link działa raz przez pięć minut. Przekaż go prywatnie.</p>
+<label><input type="checkbox" id="writable"> Zezwól na zmianę lokalizacji szpul</label>
+<button id="invite">Utwórz link</button><button id="revoke">Cofnij wszystkie dostępy</button>
+<div id="pairCode"></div>
+<textarea id="ticket" aria-label="Prywatny link" readonly hidden></textarea>
+</div>
+<div id="mobilePair" hidden>
+<p>Podgląd serwera jest oddzielony od magazynu telefonu. Wklej link z własnego komputera lub Pi.</p>
+<label>Zdjęcie kodu parowania<input type="file" id="pairPhoto" accept="image/*"></label>
+<label>Link parowania<input type="password" id="secret" autocomplete="off"></label>
+<button id="join">Połącz</button><button id="pull">Odśwież</button><button id="sync" hidden>Synchronizuj</button><button id="forget">Zapomnij</button>
+</div>
+<p role="status" id="pairStatus"></p>
+<div id="remoteItems"></div>
+</details>
 <details id="recovery">
 <summary>Kopia danych V2</summary>
 <p>Zapisz prywatnie lokalne dane magazynu i historii. Kopia jest niezaszyfrowana. Nie obejmuje połączeń ani kolejki telefonu.</p>
@@ -91,6 +109,7 @@
 <p role="status" id="backupStatus"></p>
 <button class="accent" id="restoreBackup" hidden>Odtwórz w pustej bazie</button>
 </details>
+</section>
 <p id="error" role="alert"></p>
 </main>
 <dialog><form>
