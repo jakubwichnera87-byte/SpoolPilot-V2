@@ -617,6 +617,33 @@ G1 E400"""
     p.locator('#low').filter(has_text='PLA · 2391 g').wait_for()
     p.click('#stock')
     p.locator('#items small').filter(has_text='Wkład').wait_for()
+    from migrate import build
+    server.DB=tmp+'/periods.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        build(db,dict(spools=[],prints=[
+            dict(id=1,status="completed",title="Bieżący",filament_grams=30.01,cost_pln=1.1,
+                 energy_cost_pln=0.05,created_at="2024-03-01T10:00:00Z"),
+            dict(id=2,status="failed",title="Poprzedni",filament_grams=0.02,cost_pln=1.2,
+                 completed_at="2024-02-29T10:00:00Z")]))
+    p.reload()
+    p.click('#log')
+    p.locator('#jobs article').filter(has_text="Utworzono").wait_for()
+    p.click('[data-period=week]')
+    assert p.input_value('#from') and p.input_value('#to')
+    p.fill('#from','2024-03-01')
+    p.fill('#to','2024-03-01')
+    p.click('#comparison summary')
+    p.locator('#prior').filter(has_text='2024-02-29').wait_for()
+    assert 'Zmiana kosztu' not in p.inner_text('#prior')
+    assert 'Zmiana' not in p.locator('#periodTotals div').filter(has_text='Łączny koszt').inner_text()
+    assert p.locator('#jobs article').count()==1
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    with p.expect_download() as downloaded:
+        p.click('#csv')
+    report=downloaded.value.path().read_text(encoding='utf-8-sig')
+    assert '30,01' in report and 'Utworzenie' in report and 'Poprzedni' not in report
+    p.click('#clear')
+    assert p.locator('#comparison').is_hidden()
     assert not errors, errors
     browser.close()
     http.shutdown()

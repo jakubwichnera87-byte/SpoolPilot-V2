@@ -120,6 +120,7 @@ apply.onclick=async()=>{
 
 const legacyFile=$('#legacyFile'), legacyStatus=$('#legacyStatus'), importButton=$('#applyLegacy')
 const reportNames={
+  creation_dates:'Wydruki z datą utworzenia zamiast zakończenia',
   dry_intervals:'Odstępy kontroli suszenia',refills:'Wkłady',reserves:'Progi zapasu',skipped_settings:'Pominięte ustawienia',
   weigh_dates:'Daty ważeń',invalid_weigh_dates:'Błędne daty ważeń',
   cloud_ids:'Rozpoznane zadania Cloud',invalid_cloud_ids:'Błędne identyfikatory Cloud',

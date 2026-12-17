@@ -9,9 +9,28 @@ export function timestamp(job) {
   return Number.isNaN(t.valueOf()) ? null : t
 }
 
+function calendarDay(d){
+  // ISO years 0001–0099 would be interpreted as 1901–1999 by Date.UTC.
+  const midnight=new Date(0)
+  midnight.setUTCFullYear(d.getFullYear(),d.getMonth(),d.getDate())
+  return midnight.valueOf()/DAY
+}
+
+export function dateRange(preset,now=new Date()){
+  const today=calendarDay(now)
+  const first=today-now.getDate()+1
+  if(preset==='lastMonth'){
+    const end=first-1
+    return {from:iso(first-new Date(end*DAY).getUTCDate()),to:iso(end)}
+  }
+  const start={today,week:today-6,month:first,year:day(String(now.getFullYear()).padStart(4,'0')+'-01-01')}[preset]
+  if(!Number.isFinite(start)) throw Error('Nieznany zakres dat.')
+  return {from:iso(start),to:iso(today)}
+}
+
 function localDay(job) {
   const d=timestamp(job)
-  return d ? Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY : NaN
+  return d ? calendarDay(d) : NaN
 }
 
 export function cost(job) {
@@ -22,7 +41,7 @@ export function cost(job) {
 function summarize(rows) {
   let grams=0, cents=0, failed=0, mwh=0, power=0, seconds=0
   for (const job of rows) {
-    grams+=job.grams
+    grams+=Math.round(job.grams*100)
     failed+=Number(Boolean(job.failed))
     const energy=job.energy
     mwh=mwh==null||energy?.mwh==null?null:mwh+energy.mwh
@@ -31,7 +50,7 @@ function summarize(rows) {
     const amount=cost(job)
     cents=amount===null||cents===null?null:cents+amount
   }
-  return {rows,grams:Number(grams.toFixed(2)),cents,failed,mwh,power,seconds}
+  return {rows,grams:grams/100,cents,failed,mwh,power,seconds}
 }
 
 export function analyze(jobs,{from='',to='',query='',result='',star=false,printer=''}={}) {
@@ -44,7 +63,7 @@ export function analyze(jobs,{from='',to='',query='',result='',star=false,printe
   for(const job of jobs){
     if (star&&!job.favorite || printer&&printer!==job.printer) continue
     if (result && result!==(job.failed?'failed':'success')) continue
-    if (q && ![job.title,job.reel,job.note].join(' ').toLocaleLowerCase('pl').includes(q)) continue
+    if (q && ![job.title,job.reel,job.note,...(job.usage??[]).map(u=>u.label)].join(' ').toLocaleLowerCase('pl').includes(q)) continue
     if(!from&&!to) {selected.push(job);continue}
     const n=localDay(job)
     if(n>=start&&n<=end) selected.push(job)
@@ -60,11 +79,12 @@ export function analyze(jobs,{from='',to='',query='',result='',star=false,printe
 export function exportCSV(rows) {
   const quote=x=>'"'+String(x??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"'
   const lines=rows.map(j=>[timestamp(j)?.toLocaleString('pl-PL'),j.title,j.printer,j.reel,
-    j.grams,j.failed?'Nie':'Tak',cost(j)===null?'':(cost(j)/100).toFixed(2).replace('.',','),
+    String(j.grams).replace('.',','),j.failed?'Nie':'Tak',cost(j)===null?'':(cost(j)/100).toFixed(2).replace('.',','),
     j.note,j.favorite?'Tak':'Nie',j.energy?.seconds,
     j.energy?.mwh!=null?String(j.energy.mwh/1000).replace('.',','):'',j.energy?.tariff,
-    j.energy?.offpeak,j.power_cost!=null?(j.power_cost/100).toFixed(2).replace('.',','):''].map(quote).join(';'))
-  return '\ufeffData;Nazwa;Drukarka;Szpula;Masa (g);Udany;Koszt (PLN);Notatka;Ulubiony;Czas (s);Energia (Wh);Taryfa;Niższa strefa (s);Energia (PLN)\r\n'+lines.join('\r\n')
+    j.energy?.offpeak,j.power_cost!=null?(j.power_cost/100).toFixed(2).replace('.',','):'',
+    j.creationOnly?'Utworzenie':timestamp(j)?'Zakończenie':'Brak daty'].map(quote).join(';'))
+  return '\ufeffData;Nazwa;Drukarka;Szpula;Masa (g);Udany;Koszt (PLN);Notatka;Ulubiony;Czas (s);Energia (Wh);Taryfa;Niższa strefa (s);Energia (PLN);Rodzaj daty\r\n'+lines.join('\r\n')
 }
 
 // Work backwards along real elapsed minutes. Local time can skip or repeat an hour.

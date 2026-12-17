@@ -228,3 +228,22 @@ class Migration(TestCase):
             entry["mode"]="history"
             change(db,"link-usage",dict(id=1,usage=[entry]))
             self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+
+    def test_creation_date_for_display_only(self):
+        from inventory import change
+        from recovery import export, recover
+        self.data["prints"][0].update(created_at="2026-03-29T03:30:25+02:00",
+                                      slot_breakdown=[],energy_cost_pln=None)
+        self.write()
+        result=migrate(self.source,self.target)
+        self.assertEqual((result["undated"],result["creation_dates"]),(0,1))
+        with closing(connect(self.target)) as source,closing(connect(":memory:")) as db:
+            recover(db,export(source),True)
+            job,=snapshot(db)["jobs"]
+            self.assertTrue(job["creationOnly"])
+            self.assertEqual(job["created"],"2026-03-29T01:30:25+00:00")
+            self.assertEqual(job["power_cost"],25)
+            row=dict(id=1,version=1,grams=65.85,mode="debit",prior=0)
+            with self.assertRaisesRegex(ValueError,"tylko historia"):
+                change(db,"link-usage",dict(id=1,usage=[row]))
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)

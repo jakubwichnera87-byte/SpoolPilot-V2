@@ -155,7 +155,7 @@ def _snapshot(db):
             reel[key] = profile[key]/1000 if profile and profile[key] else None
     jobs = {j["id"]: j for j in state["jobs"]}
     for job in jobs.values():
-        job.update(usage=[],energy=None,note="",printer="",favorite=0,revision=0)
+        job.update(creationOnly=(job["request_id"] or "").startswith("legacy-created-"),usage=[],energy=None,note="",printer="",favorite=0,revision=0)
     for row in db.execute("SELECT * FROM energy"):
         jobs[row["job_id"]]["energy"]=dict(row)
     for row in db.execute("SELECT * FROM annotations"):
@@ -311,7 +311,7 @@ def link_usage(db,data):
             raise ValueError("Wybierz sposób rozliczenia")
         history=entry["mode"]=="history"
         if not history:
-            if protected is None and job["created"]:
+            if protected is None and job["created"] and not job["request_id"].startswith("legacy-created-"):
                 protected=set(cloud.protected(db,cloud.instant(job["created"],True)))
             if protected is None or rid in protected:
                 raise ValueError(f"SP-{rid} · po ważeniu lub bez daty dostępna jest tylko historia")

@@ -104,7 +104,7 @@ def import_usage(db, job_id, job, parts, originals, reel_ids, labels, report):
 def build(db, data):
     if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data or "shopping_items" in data):
         raise ValueError("Brak sekcji szpul, historii, zakupów lub serwisu")
-    report = dict(dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
+    report = dict(creation_dates=0,dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints","settings",
@@ -280,9 +280,16 @@ def build(db, data):
             if not isinstance(title,str) or not title.strip():
                 raise ValueError("Brak tytułu wydruku")
             created = date(job.get("completed_at"))
+            token=f"legacy-{key}"
+            if not created and isinstance(job.get("created_at"),str):
+                created=date(job["created_at"])
+                if created:
+                    # Preserve provenance in the existing import namespace.
+                    token=f"legacy-created-{key}"
+                    report["creation_dates"]+=1
             report["undated"] += int(created is None)
             costs = []
-            for value in (job.get("cost_pln"),job.get("energy_cost_pln",job.get("energy_pln"))):
+            for value in (job.get("cost_pln"),job.get("energy_pln") if job.get("energy_cost_pln") is None else job["energy_cost_pln"]):
                 costs.append(None if value is None else number({"cost":value},"cost",100))
             report["missing_cost"] += int(None in costs)
             references = []
@@ -295,7 +302,7 @@ def build(db, data):
             result = db.execute("""INSERT INTO jobs(created,title,reel,grams,material_cost,
                                 power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
                                 (created,title,", ".join(dict.fromkeys(references)) or "Brak przypisania",
-                                 mass(job,"filament_grams"),*costs,status not in SUCCESS,f"legacy-{key}"))
+                                 mass(job,"filament_grams"),*costs,status not in SUCCESS,token))
             task_id=job.get("cloud_task_id")
             if task_id not in (None,""):
                 digest=cloud.task_digest(task_id)

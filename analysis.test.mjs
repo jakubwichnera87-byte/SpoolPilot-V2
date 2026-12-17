@@ -59,3 +59,36 @@ test('energy totals follow filters and never report incomplete sums',()=>{
   assert.equal(current.power,10)
   assert.equal(current.mwh,95000)
 })
+
+import {dateRange} from './web/analysis.mjs'
+test('previous calendar days cover the autumn clock change, leap day and January',()=>{
+  for(const [from,to,start,end] of [
+    ['2026-10-25','2026-10-25','2026-10-24','2026-10-24'],
+    ['2024-03-01','2024-03-01','2024-02-29','2024-02-29'],
+    ['2026-01-01','2026-01-07','2025-12-25','2025-12-31']
+  ]){
+    const {prior}=analyze([],{from,to})
+    assert.deepEqual([prior.from,prior.to],[start,end])
+  }
+  const both=['2026-10-25T02:25:00+02:00','2026-10-25T02:25:00+01:00']
+  const view=analyze(both.map(created=>({...base,created})),{from:'2026-10-25',to:'2026-10-25'})
+  assert.equal(view.current.rows.length,2)
+})
+test('date shortcuts use local midnight and preserve leap years',()=>{
+  const leap=new Date('2024-02-29T23:30:00Z')
+  assert.deepEqual(dateRange('lastMonth',leap),{from:'2024-02-01',to:'2024-02-29'})
+  assert.deepEqual(dateRange('today',leap),{from:'2024-03-01',to:'2024-03-01'})
+  assert.deepEqual(dateRange('year',leap),{from:'2024-01-01',to:'2024-03-01'})
+  assert.deepEqual(dateRange('week',new Date('2026-03-31T12:15:00Z')),{from:'2026-03-25',to:'2026-03-31'})
+  assert.deepEqual(dateRange('lastMonth',new Date('2026-01-22')),{from:'2025-12-01',to:'2025-12-31'})
+})
+test('selection respects linked materials, missing costs, and CSV provenance',()=>{
+  const item={...base,grams:30.01,creationOnly:true,created:'2026-03-29T23:59:59+02:00',usage:[{label:'PETG HF'}]}
+  const other={...item,created:'2026-03-28T15:00:00Z',power_cost:null,title:'Omitted'}
+  const {current,prior,delta}=analyze([item,other],{from:'2026-03-29',to:'2026-03-29',query:'petg'})
+  assert.equal(current.grams,30.01)
+  assert.equal(prior.cents,null)
+  assert.equal(delta,null)
+  const csv=exportCSV(current.rows)
+  assert.ok(csv.includes('"30,01"')&&csv.includes('"Utworzenie"')&&!csv.includes('Omitted'))
+})

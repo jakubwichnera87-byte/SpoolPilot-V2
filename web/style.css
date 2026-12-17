@@ -178,3 +178,10 @@ body:not([data-view=plan]) #split{display:none}
 :is(#reserves,#intervals) form p{grid-column:1/-1}
 :is(#reserves,#intervals) form p:empty,#lowReels:empty{display:none}
 #orders article,#reserves label{overflow-wrap:anywhere}
+#dateRanges{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#dateRanges button{font-size:13px;padding:8px 10px}
+#periodTotals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
+#periodTotals div{display:grid;gap:4px;padding:14px;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+#periodTotals span{font-size:14px;color:var(--muted)}
+#periodTotals strong{font-size:22px}
+#incomplete:empty{display:none}

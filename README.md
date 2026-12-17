@@ -27,7 +27,7 @@ Ręczna zmiana pozostałej masy ustanawia nowy punkt odniesienia. Gdy waga wskaz
 
 Przy rozliczaniu możesz wpisać nazwę drukarki, dodać notatkę i oznaczyć wydruk gwiazdką. W historii zmienisz te pola przez „Opis wydruku”. Nazwa drukarki jest na razie wpisywana ręcznie.
 
-Wybierz zakres dat, aby porównać wyniki z poprzednim okresem o tej samej liczbie dni. Daty uwzględniają cały dzień w lokalnej strefie urządzenia. Oba okresy korzystają z tych samych filtrów. CSV obejmuje wyłącznie bieżący wybór. Brakujące koszty wyłączają wyliczenie różnicy.
+Wpisz obie daty lub wybierz dzisiaj, ostatnie siedem dni, bieżący miesiąc, poprzedni miesiąc albo bieżący rok. Bieżące okresy kończą się dzisiaj. Rozwiń „Porównaj z poprzednim okresem”, aby zobaczyć liczbę wydruków i niepowodzeń, zużycie filamentu, czas, energię i koszty w dwóch kolejnych okresach o tej samej liczbie dni kalendarzowych. Daty uwzględniają cały dzień w lokalnej strefie urządzenia. Oba okresy korzystają z tych samych filtrów. CSV obejmuje wyłącznie bieżący wybór. Brakujące koszty wyłączają wyliczenie różnicy. CSV używa średnika i przecinka dziesiętnego. Kolumna „Rodzaj daty” wskazuje pochodzenie daty. Wpisy bez daty są widoczne po usunięciu obu granic zakresu.
 
 Testy logiki analizy i eksportu uruchom przez `node analysis.test.mjs` (sprawdzono na Node.js 24).
 
@@ -57,7 +57,7 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 
 - `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
 - `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
-- `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
+- `creation_dates` liczy wpisy, dla których można było odczytać tylko datę utworzenia. W historii widać wtedy oznaczenie „Utworzono”. Taki wpis pozwala tylko na korekty historyczne. `undated` liczy wpisy bez żadnej prawidłowej daty. `missing_cost` oznacza niepełne koszty historyczne.
 - `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Importer obsługuje progi zapasu i odstępy kontroli po suszeniu z ustawień. Licznik `skipped_settings` obejmuje pozostałe oraz nieprawidłowe ustawienia. Logowanie i konfiguracja urządzeń pozostają poza zakresem.
 
 Przy braku podziału na podajniki importer przypisuje pełną masę do pojedynczego `spool_id` i zlicza taki wpis w `single_spool`. Pole `history_spool_id` przy pustym `spool_id` oznacza przypisanie wyłącznie historyczne. Przy mieszanym przypisaniu jednej szpuli w tym samym wydruku ochrona obejmuje całą tę szpulę. Wynik `success` jest traktowany jako udany, a `unfinished` i `cancelled` jako nieudane.

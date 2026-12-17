@@ -4,7 +4,7 @@ import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
 import {calibrateCore,repeatBatch,estimate,gramsPerMeter,plan,refill} from './planner.mjs'
-import {analyze, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
+import {analyze, dateRange, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
 async function api(path,options){
   if(!mobile){
@@ -211,7 +211,7 @@ function linkPanel(job){
       function update(){
         const r=reels.find(x=>x.id===Number(reel.value))
         const end=timestamp(job)
-        debit.disabled=!r||!!r.archived||!end||
+        debit.disabled=!r||!!r.archived||!end||job.creationOnly||
           [r?.reference?.created,r?.legacyWeighed].some(t=>t&&timestamp({created:t})>end)
         mode.value='history'
         prior.value=''
@@ -312,6 +312,34 @@ function repeatPanel(job){
   return panel
 }
 
+function comparison(current,prior){
+  const panel=$('#periodTotals')
+  panel.replaceChildren()
+  $('#periodDates').textContent='Wybrano '+$('#from').value+' – '+$('#to').value+
+    ' · Poprzednio '+prior.from+' – '+prior.to
+  const fmt=n=>n.toLocaleString('pl-PL',{maximumFractionDigits:3})
+  const metrics=[
+    ['Wydruki',s=>s.rows.length,fmt],
+    ['Nieudane',s=>s.failed,fmt],
+    ['Zużycie',s=>Math.round(s.grams*100),n=>fmt(n/100)+' g'],
+    ['Czas',s=>s.seconds,n=>fmt(n/3600)+' h'],
+    ['Energia',s=>s.mwh,n=>fmt(n/1000)+' Wh'],
+    ['Koszt energii',s=>s.power,money],
+    ['Łączny koszt',s=>s.cents,money]
+  ]
+  let missing=false
+  for(const [label,read,format] of metrics){
+    const row=node('div','')
+    const a=read(current),b=read(prior)
+    row.append(node('b',label),node('strong',a===null?'Brak danych':format(a)),
+      node('span','Poprzednio '+(b===null?'brak danych':format(b))))
+    if(a!==null&&b!==null) row.append(node('span','Zmiana '+(a>b?'+':'')+format(a-b)))
+    else missing=true
+    panel.append(row)
+  }
+  $('#incomplete').textContent=missing?'Zmianę pokazujemy tylko dla miar z pełnymi danymi w obu okresach.':''
+}
+
 function drawHistory(){
   const view=analyze(jobs,{
     query:$('#query').value,printer:$('#machine').value,result:$('#result').value,
@@ -322,6 +350,7 @@ function drawHistory(){
   $('#csv').disabled=!visible.length
   $('#cost').replaceChildren()
   $('#jobs').replaceChildren()
+  $('#comparison').hidden=!prior
   $('#prior').textContent=view.error??''
   $('#energyTotals').textContent=''
   if(view.error) return
@@ -341,15 +370,14 @@ function drawHistory(){
     ].join('   /   ')
   }
   if(prior){
-    const parts=[prior.from+' – '+prior.to,prior.rows.length+' wydruków',prior.grams+' g']
-    if(prior.cents!==null) parts.push(money(prior.cents))
-    if(delta!==null) parts.push('Zmiana kosztu '+(delta>0?'+':'')+money(delta))
-    $('#prior').textContent='Poprzedni okres '+parts.join(' · ')
+    comparison(current,prior)
+    $('#prior').textContent='Poprzedni okres '+prior.from+' – '+prior.to+
+      (delta===null?' · Niepełne koszty':' · Zmiana kosztu '+(delta>0?'+':'')+money(delta))
   }
   if(!visible.length) $('#jobs').append(node('p',jobs.length?'Brak wyników dla tych filtrów.':'Tu pojawią się rozliczone wydruki.'))
   for (const j of visible) {
     const row = node('article','')
-    row.append(node('small',(j.favorite?'★ ':'')+date(j)+' · '+(j.failed?'Nieudany':'Udany')),node('h2',j.title),
+    row.append(node('small',(j.favorite?'★ ':'')+(j.creationOnly?'Utworzono ':'')+date(j)+' · '+(j.failed?'Nieudany':'Udany')),node('h2',j.title),
       node('p',j.reel+' · '+j.grams+' g'),node('b',cost(j)===null?'Brak kosztu':money(cost(j))),
       node('p',cost(j)===null?'Niepełne dane':'Filament '+money(j.material_cost)+' · Energia '+money(j.power_cost)))
     if(j.energy){
@@ -664,6 +692,14 @@ theme.onchange=()=>{
 $('#archived').onchange=draw
 $('.filters').oninput=draw
 $('#selection').oninput=drawHistory
+for(const button of document.querySelectorAll('#dateRanges button')){
+  button.onclick=()=>{
+    const range=dateRange(button.dataset.period)
+    $('#from').value=range.from
+    $('#to').value=range.to
+    drawHistory()
+  }
+}
 $('#clear').onclick=()=>{
   for(const control of document.querySelectorAll('#selection input,#selection select')){
     if(control.type==='checkbox') control.checked=false

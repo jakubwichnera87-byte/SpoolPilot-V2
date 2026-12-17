@@ -116,6 +116,11 @@
 <div id="cloudPreview"></div><p role="status" id="cloudStatus"></p>
 </details>
 <button id="reviewRuns" hidden></button>
+<div id="dateRanges" role="group" aria-label="Szybkie zakresy dat">
+<button data-period="today">Dzisiaj</button><button data-period="week">Ostatnie 7 dni</button>
+<button data-period="month">Ten miesiąc</button><button data-period="lastMonth">Poprzedni miesiąc</button>
+<button data-period="year">Ten rok</button>
+</div>
 <div id="selection">
 <label>Szukaj w historii<input id="query" type="search" placeholder="Wydruk, materiał, notatka"></label>
 <label>Drukarka<select id="machine"><option value="">Wszystkie</option></select></label>
@@ -125,7 +130,10 @@
 <label><input type="checkbox" id="star"> Tylko ulubione</label>
 <button id="clear">Wyczyść filtry</button>
 </div>
-<div aria-live="polite"><div id="cost"></div><p id="energyTotals"></p><p id="prior"></p></div><div id="jobs"></div></section>
+<div aria-live="polite"><div id="cost"></div><p id="energyTotals"></p><p id="prior"></p></div>
+<details id="comparison" hidden><summary>Porównaj z poprzednim okresem</summary>
+<p id="periodDates"></p><div id="periodTotals"></div><p id="incomplete"></p></details>
+<div id="jobs"></div></section>
 <section id="workshop" hidden>
 <h1>Warsztat</h1>
 <details id="service">
