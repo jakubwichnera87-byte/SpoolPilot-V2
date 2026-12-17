@@ -90,7 +90,9 @@ class ReadOnly(TestCase):
                         change(conn,"job",dict(id=1,version=4,grams=5,rate=1,wh=100,title="Test",request_id="j"))
                     self.assertEqual(call("sync")["pending"][0]["outcome"],"conflict")
                     call("discard",id=1)
-                    call("weigh",id=1,gross="99.25")
+                    with patch("android.src.main.python.phone.clock_ms",return_value=0):
+                        self.assertIn("Zmieniono zegar",call("weigh",id=1,gross="99.25")["error"])
+                    stamp=call("weigh",id=1,gross="99.25")["pending"][0]["measuredMs"]
                     with patch("android.src.main.python.phone.fetch",side_effect=lose_response):
                         self.assertEqual(len(call("sync")["pending"]),1)
                     result=call("sync")
@@ -98,6 +100,10 @@ class ReadOnly(TestCase):
                     self.assertEqual(result["reels"][0]["grams"],89.25)
                     with closing(connect(db)) as conn:
                         self.assertEqual(conn.execute("SELECT COUNT(*) FROM measurements").fetchone()[0],1)
+                        from datetime import datetime,timezone
+                        recorded=conn.execute("SELECT created FROM measurements").fetchone()[0]
+                        utc=datetime.fromisoformat(recorded).replace(tzinfo=timezone.utc)
+                        self.assertEqual(round(utc.timestamp()*1000),stamp)
                     server.access.revoke()
                     self.assertIn("error",json.loads(remote(tmp,"refresh","")))
                     self.assertFalse(json.loads(remote(tmp,"forget",""))["paired"])

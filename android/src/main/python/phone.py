@@ -10,6 +10,7 @@ import re
 import secrets
 import socket
 import ssl
+import time
 
 LINK = re.compile(r"spoolpilot://([0-9.]{7,15}):([0-9]{1,5})/([a-f0-9]{64})/([A-Za-z0-9_-]{43})")
 
@@ -47,6 +48,26 @@ def fetch(link, action, data=None):
                 return json.loads(payload)
 
 
+def clock_ms():
+    return time.time_ns()//1000000
+
+
+def uptime_ms():
+    # CLOCK_BOOTTIME includes time spent asleep and survives app restarts.
+    if hasattr(time,"CLOCK_BOOTTIME"):
+        return time.clock_gettime_ns(time.CLOCK_BOOTTIME)//1000000
+    return None
+
+
+def inventory(session):
+    fresh=fetch(session,"inventory")
+    # Anchor elapsed offline time to the last response from this server.
+    fresh["receivedMs"]=clock_ms()
+    fresh["uptimeMs"]=uptime_ms()
+    fresh.setdefault("serverMs",None)
+    return fresh
+
+
 def persist(path, state):
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(state),encoding="ascii")
@@ -82,7 +103,7 @@ def remote(directory,action,link):
             if not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):
                 raise ValueError("Niepoprawna odpowiedź")
             session = link.rsplit("/",1)[0]+"/"+token
-            fresh = fetch(session,"inventory")
+            fresh = inventory(session)
             if state and state["pending"] and state["database"]!=fresh["database"]:
                 return view(state,error="Inna baza. Zachowano pierwotną kolejkę.")
             state = dict(session=session,pending=state["pending"] if state else {},**fresh)
@@ -115,7 +136,17 @@ def remote(directory,action,link):
                     if (not gross.is_finite() or not 0<=gross<=20000000 or gross!=gross.quantize(Decimal(".01"))
                             or not 0<=gross-Decimal(str(row["tare"]))<=10000000):
                         return view(state,error="Sprawdź masę brutto i tarę.",cached=True)
-                    pending[rid]=dict(entry,version=row["version"],gross=str(gross))
+                    if state.get("serverMs") is None:
+                        return view(state,error="Odśwież dane z serwera obsługującego czas ważenia.",cached=True)
+                    elapsed=clock_ms()-state["receivedMs"]
+                    uptime=uptime_ms()
+                    if state.get("uptimeMs") is not None and uptime is not None:
+                        interval=uptime-state["uptimeMs"]
+                        elapsed=interval if abs(interval-elapsed)<=5000 else -1
+                    if elapsed<0:
+                        return view(state,error="Zmieniono zegar. Odśwież dane i zważ ponownie.",cached=True)
+                    pending[rid]=dict(entry,version=row["version"],gross=str(gross),
+                                      measuredMs=state["serverMs"]+elapsed)
                 else:
                     value = data["after"].strip()
                     if not state["writable"] or len(value)>80:
@@ -139,7 +170,7 @@ def remote(directory,action,link):
                 else:
                     outcomes[rid]=outcome
                 persist(path,state)
-        fresh = fetch(session,"inventory")
+        fresh = inventory(session)
         if state["database"] and fresh["database"]!=state["database"]:
             raise ValueError("Inna baza")
         state["weighing"]=False

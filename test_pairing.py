@@ -81,3 +81,47 @@ class MobileChanges(TestCase):
         self.assertEqual(apply_shelf(self.db,self.op),"applied")
         self.assertEqual(apply_shelf(self.db,dict(self.op,operation="second")),"applied")
         self.assertEqual(self.db.execute("SELECT version FROM reels").fetchone()[0],2)
+
+    def test_delayed_scale_against_finished_lan(self):
+        from capture import observe,pending
+        from inventory import change,snapshot
+        from pairing import apply_change
+        from datetime import datetime,timezone
+        for phase in ["RUNNING","FINISH"]:
+            observe(self.db,"test",dict(task="a",state=phase))
+        with self.db:
+            self.db.execute("UPDATE runs SET finished='2025-03-16 14:00:00.500'")
+        # Newer row in SQLite, but weighed a millisecond before the print ended.
+        stamp=int(datetime(2025,3,16,14,tzinfo=timezone.utc).timestamp()*1000)+499
+        op=dict(id=1,version=1,gross="240.01",database=self.op["database"],operation="offline",measuredMs=stamp)
+        self.assertEqual(apply_change(self.db,op,"weigh"),"applied")
+        run,=pending(self.db)
+        self.assertEqual(run["protected"],[])
+        change(self.db,"job",dict(id=1,version=2,run=run["id"],runRevision=run["revision"],
+               grams=12.5,title="Test",wh=10,rate=1))
+        reel=snapshot(self.db)["reels"][0]
+        self.assertEqual(reel["grams"],127.51)
+        self.assertEqual(reel["reference"]["created"],"2025-03-16 14:00:00.499")
+        self.assertEqual(reel["reference"]["used"],12.5)
+        self.assertEqual(apply_change(self.db,op,"weigh"),"duplicate")
+
+    def test_post_print_offline_scale_and_clock_errors(self):
+        from capture import observe,pending
+        from inventory import change,snapshot
+        from pairing import apply_change
+        from datetime import datetime,timezone
+        for phase in ["RUNNING","FINISH"]:
+            observe(self.db,"test",dict(task="a",state=phase))
+        with self.db:
+            self.db.execute("UPDATE runs SET finished='2025-03-16 14:00:00.500'")
+        stamp=int(datetime(2025,3,16,14,tzinfo=timezone.utc).timestamp()*1000)+501
+        op=dict(id=1,version=1,gross=240,database=self.op["database"],operation="offline",measuredMs=stamp)
+        for bad in [None,True,-1,2**62]:
+            self.assertEqual(apply_change(self.db,dict(op,measuredMs=bad),"weigh"),"clock")
+        self.assertEqual(apply_change(self.db,op,"weigh"),"applied")
+        self.assertEqual(apply_change(self.db,dict(op,operation="old",version=2,measuredMs=stamp-1),"weigh"),"clock")
+        run,=pending(self.db)
+        self.assertEqual(run["protected"],[1])
+        change(self.db,"job",dict(id=1,version=2,run=run["id"],runRevision=run["revision"],
+               grams=12.5,title="Test",wh=10,rate=1))
+        self.assertEqual(snapshot(self.db)["reels"][0]["grams"],140)

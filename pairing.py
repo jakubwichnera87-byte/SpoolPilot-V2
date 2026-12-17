@@ -8,7 +8,8 @@ from pathlib import Path
 import secrets
 import ssl
 from threading import Lock, Thread
-from time import monotonic
+from time import monotonic, time_ns
+from datetime import datetime, timezone, timedelta
 
 from inventory import connect, field, weigh
 
@@ -32,6 +33,8 @@ def apply_change(db,data,kind):
     if kind not in ("weigh","shelf"):
         raise ValueError("Nieznana operacja")
     fields={"before","after"} if kind=="shelf" else {"version","gross"}
+    if kind=="weigh" and isinstance(data,dict) and "measuredMs" in data:
+        fields.add("measuredMs")
     if not isinstance(data,dict) or set(data)!={"id","operation","database"}|fields:
         raise ValueError("Niepoprawna edycja")
     rid = data["id"]
@@ -58,7 +61,17 @@ def apply_change(db,data,kind):
         if kind=="weigh":
             if current["version"]!=data["version"]:
                 return "conflict"
-            weigh(db,current,data)
+            measured=None
+            if "measuredMs" in data:
+                stamp=data["measuredMs"]
+                if type(stamp) is not int or not 0<stamp<=time_ns()//1000000:
+                    return "clock"
+                measured=(datetime(1970,1,1,tzinfo=timezone.utc)+timedelta(milliseconds=stamp)
+                          ).replace(tzinfo=None).isoformat(" ",timespec="milliseconds")
+                if db.execute("""SELECT 1 FROM measurements WHERE reel_id=?
+                                 AND julianday(created)>julianday(?)""",(rid,measured)).fetchone():
+                    return "clock"
+            weigh(db,current,data,measured)
         elif current["shelf"]!=before and current["shelf"]!=after:
             return "conflict"
         elif current["shelf"]!=after:
@@ -144,6 +157,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
                                      WHERE id NOT IN (SELECT reel_id FROM archive) ORDER BY id""")
                 return self.respond({"reels":[dict(row) for row in rows],
                                      "database":self.server.identity,"weighing":weighing,
+                                     "serverMs":time_ns()//1000000,
                                      "writable":self.server.access.can_edit(credential)})
         elif self.path in ("/shelf","/weigh") and self.server.access.can_edit(credential,self.path[1:]):
             try:

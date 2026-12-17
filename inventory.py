@@ -241,14 +241,13 @@ def record_job(db, data):
         return
     usage = []
     history_only=set(report["protected"]) if report else set()
+    if run:
+        history_only.update(capture.protected(db,run["id"]).get(run["id"],[]))
     for entry in lines(data).values():
         reel = get_reel(db, entry)
         if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (reel["id"],)).fetchone():
             raise ValueError("Szpula jest w archiwum")
         grams = mass(entry, minimum=1)
-        if run and db.execute("SELECT 1 FROM measurements WHERE reel_id=? AND id>?",
-                              (reel["id"],run["measurement"])).fetchone():
-            history_only.add(reel["id"])
         if reel["id"] not in history_only and grams > reel["grams"]:
             raise ValueError(f"Za mało filamentu na SP-{reel['id']}")
         usage.append((reel["id"], reel["name"] + " · " + reel["material"], grams, reel["price"]))
@@ -365,13 +364,14 @@ def correct_job(db, data):
     db.execute("UPDATE jobs SET grams=?,material_cost=? WHERE id=?", (round(total,2),cost,job_id))
 
 
-def mark_measurement(db, reel_id, grams):
+def mark_measurement(db, reel_id, grams, measured=None):
     # Job IDs order manual jobs and weighings even in the same second.
     db.execute("""INSERT INTO measurements(reel_id,grams,through_job,created)
-               SELECT ?,?,COALESCE(MAX(id),0),strftime('%Y-%m-%d %H:%M:%f','now') FROM jobs""", (reel_id,grams))
+               SELECT ?,?,COALESCE(MAX(id),0),COALESCE(?,strftime('%Y-%m-%d %H:%M:%f','now')) FROM jobs""",
+               (reel_id,grams,measured))
 
 
-def weigh(db, item, data):
+def weigh(db, item, data, measured=None):
     rid = item["id"]
     if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (rid,)).fetchone():
         raise ValueError("Najpierw przywróć szpulę")
@@ -382,7 +382,7 @@ def weigh(db, item, data):
     if not 0 <= net <= 1000000000:
         raise ValueError("Sprawdź masę brutto i tarę szpuli")
     db.execute("UPDATE reels SET grams=?, version=version+1 WHERE id=?", (net/100,rid))
-    mark_measurement(db,rid,net/100)
+    mark_measurement(db,rid,net/100,measured)
 
 
 def change(db, action, data):

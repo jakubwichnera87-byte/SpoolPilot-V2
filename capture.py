@@ -52,7 +52,7 @@ def observe(db,device,report):
             return
         if phase in FINAL:
             # Final packets often clear tray_now and reset the layer counter.
-            db.execute("""UPDATE runs SET finished=CURRENT_TIMESTAMP,
+            db.execute("""UPDATE runs SET finished=strftime('%Y-%m-%d %H:%M:%f','now'),
                        measurement=(SELECT COALESCE(MAX(id),0) FROM measurements)
                        WHERE id=?""",(row["id"],))
         changed=False
@@ -90,15 +90,26 @@ class Recorder:
             self.error=True
 
 
+def protected(db,run_id=None):
+    # A phone can deliver an older observation after the final LAN packet.
+    # Row order breaks ties for local updates in the same millisecond.
+    result={}
+    for key,rid in db.execute("""SELECT DISTINCT r.id,m.reel_id FROM runs r
+                              JOIN measurements m ON m.id>r.measurement
+                              AND julianday(m.created)>=julianday(r.finished)
+                              WHERE r.job_id IS NULL AND (? IS NULL OR r.id=?)
+                              ORDER BY r.id,m.reel_id""",(run_id,run_id)):
+        result.setdefault(key,[]).append(rid)
+    return result
+
+
 def pending(db):
     runs={}
     for row in db.execute("""SELECT id,title,phase,layer,layers,percent,started,finished,revision
                             FROM runs WHERE job_id IS NULL ORDER BY id DESC"""):
         runs[row["id"]]=dict(row,events=[],protected=[])
-    for run_id,rid in db.execute("""SELECT DISTINCT r.id,m.reel_id FROM runs r
-                                  JOIN measurements m ON m.id>r.measurement
-                                  WHERE r.job_id IS NULL"""):
-        runs[run_id]["protected"].append(rid)
+    for run_id,ids in protected(db).items():
+        runs[run_id]["protected"]=ids
     for row in db.execute("""SELECT e.run_id,e.layer,e.slot,e.reel_id FROM feed_events e
                             JOIN runs r ON r.id=e.run_id WHERE r.job_id IS NULL ORDER BY e.id"""):
         runs[row["run_id"]]["events"].append(dict(row))

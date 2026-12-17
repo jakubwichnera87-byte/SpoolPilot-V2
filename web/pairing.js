@@ -10,7 +10,7 @@ if(mobile){
   const rows=$('#remoteItems')
   let pending=0
   let busy=false
-  const outcomes={applied:'zapisano',duplicate:'już zapisano',conflict:'konflikty',rejected:'odrzucono',denied:'brak uprawnień'}
+  const outcomes={applied:'zapisano',duplicate:'już zapisano',conflict:'konflikty',rejected:'odrzucono',denied:'brak uprawnień',clock:'sprawdź czas pomiaru'}
   function button(text,action){
     const b=document.createElement('button')
     b.textContent=text
@@ -40,7 +40,8 @@ if(mobile){
       const reel=data.reels.find(r=>r.id===entry.id)
       const prefix='SP-'+entry.id+' · '+(entry.outcome?outcomes[entry.outcome]+' · ':'')
       if(entry.gross!=null){
-        row.textContent=prefix+'brutto '+entry.gross+' g'+(reel?' · ostatni stan netto '+reel.grams+' g':' · brak aktywnej szpuli')
+        row.textContent=prefix+'brutto '+entry.gross+' g'+(entry.measuredMs?' · '+new Date(entry.measuredMs).toLocaleString('pl-PL'):' · bez daty')+(reel?' · ostatni stan netto '+reel.grams+' g':' · brak aktywnej szpuli')
+        if(entry.outcome==='clock') row.append(' · Odśwież dane, odrzuć wpis i zważ ponownie.')
         if(entry.outcome==='conflict'||(reel?.version!=null&&reel.version!==entry.version)){
           row.append(' · Dane zmieniły się. Po synchronizacji sprawdź stan i w razie konfliktu odrzuć wpis oraz zważ ponownie.')
         }
@@ -81,7 +82,7 @@ if(mobile){
         row.append(label,button('Dodaj ważenie',()=>{
           if(!gross.reportValidity()) return
           const net=(Math.round(gross.valueAsNumber*100)-Math.round(reel.tare*100))/100
-          if(confirm('SP-'+reel.id+' · '+reel.grams+' → '+net+' g netto. Zapisać w kolejce? Czas ważenia zostanie ustalony przy synchronizacji.'))
+          if(confirm('SP-'+reel.id+' · '+reel.grams+' → '+net+' g netto. Zapisać w kolejce? Czas potwierdzenia będzie czasem pomiaru.'))
             remote('weigh',{id:reel.id,gross:gross.value})
         }))
       }
