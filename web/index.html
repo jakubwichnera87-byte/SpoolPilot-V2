@@ -167,6 +167,17 @@
 <section id="preferences" hidden>
 <h1>Ustawienia</h1>
 <label class="appearance">Motyw aplikacji<select id="theme"><option value="auto">Systemowy</option><option value="light">Jasny</option><option value="dark">Ciemny</option></select></label>
+<details id="costSettings">
+<summary>Domyślne ceny i moc</summary>
+<p>Podpowiedzi w tej bazie dotyczą nowych wpisów. Wyczyść pole, aby przywrócić ustawienie aplikacji. Taryfa zapamiętana na tym urządzeniu ma pierwszeństwo.</p>
+<form id="costForm">
+<label>Cena filamentu (zł/kg)<input type="number" min="0" max="100000" step=".01" name="price" placeholder="80"></label>
+<label>Stawka za energię (zł/kWh)<input type="number" min="0" max="1000" step=".0001" name="rate" placeholder="1"></label>
+<label>Średnia moc drukarki (W)<input type="number" min="1" max="100000" name="watts"></label>
+<button>Zapisz ustawienia kosztów</button>
+<p role="status" id="costStatus"></p>
+</form>
+</details>
 <details id="directLAN" hidden>
 <summary>Bambu LAN na telefonie</summary>
 <p>Odczyt i zapis przebiegu w magazynie telefonu. Połączenie trwa do rozłączenia lub zakończenia procesu aplikacji. Android może przerwać pracę w tle.</p>

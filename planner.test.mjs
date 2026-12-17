@@ -44,6 +44,12 @@ test('repeat groups each spool before multiplying duration, energy and cost',()=
   assert.deepEqual(result.rows.map(r=>r.grams),[120,67.5])
   assert.deepEqual([result.grams,result.seconds,result.wh,result.material,result.power,result.total],
     [187.5,16200,375,1275,45,1320])
+  const timed={...job,energy:{seconds:5400}}
+  const projection=repeatBatch(timed,stock,new Set(),3,1.2,100)
+  assert.deepEqual([projection.estimated,projection.wh,projection.power],[true,450,54])
+  assert.equal(repeatBatch(timed,stock,new Set(),3,1.2).wh,null)
+  assert.equal(repeatBatch(job,stock,new Set(),3,1.2,100).wh,375)
+  assert.equal(repeatBatch({...job,energy:{mwh:0,seconds:5400}},stock,new Set(),3,1.2,100).wh,0)
   assert.throws(()=>repeatBatch({...job,failed:true},stock,new Set(),1,1))
   assert.throws(()=>repeatBatch(job,stock,new Set(),0,1))
   assert.throws(()=>repeatBatch({...job,grams:70},stock,new Set(),1,1))

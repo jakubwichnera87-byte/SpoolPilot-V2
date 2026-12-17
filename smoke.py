@@ -326,10 +326,11 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
         assert p.input_value('dialog [name='+key+']')==value,key
     p.click('#cancel')
     legacy=dict(name='export.json',mimeType='application/json',buffer=json.dumps(dict(
+        settings=dict(default_cost_per_kg=60,energy_cost_per_kwh=1.2,printer_avg_watts=100),
         spools=[dict(id=34,brand="Test importu",material="PLA",label_weight=750,weight_used=20,
                      cost_per_kg=80,last_weighed_at="2025-03-30 11:10:00")],
         prints=[dict(id=2,title="Wspornik",cloud_task_id="802",status="completed",completed_at="2025-03-29T23:15:00Z",
-                     filament_grams=20,cost_pln=1.6,energy_cost_pln=0,
+                     filament_grams=20,duration_seconds=5400,cost_pln=1.6,energy_cost_pln=0,
                      slot_breakdown=[dict(spool_id=34,grams=20)]),
                 dict(id=3,title="Adapter",status="success",completed_at="2025-04-04T10:00:00Z",
                      filament_grams=12.5)])).encode())
@@ -344,6 +345,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click("#legacy summary")
     p.set_input_files("#legacyFile",legacy)
     p.locator("#applyLegacy").wait_for()
+    p.locator("#legacyReport").filter(has_text="1.2 zł/kWh").wait_for()
     for label in ("Daty ważeń","Rozpoznane zadania Cloud"):
         assert p.locator("#legacyReport div").filter(has_text=re.compile("^"+label)).locator("b").inner_text()=="1"
     assert p.locator("#legacyReport div").filter(has_text="Wydruki z korektą").locator("b").inner_text()=="1"
@@ -351,7 +353,28 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     with p.expect_navigation():
         p.click("#applyLegacy")
     p.locator("#items").get_by_text("730 g",exact=True).wait_for()
+    p.click("#add")
+    assert p.input_value("dialog [name=price]")=="60"
+    p.click("#cancel")
+    p.evaluate("localStorage.removeItem('electricity')")
+    p.get_by_text("Rozlicz wydruk").click()
+    assert p.input_value("dialog [name=rate]")=="1.2"
+    assert p.input_value("dialog [name=watts]")=="100"
+    p.click("#cancel")
+    p.click("#settings")
+    p.click("#costSettings summary")
+    p.fill("#costForm [name=rate]","0.8675")
+    p.click("#costForm button")
+    p.locator("#costStatus").filter(has_text="Zapisano").wait_for()
+    p.reload()
+    p.get_by_text("Rozlicz wydruk").click()
+    assert p.input_value("dialog [name=rate]")=="0.8675"
+    p.click("#cancel")
     p.click("#log")
+    imported=p.locator("#jobs article").filter(has_text="Wspornik")
+    imported.get_by_text("Zaplanuj powtórkę").click()
+    imported.get_by_label("Liczba kopii").fill("3")
+    imported.get_by_text("Szacunek 450 Wh",exact=False).wait_for()
     p.get_by_text("Skoryguj zużycie").click()
     p.locator("#amounts input").fill("24")
     p.click("form .accent")

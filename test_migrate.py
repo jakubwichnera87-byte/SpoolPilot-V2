@@ -44,6 +44,28 @@ class Migration(TestCase):
             migrate(self.source,self.target)
         self.assertEqual(saved,self.target.read_bytes())
 
+    def test_cost_settings_are_defaults_only(self):
+        self.data["settings"]=dict(energy_cost_per_kwh=1.2,printer_avg_watts=100,default_cost_per_kg=60)
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["cost_defaults"],report["skipped_settings"]),(3,0))
+        with closing(connect(self.target)) as db:
+            state=snapshot(db)
+            self.assertEqual(state["defaults"],dict(rate=1.2,watts=100,price=60,revision=1))
+            self.assertEqual(state["jobs"][0]["power_cost"],25)
+            self.assertEqual(state["reels"][1]["price"],7250)
+            self.assertEqual(state["reels"][0]["price"],0)
+
+    def test_invalid_settings_are_isolated(self):
+        self.data["settings"]=dict(energy_cost_per_kwh=0,printer_avg_watts=-5,default_cost_per_kg="12.345",
+                                   api_key="private")
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["cost_defaults"],report["skipped_settings"]),(1,3))
+        with closing(connect(self.target)) as db:
+            self.assertEqual(snapshot(db)["defaults"],dict(rate=0,watts=None,price=None,revision=1))
+        self.assertNotIn(b"private",self.target.read_bytes())
+
     def test_conflict_never_creates_database(self):
         self.data["archived_spools"]=[dict(self.data["archived_spools"][0],remaining_g=4)]
         self.write()

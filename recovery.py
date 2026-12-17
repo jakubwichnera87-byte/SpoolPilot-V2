@@ -14,7 +14,7 @@ import capture
 import cloud
 import repair
 
-from inventory import connect
+from inventory import connect, cost_defaults
 
 LIMIT = 16 * 1024 * 1024
 # Each backup version adds a group of tables. Their order also satisfies
@@ -32,6 +32,7 @@ GENERATIONS = (
     cloud.TABLES,
     workshop.TABLES,
     ("dry_intervals",),
+    ("cost_defaults",),
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]
@@ -148,7 +149,8 @@ def populate(db, data):
 def summary(db):
     active,grams=db.execute("""SELECT count(*),coalesce(sum(round(grams*100)),0)
                                FROM reels WHERE id NOT IN (SELECT reel_id FROM archive)""").fetchone()
-    return dict(active=active,grams=round(grams/100,2),
+    costs=cost_defaults(db)
+    return dict(**(dict(defaults=costs) if costs["revision"] else {}),active=active,grams=round(grams/100,2),
                 favorites=db.execute("SELECT count(*) FROM annotations WHERE favorite=1").fetchone()[0],
                 openOrders=db.execute("SELECT count(*) FROM shopping WHERE closed=0").fetchone()[0],
                 unfinished=db.execute("SELECT count(*) FROM runs WHERE finished IS NULL").fetchone()[0])

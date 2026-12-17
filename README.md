@@ -58,7 +58,7 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 - `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
 - `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
 - `creation_dates` liczy wpisy, dla których można było odczytać tylko datę utworzenia. W historii widać wtedy oznaczenie „Utworzono”. Taki wpis pozwala tylko na korekty historyczne. `undated` liczy wpisy bez żadnej prawidłowej daty. `missing_cost` oznacza niepełne koszty historyczne.
-- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Importer obsługuje progi zapasu i odstępy kontroli po suszeniu z ustawień. Licznik `skipped_settings` obejmuje pozostałe oraz nieprawidłowe ustawienia. Logowanie i konfiguracja urządzeń pozostają poza zakresem.
+- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Importer obsługuje progi zapasu, odstępy kontroli po suszeniu i trzy wartości domyślne kosztów. Licznik `skipped_settings` obejmuje pozostałe oraz nieprawidłowe ustawienia. Logowanie i konfiguracja urządzeń pozostają poza zakresem.
 
 Przy braku podziału na podajniki importer przypisuje pełną masę do pojedynczego `spool_id` i zlicza taki wpis w `single_spool`. Pole `history_spool_id` przy pustym `spool_id` oznacza przypisanie wyłącznie historyczne. Przy mieszanym przypisaniu jednej szpuli w tym samym wydruku ochrona obejmuje całą tę szpulę. Wynik `success` jest traktowany jako udany, a `unfinished` i `cancelled` jako nieudane.
 
@@ -200,7 +200,7 @@ python3 server.py --snapshot "SpoolPilot-kopia.sqlite"
 
 W instalacji Windows uruchom `SpoolPilot-V2.exe --snapshot "SpoolPilot-kopia.sqlite"` z katalogu programu i wskaż zapisywalny katalog docelowy. Polecenie nie uruchamia serwera. Kopia SQLite obejmuje zatwierdzone dane, w tym zapisane w WAL. Program weryfikuje integralność bazy i odwołania między tabelami, a po zapisaniu wypisuje SHA-256. Istniejący plik nie zostanie zastąpiony. Na Linuksie zapisz na systemie plików obsługującym dowiązania twarde, np. ext4, a następnie skopiuj plik na nośnik. To prywatna, niezaszyfrowana kopia, obejmująca również identyfikator bazy i rejestr operacji synchronizacji. Przed sprawdzeniem kopii wykonaj jej duplikat, ustaw `SPOOL_DB` na duplikat i uruchom osobną instancję bez drukarki i udostępniania telefonu. Formularz w aplikacji przyjmuje wyłącznie JSON.
 
-Format SpoolPilot-V2/11 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+Format SpoolPilot-V2/12 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ## Ważenie seryjne
 
@@ -221,6 +221,10 @@ Import 20.0.3 obsługuje zadania z `maintenance_items` i dziennik z `maintenance
 ## Energia i czas wydruku
 
 W „Rozlicz wydruk” podaj energię w Wh lub wybierz szacunek ze średniej mocy w watach i czasu w minutach. Ustaw cenę za kWh z umowy. Dla taryfy stałej wpisz czas, jeśli chcesz go śledzić. Wartość 0 w polu czasu oznacza brak pomiaru czasu. Wartość 0 w polu Wh daje zerowy koszt energii.
+
+W Ustawieniach otwórz „Domyślne ceny i moc”. Stawka za kWh, średnia moc i cena kilograma dotyczą nowych wpisów. Zmiany nie przeliczają historii ani istniejących szpul. Ustawienia zapamiętane w formularzu rozliczenia na urządzeniu mają pierwszeństwo przed domyślną taryfą bazy. Planowanie powtórek podpowiada stawkę z bazy i korzysta z zapisanej energii. Jeżeli w historii jest tylko czas druku, możesz oszacować zużycie ze średniej mocy.
+
+Importer 20.0.3 odczytuje z `settings` pola `energy_cost_per_kwh`, `printer_avg_watts` i `default_cost_per_kg`. Dostępna precyzja to 0,0001 zł/kWh, 1 W oraz 0,01 zł/kg. W raporcie sprawdź liczbę przeniesionych ustawień oraz ich wartości. Kopie JSON V2 od wersji 12 zachowują domyślne ceny i moc. Starsze kopie V2 pozostawiają te pola puste.
 
 G12 korzysta z dwóch konfigurowalnych przedziałów niższej stawki. Równe godziny początku i końca wyłączają dany przedział. G12w stosuje niższą stawkę także przez całe soboty i niedziele. Święta przypadające w dni robocze wymagają osobnego sprawdzenia. Rozliczenie przyjmuje koniec w chwili zapisu i równomierne zużycie w każdej minucie. Strefa czasowa pochodzi z urządzenia wyświetlającego formularz. Zapisuj wydruk bezpośrednio po zakończeniu. Dla starszych wydruków z odczytem kosztu można podać rzeczywistą średnią stawkę za kWh jako stałą.
 

@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from inventory import field, material_cost, annotate, change, connect, mass, number
+from inventory import COST_FIELDS, save_cost_defaults, field, material_cost, annotate, change, connect, mass, number
 
 
 def rows(data, key):
@@ -183,7 +183,21 @@ def build(db, data):
             settings={}
             report["skipped_settings"]+=1
         dry_keys={"dry_days_"+key:key for key in workshop.INTERVALS}
-        report["skipped_settings"]+=len(set(settings)-{"material_reserves_g","low_spool_threshold_g"}-set(dry_keys))
+        costs={"default_cost_per_kg":"price","energy_cost_per_kwh":"rate","printer_avg_watts":"watts"}
+        report["skipped_settings"]+=len(set(settings)-{"material_reserves_g","low_spool_threshold_g"}-set(dry_keys)-set(costs))
+        defaults=dict.fromkeys(COST_FIELDS)
+        report["cost_defaults"]=0
+        for key,dest in costs.items():
+            if key not in settings:
+                continue
+            try:
+                number(settings,key,*COST_FIELDS[dest])
+                defaults[dest]=settings[key]
+                report["cost_defaults"]+=1
+            except ValueError:
+                report["skipped_settings"]+=1
+        if report["cost_defaults"]:
+            save_cost_defaults(db,dict(defaults,revision=0))
         for key,category in dry_keys.items():
             if key in settings:
                 try:

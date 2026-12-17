@@ -278,17 +278,20 @@ function repeatPanel(job){
     }
     const copies=field('Liczba kopii',1,1,1)
     copies.max=10000
-    const rate=field('Średnia stawka (zł/kWh)',job.energy?.tariff==='flat'?job.energy.rate/10000:'',0,.0001)
+    const rate=field('Średnia stawka (zł/kWh)',defaults.rate??(job.energy?.tariff==='flat'?job.energy.rate/10000:''),0,.0001)
+    const watts=job.energy?.mwh==null&&job.energy?.seconds>0
+      ?field('Średnia moc do oszacowania energii (W)',defaults.watts??'',1,1):null
+    if(watts) watts.max=100000
     const result=node('div','')
     result.setAttribute('role','status')
     panel.append(result,node('p','Symulacja według bieżących cen szpul. Sprawdź materiał, kolor, średnicę i przypisania przed drukiem. Stan magazynu pozostaje bez zmian.'))
     function preview(){
       result.replaceChildren()
       try{
-        const batch=repeatBatch(job,reels,dryingIds,copies.valueAsNumber,rate.valueAsNumber)
+        const batch=repeatBatch(job,reels,dryingIds,copies.valueAsNumber,rate.valueAsNumber,watts?.valueAsNumber)
         const info=[batch.grams+' g']
         if(batch.seconds!==null) info.push((batch.seconds/3600).toLocaleString('pl-PL',{maximumFractionDigits:2})+' h')
-        if(batch.wh!==null) info.push(batch.wh+' Wh')
+        if(batch.wh!==null) info.push((batch.estimated?'Szacunek ':'')+batch.wh.toLocaleString('pl-PL',{maximumFractionDigits:3})+' Wh')
         result.append(node('b',info.join(' · ')))
         for(const row of batch.rows){
           const from='SP-'+row.id+' · '+row.grams+' g'
@@ -418,6 +421,7 @@ async function refresh(){
     if(window.databaseEpoch!==state.epoch) return location.reload()
     ;({reels,jobs} = state)
     dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
+    showDefaults(state.defaults)
     drawPalette(state.palette)
     listDuplicates()
     supply.draw(state)
@@ -494,7 +498,33 @@ $('#copyProfile').onclick=()=>{
   fields.name.focus()
 }
 const rateKeys=['tariff','rate','reduced','nightStart','nightEnd','extraStart','extraEnd','watts']
+const costForm=$('#costForm')
+let defaults={},costDirty=false
+function showDefaults(data){
+  defaults=data
+  if(costDirty) return
+  for(const key of ['price','rate','watts']) costForm.elements[key].value=data[key]??''
+  costForm.dataset.revision=data.revision
+}
+costForm.oninput=()=>{
+  costDirty=true
+  $('#costStatus').textContent=''
+}
+costForm.onsubmit=async event=>{
+  event.preventDefault()
+  const button=costForm.querySelector('button')
+  button.disabled=true
+  const data={...Object.fromEntries(new FormData(costForm)),revision:costForm.dataset.revision}
+  try{
+    await postJSON('/cost-defaults',data)
+    costDirty=false
+    await refresh()
+    $('#costStatus').textContent='Zapisano ustawienia kosztów.'
+  }catch(e){$('#costStatus').textContent=e.message}
+  finally{button.disabled=false}
+}
 function loadRates(){
+  for(const key of ['rate','watts']) if(defaults[key]!=null) fields[key].value=defaults[key]
   try{
     const rates=JSON.parse(localStorage.getItem('electricity'))
     if(rates){
@@ -584,6 +614,7 @@ function openForm(mode,r={},run=null){
   $('#job').hidden=$('#job').disabled=!job
   observedEnd=run?.finished?Date.parse(run.finished.replace(' ','T')+'Z'):null
   if(job) loadRates()
+  if(mode==='add'&&defaults.price!=null) fields.price.value=defaults.price
   $('#reel').hidden=$('#reel').disabled=job||correction||editing
   $('#remove').hidden=mode!=='edit'
   $('#warning').textContent=''
@@ -861,7 +892,7 @@ function proposal(row){
   }
   if(row.action==='create'){
     panel.append(node('p',row.name+' · Sprawdź szacowaną masę i wpisz cenę oraz tarę.'))
-    for(const [name,title,value] of [['grams','Netto (g)',row.grams],['tare','Tara (g)',''],['price','Cena za kg (zł)','']]){
+    for(const [name,title,value] of [['grams','Netto (g)',row.grams],['tare','Tara (g)',''],['price','Cena za kg (zł)',defaults.price??'']]){
       const label=node('label',title)
       const input=node('input','')
       input.type='number'

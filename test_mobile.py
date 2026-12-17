@@ -57,6 +57,18 @@ class MobileStore(TestCase):
         self.assertIn("error",json.loads(request(self.path,"/recover",doc,ticket=preview["ticket"])))
         self.assertIn("error",self.call("/ams-preview"))
 
+    def test_defaults_conflict_and_round_trip(self):
+        data=dict(rate="1.2059",watts=150,price="69.95",revision=0)
+        self.assertTrue(self.call("/cost-defaults",**data)["ok"])
+        self.assertIn("error",self.call("/cost-defaults",**data))
+        self.assertIn("error",self.call("/cost-defaults",rate=1,price=1,watts=1.5,revision=1))
+        doc=self.call("/backup")["document"]
+        new=self.path+"-target"
+        preview=json.loads(request(new,"/preview",doc))
+        self.assertTrue(json.loads(request(new,"/recover",doc,ticket=preview["ticket"]))["restored"])
+        state=json.loads(request(new,"/state","{}"))
+        self.assertEqual(state["defaults"],dict(rate=1.2059,watts=150,price=69.95,revision=1))
+
     def test_mobile_job(self):
         self.assertTrue(self.call("/add",name="Rolka",material="PLA",grams=1000,
                                   color="#112233",price="65",tare=170)["ok"])

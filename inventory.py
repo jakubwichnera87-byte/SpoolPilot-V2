@@ -13,6 +13,12 @@ def connect(path):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript(cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
+    CREATE TABLE IF NOT EXISTS cost_defaults(
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0),
+        price INTEGER CHECK(price IS NULL OR (typeof(price)='integer' AND price BETWEEN 0 AND 10000000)),
+        rate INTEGER CHECK(rate IS NULL OR (typeof(rate)='integer' AND rate BETWEEN 0 AND 10000000)),
+        watts INTEGER CHECK(watts IS NULL OR (typeof(watts)='integer' AND watts BETWEEN 1 AND 100000)));
     CREATE TABLE IF NOT EXISTS reels(
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
@@ -106,6 +112,27 @@ def store_details(db, rid, data):
                (rid,*values))
 
 
+COST_FIELDS={"price":(100,0,10000000),"rate":(10000,0,10000000),"watts":(1,1,100000)}
+
+
+def cost_defaults(db):
+    row=db.execute("SELECT * FROM cost_defaults WHERE id=1").fetchone()
+    values={k:row[k]/scale if row and row[k] is not None else None
+            for k,(scale,_,_) in COST_FIELDS.items()}
+    return dict(values,revision=row["revision"] if row else 0)
+
+
+def save_cost_defaults(db,data):
+    revision=number(data,"revision")
+    if cost_defaults(db)["revision"]!=revision:
+        raise ValueError("Ustawienia kosztów zostały zmienione. Odśwież stronę.")
+    if not COST_FIELDS.keys()<=data.keys():
+        raise ValueError("Uzupełnij formularz ustawień kosztów.")
+    fields=[None if data[k] in (None,"") else number(data,k,*bounds)
+            for k,bounds in COST_FIELDS.items()]
+    db.execute("INSERT OR REPLACE INTO cost_defaults VALUES(1,?,?,?,?)",(revision+1,*fields))
+
+
 def snapshot(db):
     if db.in_transaction:
         return _snapshot(db)
@@ -119,6 +146,7 @@ def _snapshot(db):
             for table in ("reels", "jobs", "drying", "shopping")}
 
 
+    state["defaults"]=cost_defaults(db)
     state["palette"]=feeders.palette()
     state["shopping"] = [s for s in state["shopping"] if not s["closed"]]
     workshop.supply_state(db,state)
@@ -390,6 +418,8 @@ def weigh(db, item, data, measured=None):
 def change(db, action, data):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        if action=="cost-defaults":
+            return save_cost_defaults(db,data)
         if action in maintenance.ACTIONS:
             return maintenance.record(db,action,data)
         if action in workshop.ACTIONS:

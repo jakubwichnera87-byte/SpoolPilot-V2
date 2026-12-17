@@ -71,7 +71,7 @@ export function refill(active,reels,after,reserve){
 
 // Reserve viable original reels first. Each remaining assignment needs a
 // distinct replacement, with the largest demands getting first choice.
-export function repeatBatch(job,reels,drying,count,rate){
+export function repeatBatch(job,reels,drying,count,rate,watts){
   if(job.failed||!job.usage?.length) throw Error('Wybierz udany wydruk z przypisaniami.')
   if(!Number.isInteger(count)||count<1||count>10000) throw Error('Liczba kopii od 1 do 10 000.')
   const stock=new Map(reels.map(r=>[r.id,r])), totals=new Map()
@@ -109,10 +109,11 @@ export function repeatBatch(job,reels,drying,count,rate){
   }
   const material=rows.every(r=>r.reel)?rows.reduce((n,r)=>n+r.cost,0):null
   const seconds=job.energy?.seconds>0?job.energy.seconds*count:null
-  const wh=job.energy?.mwh!=null?job.energy.mwh*count/1000:null
+  const estimated=job.energy?.mwh==null&&seconds!==null&&Number.isInteger(watts)&&watts>=1&&watts<=100000
+  const wh=job.energy?.mwh!=null?job.energy.mwh*count/1000:estimated?seconds*watts/3600:null
   const power=wh!==null&&Number.isFinite(rate)&&rate>=0?Math.round(wh*rate/10):null
   const total=material!==null&&power!==null?material+power:null
-  return {rows,grams:mass*count/100,seconds,wh,material,power,total}
+  return {rows,grams:mass*count/100,seconds,wh,estimated,material,power,total}
 }
 
 export function calibrateCore(gross,nominal){

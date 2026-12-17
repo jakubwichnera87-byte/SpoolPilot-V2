@@ -12,7 +12,10 @@ function summary(d){
   return ['Cel: '+where,'Aktywne szpule: '+d.active,
     'Masa aktywnych szpul: '+d.grams.toLocaleString('pl-PL')+' g',
     'Ulubione wydruki: '+d.favorites,'Otwarte zakupy: '+d.openOrders,
-    'Niezakończone zadania LAN: '+d.unfinished].join(' · ')
+    'Niezakończone zadania LAN: '+d.unfinished,
+    d.defaults?.price!=null?d.defaults.price+' zł/kg':'',
+    d.defaults?.rate!=null?d.defaults.rate+' zł/kWh':'',
+    d.defaults?.watts!=null?d.defaults.watts+' W':''].filter(Boolean).join(' · ')
 }
 
 async function request(action,body='{}',ticket){
@@ -123,7 +126,7 @@ apply.onclick=async()=>{
 const legacyFile=$('#legacyFile'), legacyStatus=$('#legacyStatus'), importButton=$('#applyLegacy')
 const reportNames={
   creation_dates:'Wydruki z datą utworzenia zamiast zakończenia',
-  dry_intervals:'Odstępy kontroli suszenia',refills:'Wkłady',reserves:'Progi zapasu',skipped_settings:'Pominięte ustawienia',
+  cost_defaults:'Domyślne ustawienia kosztów',dry_intervals:'Odstępy kontroli suszenia',refills:'Wkłady',reserves:'Progi zapasu',skipped_settings:'Pominięte ustawienia',
   weigh_dates:'Daty ważeń',invalid_weigh_dates:'Błędne daty ważeń',
   cloud_ids:'Rozpoznane zadania Cloud',invalid_cloud_ids:'Błędne identyfikatory Cloud',
   single_spool:'Wydruki z pojedynczym przypisaniem',active:'Aktywne szpule', archived:'Archiwum', slots:'Podajniki', prints:'Wydruki',
@@ -156,7 +159,7 @@ legacyFile.onchange=async()=>{
       const count=document.createElement('b')
       count.dataset.metric=key
       count.textContent=result.report[key]
-      if(result.report[key]&&!['dry_intervals','refills','reserves','active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs','locked_slots','linked_tags','weigh_dates','cloud_ids','single_spool'].includes(key))
+      if(result.report[key]&&!['cost_defaults','dry_intervals','refills','reserves','active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs','locked_slots','linked_tags','weigh_dates','cloud_ids','single_spool'].includes(key))
         row.className='review'
       row.append(name,count)
       panel.append(row)
