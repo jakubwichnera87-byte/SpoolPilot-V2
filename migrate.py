@@ -199,6 +199,11 @@ def build(db, data):
                                 power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
                                 (created,title,", ".join(references) or "Brak przypisania",
                                  mass(job,"filament_grams"),*costs,status not in ("completed","finished"),f"legacy-{key}"))
+            mwh = None if job.get("energy_kwh") is None else number(job,"energy_kwh",1000000,0,10000000000)
+            seconds = None if job.get("duration_seconds") is None else number(job,"duration_seconds")
+            if mwh is not None or seconds is not None:
+                db.execute("INSERT INTO energy(job_id,mwh,seconds) VALUES(?,?,?)",
+                           (result.lastrowid,mwh,seconds))
             import_usage(db,result.lastrowid,job,originals,reel_ids,labels,report)
             annotate(db,result.lastrowid,dict(note=job.get("notes") or "",
                      printer=printers.get(job.get("printer_id")) or "",

@@ -108,6 +108,17 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click('form .accent')
     p.locator('article').filter(has_text='Czarny').get_by_text('Rozlicz wydruk').click()
     p.fill('dialog [name=title]','Dwie szpule')
+    p.select_option('dialog [name=tariff]','G12')
+    p.fill('dialog [name=minutes]','120')
+    p.fill('dialog [name=reduced]','0.40')
+    p.fill('dialog [name=nightStart]','00:00')
+    p.fill('dialog [name=nightEnd]','00:00')
+    p.check('dialog [name=estimatePower]')
+    p.fill('dialog [name=watts]','100')
+    p.check('#rememberRates')
+    assert '200 Wh' in p.inner_text('#energyPreview')
+    assert '0,20' in p.inner_text('#energyPreview')
+    assert p.locator('dialog[open]').evaluate('el=>el.scrollWidth <= el.clientWidth')
     p.fill('dialog [name=grams]','30')
     p.click('#extras summary')
     p.fill('#amounts input','15')
@@ -118,6 +129,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click('form .accent')
     p.get_by_text('570 g',exact=True).wait_for()
     p.click('#log')
+    p.locator('#jobs').get_by_text('200 Wh',exact=False).wait_for()
     p.locator('article').filter(has_text='Dwie szpule').get_by_text('Skoryguj zużycie').click()
     p.fill('#amounts [data-id="2"]','32')
     p.fill('#amounts [data-id="1"]','12')
@@ -141,6 +153,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     with p.expect_download() as download:
         p.click('#csv')
     rows=download.value.path().read_text(encoding='utf-8-sig').splitlines()
+    assert 'G12' in rows[1] and '0,20' in rows[1]
     assert len(rows)==2 and 'Dwie szpule' in rows[1] and 'Model' not in rows[1] and 'Uchwyt na ścianę' in rows[1]
     p.click('#clear')
     assert p.locator('#jobs article').count()==2

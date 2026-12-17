@@ -30,6 +30,11 @@ def connect(path):
       id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
       title TEXT, reel TEXT, grams INTEGER, material_cost INTEGER,
       power_cost INTEGER, failed INTEGER, request_id TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS energy(
+      job_id INTEGER PRIMARY KEY REFERENCES jobs(id), mwh INTEGER CHECK(mwh>=0),
+      seconds INTEGER CHECK(seconds>=0), tariff TEXT, offpeak INTEGER,
+      rate INTEGER, reduced INTEGER, watts INTEGER,
+      CHECK(offpeak BETWEEN 0 AND seconds));
     CREATE TABLE IF NOT EXISTS annotations(
       job_id INTEGER PRIMARY KEY REFERENCES jobs(id), note TEXT NOT NULL,
       printer TEXT NOT NULL, favorite INTEGER NOT NULL, revision INTEGER NOT NULL);
@@ -127,7 +132,9 @@ def snapshot(db):
             reel[key] = profile[key]/1000 if profile and profile[key] else None
     jobs = {j["id"]: j for j in state["jobs"]}
     for job in jobs.values():
-        job.update(usage=[],note="",printer="",favorite=0,revision=0)
+        job.update(usage=[],energy=None,note="",printer="",favorite=0,revision=0)
+    for row in db.execute("SELECT * FROM energy"):
+        jobs[row["job_id"]]["energy"]=dict(row)
     for row in db.execute("SELECT * FROM annotations"):
         jobs[row["job_id"]].update({k:row[k] for k in ("note","printer","favorite","revision")})
     for row in db.execute("""SELECT u.*, EXISTS(
@@ -167,6 +174,35 @@ def material_cost(price, grams):
     return (price * round(grams * 100) + 50000) // 100000
 
 
+def electricity(data):
+    # Rates in ten-thousandths of PLN per kWh, energy in mWh.
+    tariff=data.get("tariff","flat")
+    if tariff not in ("flat","G12","G12w"):
+        raise ValueError("Sprawdź taryfę")
+    rate=number(data,"rate",10000,0,10000000)
+    minutes=number(data,"minutes",1,0,44640) if "minutes" in data else 0
+    low=0
+    reduced=rate
+    if tariff!="flat":
+        if minutes==0:
+            raise ValueError("Podaj czas wydruku")
+        low=number(data,"lowMinutes",1,0,minutes)
+        reduced=number(data,"reduced",10000)
+    watts=None
+    if data.get("estimatePower")=="on":
+        if not minutes:
+            raise ValueError("Podaj czas wydruku")
+        watts=number(data,"watts",1,1,100000)
+        mwh=(watts*minutes*1000+30)//60
+    else:
+        mwh=number(data,"wh",1000,0,10000000000)
+    duration=minutes or 1
+    divisor=duration*100000000
+    total=mwh*((duration-low)*rate+low*reduced)
+    cents=(total+divisor//2)//divisor
+    return cents,(mwh,minutes*60,tariff,low*60,rate,reduced,watts)
+
+
 def record_job(db, data):
     token = field(data, "request_id")
     if db.execute("SELECT 1 FROM jobs WHERE request_id=?", (token,)).fetchone():
@@ -180,12 +216,13 @@ def record_job(db, data):
         if grams > reel["grams"]:
             raise ValueError(f"Za mało filamentu na SP-{reel['id']}")
         usage.append((reel["id"], reel["name"] + " · " + reel["material"], grams, reel["price"]))
-    electricity = number(data, "wh") * number(data, "rate", 100)
+    cents,energy=electricity(data)
     job = db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
                      VALUES(?,?,?,?,?,?,?)""",
                      (field(data, "title"), ", ".join(u[1] for u in usage),
                       round(sum(u[2] for u in usage),2), sum(material_cost(u[3],u[2]) for u in usage),
-                      (electricity + 500)//1000, data.get("failed") == "on", token))
+                      cents, data.get("failed") == "on", token))
+    db.execute("INSERT INTO energy VALUES(?,?,?,?,?,?,?,?)",(job.lastrowid,*energy))
     annotate(db, job.lastrowid, data, 0)
     for entry in usage:
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",

@@ -142,3 +142,6 @@ body:not([data-view=stock]) :is(.stockTools,#batchStatus),#batchStatus:empty{dis
 .serviceEntry{padding:12px 0;border-top:1px solid var(--line)}
 .serviceEntry b{display:block}
 .serviceEntry p{margin:4px 0;white-space:pre-wrap}
+#zones{background:var(--tint);padding:12px;border-radius:12px;margin:0}
+#zones input{min-width:0;padding-inline:5px}
+#energyPreview{margin:0;font-size:14px;color:var(--teal)}

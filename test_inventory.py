@@ -155,3 +155,22 @@ class Inventory(TestCase):
         r=snapshot(self.db)["reels"][0]
         self.assertEqual(r["version"],1)
         self.assertIsNone(r["reference"])
+
+    def test_tariff_and_usage_correction(self):
+        change(self.db,'job',dict(self.job,minutes=120,tariff='G12',lowMinutes=60,
+                                  reduced='.4',watts=100,estimatePower='on'))
+        job=snapshot(self.db)['jobs'][0]
+        self.assertEqual(job['power_cost'],16)
+        self.assertEqual(job['energy']['mwh'],200000)
+        self.assertEqual(job['energy']['offpeak'],3600)
+        change(self.db,'correct',dict(id=1,usage=[dict(id=1,revision=1,grams=100)]))
+        self.assertEqual(snapshot(self.db)['jobs'][0]['energy'],job['energy'])
+
+    def test_meter_rate_and_bad_split(self):
+        for extra in [dict(tariff="G12",minutes=10,lowMinutes=11,reduced=.3),
+                      dict(tariff="G12w",minutes=0),dict(estimatePower="on",watts=50),
+                      dict(tariff="x"),dict(wh=-1)]:
+            with self.assertRaises(ValueError):
+                change(self.db,'job',dict(self.job,**extra))
+        change(self.db,'job',dict(self.job,rate='1.2345',wh='200.5'))
+        self.assertEqual(snapshot(self.db)['jobs'][0]['power_cost'],25)

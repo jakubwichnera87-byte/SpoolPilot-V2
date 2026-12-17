@@ -2,7 +2,7 @@ import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
 import {estimate,gramsPerMeter,plan} from './planner.mjs'
-import {analyze, cost, timestamp, exportCSV} from './analysis.mjs'
+import {analyze, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
 async function api(path,options){
   if(!mobile) return fetch(path,options)
@@ -129,6 +129,7 @@ function drawHistory(){
   $('#cost').replaceChildren()
   $('#jobs').replaceChildren()
   $('#prior').textContent=view.error??''
+  $('#energyTotals').textContent=''
   if(view.error) return
   const metrics=[['Wydruki',visible.length],['Nieudane',current.failed],
     ['Zużycie',current.grams+' g'],['Koszt',current.cents===null?'Brak danych':money(current.cents)]]
@@ -136,6 +137,14 @@ function drawHistory(){
     const metric=node('div',label)
     metric.append(node('strong',value))
     $('#cost').append(metric)
+  }
+  if(visible.length){
+    const fmt=value=>value.toLocaleString('pl-PL',{maximumFractionDigits:3})
+    $('#energyTotals').textContent=[
+      'Energia '+(current.mwh===null?'· brak pełnych danych':fmt(current.mwh/1000)+' Wh'),
+      'Koszt energii '+(current.power===null?'· brak pełnych danych':money(current.power)),
+      'Czas '+(current.seconds===null?'· brak pełnych danych':fmt(current.seconds/3600)+' h')
+    ].join('   /   ')
   }
   if(prior){
     const parts=[prior.from+' – '+prior.to,prior.rows.length+' wydruków',prior.grams+' g']
@@ -149,6 +158,14 @@ function drawHistory(){
     row.append(node('small',(j.favorite?'★ ':'')+date(j)+' · '+(j.failed?'Nieudany':'Udany')),node('h2',j.title),
       node('p',j.reel+' · '+j.grams+' g'),node('b',cost(j)===null?'Brak kosztu':money(cost(j))),
       node('p',cost(j)===null?'Niepełne dane':'Filament '+money(j.material_cost)+' · Energia '+money(j.power_cost)))
+    if(j.energy){
+      const e=j.energy
+      const info=[e.seconds?(e.seconds/60).toLocaleString('pl-PL',{maximumFractionDigits:2})+' min':'',e.mwh!=null?e.mwh/1000+' Wh':'',
+        e.watts?'Szacunek z '+e.watts+' W':'',e.tariff==='flat'?'Stała':e.tariff,
+        e.tariff&&e.tariff!=='flat'?e.offpeak/60+' min w niższej strefie':'',
+        e.rate!=null?e.rate/10000+(e.tariff==='flat'?'':' / '+e.reduced/10000)+' zł/kWh':'']
+      row.append(node('p',info.filter(Boolean).join(' · ')))
+    }
     if(j.usage.length){
       for(const u of j.usage) row.append(node('p','SP-'+u.reel_id+' · '+u.label+' · '+u.grams+' g'))
       const fix=node('button','Skoryguj zużycie')
@@ -228,6 +245,48 @@ $('#copyProfile').onclick=()=>{
   $('#catalogue').open=false
   fields.name.focus()
 }
+const rateKeys=['tariff','rate','reduced','nightStart','nightEnd','extraStart','extraEnd','watts']
+function loadRates(){
+  try{
+    const rates=JSON.parse(localStorage.getItem('electricity'))
+    if(rates){
+      for(const k of rateKeys) if(typeof rates[k]==='string') fields[k].value=rates[k]
+      $('#rememberRates').checked=true
+    }
+  }catch{}
+  previewEnergy()
+}
+function saveRates(){
+  try{
+    if($('#rememberRates').checked)
+      localStorage.setItem('electricity',JSON.stringify(Object.fromEntries(rateKeys.map(k=>[k,fields[k].value]))))
+    else localStorage.removeItem('electricity')
+  }catch{}
+}
+function splitMinutes(){
+  return lowMinutes(Date.now(),fields.minutes.valueAsNumber,fields.tariff.value,
+    [[fields.nightStart.value,fields.nightEnd.value],[fields.extraStart.value,fields.extraEnd.value]])
+}
+function previewEnergy(){
+  const timed=fields.tariff.value!=='flat',estimate=fields.estimatePower.checked
+  fields.minutes.min=timed||estimate?1:0
+  fields.wh.parentNode.hidden=fields.wh.disabled=estimate
+  fields.watts.parentNode.hidden=fields.watts.disabled=!estimate
+  $('#zones').hidden=$('#zones').disabled=!timed
+  const minutes=fields.minutes.valueAsNumber
+  const output=$('#energyPreview')
+  if(![...$('#job').querySelectorAll('input')].every(i=>i.validity.valid||!i.willValidate)){
+    output.textContent='Sprawdź czas, moc lub energię i stawki.'
+    return
+  }
+  const low=timed?splitMinutes():0
+  const wh=estimate?Math.round(fields.watts.valueAsNumber*minutes*1000/60)/1000:fields.wh.valueAsNumber
+  const rate=fields.rate.valueAsNumber
+  const average=timed?(rate*(minutes-low)+fields.reduced.valueAsNumber*low)/minutes:rate
+  output.textContent=wh.toLocaleString('pl-PL')+' Wh · około '+money(Math.round(average*wh/10))+
+    (timed?' · '+low+' min w niższej strefie. Koniec w chwili zapisu, czas lokalny.':'')
+}
+$('#job').oninput=previewEnergy
 function openForm(mode,r={}){
   form.reset()
   $('#catalogue').hidden=mode!=='add'||!reels.length
@@ -270,6 +329,7 @@ function openForm(mode,r={}){
     $('#amounts').append(label)
   }
   $('#job').hidden=$('#job').disabled=!job
+  if(job) loadRates()
   $('#reel').hidden=$('#reel').disabled=job||correction||editing
   $('#remove').hidden=mode!=='edit'
   $('#warning').textContent=''
@@ -289,6 +349,7 @@ function openForm(mode,r={}){
 async function save(mode){
   try {
     const data={...current,...Object.fromEntries(new FormData(form))}
+    if(mode==='job'&&data.tariff!=='flat') data.lowMinutes=splitMinutes()
     if(mode==='edit') data.weighed=$('#gross').value!=='' || $('#weighed').checked
     if(mode==='job'||mode==='correct'){
       data.usage=mode==='job'?[{id:data.id,version:data.version,grams:data.grams}]:[]
@@ -299,6 +360,7 @@ async function save(mode){
     }
     const response=await api('/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
     if(!response.ok) throw Error((await response.json()).error)
+    if(mode==='job') saveRates()
     modal.close()
     await refresh()
   } catch(e){$('#warning').textContent=e.message}

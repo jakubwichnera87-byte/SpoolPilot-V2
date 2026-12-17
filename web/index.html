@@ -73,7 +73,7 @@
 <label><input type="checkbox" id="star"> Tylko ulubione</label>
 <button id="clear">Wyczyść filtry</button>
 </div>
-<div aria-live="polite"><div id="cost"></div><p id="prior"></p></div><div id="jobs"></div></section>
+<div aria-live="polite"><div id="cost"></div><p id="energyTotals"></p><p id="prior"></p></div><div id="jobs"></div></section>
 <section id="workshop" hidden>
 <h1>Warsztat</h1>
 <details id="service">
@@ -162,8 +162,22 @@
 </fieldset>
 <fieldset id="job">
 <label>Nazwa wydruku<input name="title" maxlength="80" required></label>
-<label>Energia (Wh)<input name="wh" type="number" min="0" value="0" required></label>
-<label>Stawka (zł/kWh)<input name="rate" type="number" step=".01" min="0" value="1" required></label>
+<label>Czas wydruku (min)<input name="minutes" type="number" min="0" max="44640" value="0" required></label>
+<label>Taryfa<select name="tariff"><option value="flat">Stała</option><option>G12</option><option>G12w</option></select></label>
+<label>Stawka podstawowa (zł/kWh)<input name="rate" type="number" step=".0001" min="0" value="1" required></label>
+<label><input name="estimatePower" type="checkbox"> Szacuj ze średniej mocy</label>
+<label>Energia (Wh)<input name="wh" type="number" step=".001" min="0" value="0" required></label>
+<label hidden>Średnia moc (W)<input name="watts" type="number" min="1" max="100000" required disabled></label>
+<fieldset id="zones" class="wide" hidden disabled>
+<label class="wide">Niższa stawka (zł/kWh)<input name="reduced" type="number" step=".0001" min="0" required></label>
+<label>Od<input type="time" name="nightStart" value="22:00" required></label>
+<label>Do<input type="time" name="nightEnd" value="06:00" required></label>
+<label>Drugi przedział od<input type="time" name="extraStart" value="00:00" required></label>
+<label>Do<input type="time" name="extraEnd" value="00:00" required></label>
+<small class="wide">Równe godziny wyłączają przedział. G12w obejmuje też całe soboty i niedziele. Sprawdź warunki u dostawcy.</small>
+</fieldset>
+<p class="wide" id="energyPreview" role="status"></p>
+<label class="wide"><input type="checkbox" id="rememberRates"> Zapamiętaj taryfę, stawki i moc na tym urządzeniu</label>
 <label><input name="failed" type="checkbox"> Nieudany</label>
 </fieldset>
 <fieldset id="annotations">

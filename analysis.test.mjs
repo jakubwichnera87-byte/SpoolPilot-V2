@@ -32,3 +32,30 @@ test('CSV escapes formula prefixes, quotes and preserves Polish decimals',()=>{
   assert.ok(csv.includes('"a;""b"""'))
   assert.ok(csv.includes('"1,35"'))
 })
+
+import {lowMinutes} from './web/analysis.mjs'
+test('night, optional afternoon and overlapping windows',()=>{
+  const windows=[['22:00','06:00'],['13:00','15:00']]
+  assert.equal(lowMinutes(Date.parse('2026-03-25T07:00'),600,'G12',windows),480)
+  assert.equal(lowMinutes(Date.parse('2026-03-25T16:00'),240,'G12',windows),120)
+  assert.equal(lowMinutes(Date.parse('2026-03-25T16:00'),240,'G12',[...windows,windows[1]]),120)
+  assert.throws(()=>lowMinutes(Date.now(),0,'G12',windows))
+})
+test('actual elapsed minutes across both Warsaw clock changes and weekend',()=>{
+  const night=[['22:00','06:00']]
+  assert.equal(lowMinutes(Date.parse('2026-03-29T07:00'),600,'G12',night),420)
+  assert.equal(lowMinutes(Date.parse('2026-10-25T07:00'),660,'G12',night),540)
+  assert.equal(lowMinutes(Date.parse('2026-03-29T07:00'),600,'G12w',night),600)
+  assert.equal(lowMinutes(Date.parse('2026-03-30T07:00'),600,'G12w',night),540)
+})
+test('energy totals follow filters and never report incomplete sums',()=>{
+  const measured={...jobs[0],energy:{mwh:95000,seconds:3600}}
+  const all=analyze([measured,{...jobs[1],printer:'X',power_cost:null}])
+  assert.equal(all.current.mwh,null)
+  assert.equal(all.current.seconds,null)
+  assert.equal(all.current.power,null)
+  const {current}=analyze(all.current.rows,{printer:'Pi'})
+  assert.equal(current.seconds,3600)
+  assert.equal(current.power,10)
+  assert.equal(current.mwh,95000)
+})

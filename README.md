@@ -74,7 +74,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 4 zawierają dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty 1, 2 i 3.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 5 zawierają dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 4.
 
 ## Eksperymentalny odczyt Bambu LAN
 
@@ -168,3 +168,11 @@ W zakładce „Warsztat” rozwiń „Serwis drukarek”. Dodaj urządzenie pod 
 V2 oblicza termin na podstawie wpisanego licznika. Aktualizuj go ręcznie. Ostrzeżenie „Wkrótce” pojawia się po upływie 80% interwału. To próg przyjęty w V2. Po osiągnięciu terminu zadanie ma status „Do wykonania”. Po wykonaniu przeglądu sprawdź stan licznika i potwierdź wpis. Dziennik zachowa datę, odczyt i notatkę. Zmiana interwału zachowuje poprzedni punkt odniesienia.
 
 Import 20.0.3 obsługuje zadania z `maintenance_items` i dziennik z `maintenance_logs`. Do odczytu nazwy i godzin wykorzystuje `printers_list` oraz `printer_config` dla drukarek powiązanych z serwisem. Raport wskazuje brak licznika (`unknown_meters`) i zachowane wpisy bez zadania (`detached_logs`). Sprawdź te pozycje przed użyciem harmonogramu. Numery seryjne i dane połączenia nie są potrzebne do serwisu.
+
+## Energia i czas wydruku
+
+W „Rozlicz wydruk” podaj energię w Wh lub wybierz szacunek ze średniej mocy w watach i czasu w minutach. Ustaw cenę za kWh z umowy. Dla taryfy stałej wpisz czas, jeśli chcesz go śledzić. Wartość 0 w polu czasu oznacza brak pomiaru czasu. Wartość 0 w polu Wh daje zerowy koszt energii.
+
+G12 korzysta z dwóch konfigurowalnych przedziałów niższej stawki. Równe godziny początku i końca wyłączają dany przedział. G12w stosuje niższą stawkę także przez całe soboty i niedziele. Święta przypadające w dni robocze wymagają osobnego sprawdzenia. Rozliczenie przyjmuje koniec w chwili zapisu i równomierne zużycie w każdej minucie. Strefa czasowa pochodzi z urządzenia wyświetlającego formularz. Zapisuj wydruk bezpośrednio po zakończeniu. Dla starszych wydruków z odczytem kosztu można podać rzeczywistą średnią stawkę za kWh jako stałą.
+
+Opcja zapamiętania stawek zapisuje je lokalnie w przeglądarce lub WebView. Historia zachowuje użyte stawki, podział czasu i wynik rozliczenia. Import odczytuje pola `energy_kwh` i `duration_seconds`. W przypadku braków podsumowanie oznacza niepełne dane. CSV zawiera czas, energię, rodzaj taryfy, czas w niższej strefie i koszt energii.

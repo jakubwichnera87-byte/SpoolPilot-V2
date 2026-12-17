@@ -51,6 +51,16 @@ class Migration(TestCase):
             migrate(self.source,self.target)
         self.assertFalse(self.target.exists())
 
+    def test_energy_import(self):
+        self.data["prints"][0].update(energy_kwh=0.095,duration_seconds=3600)
+        self.write()
+        migrate(self.source,self.target)
+        with closing(connect(self.target)) as db:
+            job=snapshot(db)["jobs"][0]
+            self.assertEqual((job["energy"]["mwh"],job["energy"]["seconds"]),(95000,3600))
+            self.assertEqual(job["power_cost"],25)
+            self.assertIsNone(job["energy"]["tariff"])
+
     def test_supply_links(self):
         self.data["drying_logs"] = [dict(spool_id=-5,dried_at="2025-01-03T00:00:00Z",
                                          duration_hours=2.5,temp_c=45)]

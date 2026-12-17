@@ -20,14 +20,18 @@ export function cost(job) {
 }
 
 function summarize(rows) {
-  let grams=0, cents=0, failed=0
+  let grams=0, cents=0, failed=0, mwh=0, power=0, seconds=0
   for (const job of rows) {
     grams+=job.grams
     failed+=Number(Boolean(job.failed))
+    const energy=job.energy
+    mwh=mwh==null||energy?.mwh==null?null:mwh+energy.mwh
+    power=power==null||job.power_cost==null?null:power+job.power_cost
+    seconds=seconds==null||!energy?.seconds?null:seconds+energy.seconds
     const amount=cost(job)
     cents=amount===null||cents===null?null:cents+amount
   }
-  return {rows,grams:Number(grams.toFixed(2)),cents,failed}
+  return {rows,grams:Number(grams.toFixed(2)),cents,failed,mwh,power,seconds}
 }
 
 export function analyze(jobs,{from='',to='',query='',result='',star=false,printer=''}={}) {
@@ -57,6 +61,29 @@ export function exportCSV(rows) {
   const quote=x=>'"'+String(x??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"'
   const lines=rows.map(j=>[timestamp(j)?.toLocaleString('pl-PL'),j.title,j.printer,j.reel,
     j.grams,j.failed?'Nie':'Tak',cost(j)===null?'':(cost(j)/100).toFixed(2).replace('.',','),
-    j.note,j.favorite?'Tak':'Nie'].map(quote).join(';'))
-  return '\ufeffData;Nazwa;Drukarka;Szpula;Masa (g);Udany;Koszt (PLN);Notatka;Ulubiony\r\n'+lines.join('\r\n')
+    j.note,j.favorite?'Tak':'Nie',j.energy?.seconds,
+    j.energy?.mwh!=null?String(j.energy.mwh/1000).replace('.',','):'',j.energy?.tariff,
+    j.energy?.offpeak,j.power_cost!=null?(j.power_cost/100).toFixed(2).replace('.',','):''].map(quote).join(';'))
+  return '\ufeffData;Nazwa;Drukarka;Szpula;Masa (g);Udany;Koszt (PLN);Notatka;Ulubiony;Czas (s);Energia (Wh);Taryfa;Niższa strefa (s);Energia (PLN)\r\n'+lines.join('\r\n')
+}
+
+// Work backwards along real elapsed minutes. Local time can skip or repeat an hour.
+export function lowMinutes(end,minutes,tariff,ranges){
+  if(!Number.isInteger(minutes)||minutes<1||minutes>44640||!Number.isFinite(end))
+    throw Error('Podaj czas wydruku od 1 do 44 640 minut.')
+  const windows=ranges.map(([a,b])=>{
+    const clock=time=>{
+      if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('Sprawdź godziny taryfy.')
+      return Number(time.slice(0,2))*60+Number(time.slice(-2))
+    }
+    return [clock(a),clock(b)]
+  })
+  let low=0
+  for(let i=1;i<=minutes;i++){
+    const date=new Date(end-i*60000)
+    const minute=date.getHours()*60+date.getMinutes()
+    if((tariff==='G12w'&&[0,6].includes(date.getDay()))||
+       windows.some(([a,b])=>a>b?minute>=a||minute<b:minute>=a&&minute<b)) low++
+  }
+  return low
 }
