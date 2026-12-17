@@ -10,7 +10,7 @@ if(mobile){
   const rows=$('#remoteItems')
   let pending=0
   let busy=false
-  const outcomes={applied:'zapisano',duplicate:'już zapisano',conflict:'konflikty',rejected:'odrzucono'}
+  const outcomes={applied:'zapisano',duplicate:'już zapisano',conflict:'konflikty',rejected:'odrzucono',denied:'brak uprawnień'}
   function button(text,action){
     const b=document.createElement('button')
     b.textContent=text
@@ -24,13 +24,13 @@ if(mobile){
     rows.replaceChildren()
     const queue=data.pending??[]
     pending=queue.length
-    $('#sync').hidden=!pending||!data.writable
+    $('#sync').hidden=!pending||!(data.writable||data.weighing)
     if(!data.paired){
       status.textContent=data.error??'Brak sparowanego serwera'
       return
     }
     const parts=[data.host,data.cached?'Kopia lokalna':'Odczyt '+new Date().toLocaleTimeString('pl-PL'),
-      data.writable?'Edycja lokalizacji':'Tylko odczyt','W kolejce: '+pending]
+      [data.writable?'Edycja lokalizacji':'',data.weighing?'Ważenie':''].filter(Boolean).join(' + ')||'Tylko odczyt','W kolejce: '+pending]
     if(data.error) parts.unshift(data.error)
     for(const [key,value] of Object.entries(data.summary??{}))
       parts.push(outcomes[key]+' '+value)
@@ -38,20 +38,52 @@ if(mobile){
     for(const entry of queue){
       const row=document.createElement('p')
       const reel=data.reels.find(r=>r.id===entry.id)
-      row.textContent='SP-'+entry.id+' · '+(entry.before||'—')+' → '+(entry.after||'—')+
-        (reel?' · ostatni odczyt: '+(reel.shelf||'—'):' · brak aktywnej szpuli')
+      const prefix='SP-'+entry.id+' · '+(entry.outcome?outcomes[entry.outcome]+' · ':'')
+      if(entry.gross!=null){
+        row.textContent=prefix+'brutto '+entry.gross+' g'+(reel?' · ostatni stan netto '+reel.grams+' g':' · brak aktywnej szpuli')
+        if(entry.outcome==='conflict'||(reel?.version!=null&&reel.version!==entry.version)){
+          row.append(' · Dane zmieniły się. Po synchronizacji sprawdź stan i w razie konfliktu odrzuć wpis oraz zważ ponownie.')
+        }
+      }else{
+        row.textContent=prefix+(entry.before||'—')+' → '+(entry.after||'—')+
+          (reel?' · ostatni odczyt: '+(reel.shelf||'—'):' · brak aktywnej szpuli')
+        if(data.writable&&reel&&reel.shelf!==entry.before&&reel.shelf!==entry.after){
+          row.append(button('Zachowaj lokalizację z telefonu',()=>{
+            if(confirm('Przy następnej synchronizacji zmienić lokalizację SP-'+entry.id+' z „'+reel.shelf+'” na „'+entry.after+'”?'))
+              remote('resolve',{id:entry.id,operation:entry.operation,server:reel.shelf})
+          }))
+        }
+      }
       row.append(button('Odrzuć zmianę',()=>remote('discard',{id:entry.id})))
       rows.append(row)
     }
     for(const reel of data.reels){
       const row=document.createElement('div')
       row.textContent=['SP-'+reel.id,reel.material,reel.name,reel.grams+' g',reel.shelf,reel.slot].filter(Boolean).join(' · ')
-      if(data.writable&&!queue.some(x=>x.id===reel.id)){
+      const free=!queue.some(x=>x.id===reel.id)
+      if(data.writable&&free){
         const input=document.createElement('input')
         input.setAttribute('aria-label','Lokalizacja SP-'+reel.id)
         input.value=reel.shelf
         input.maxLength=80
         row.append(input,button('Do kolejki',()=>remote('queue',{id:reel.id,after:input.value})))
+      }
+      if(data.weighing&&free){
+        const label=document.createElement('label')
+        label.textContent='Brutto SP-'+reel.id+' (g) · tara '+reel.tare+' g'
+        const gross=document.createElement('input')
+        gross.type='number'
+        gross.step=.01
+        gross.min=reel.tare
+        gross.max=reel.tare+10000000
+        gross.required=true
+        label.append(gross)
+        row.append(label,button('Dodaj ważenie',()=>{
+          if(!gross.reportValidity()) return
+          const net=(Math.round(gross.valueAsNumber*100)-Math.round(reel.tare*100))/100
+          if(confirm('SP-'+reel.id+' · '+reel.grams+' → '+net+' g netto. Zapisać w kolejce? Czas ważenia zostanie ustalony przy synchronizacji.'))
+            remote('weigh',{id:reel.id,gross:gross.value})
+        }))
       }
       rows.append(row)
     }
@@ -96,13 +128,15 @@ if(mobile){
   }
   async function share(action){
     clear()
-    for(const b of [$('#invite'),$('#revoke'),$('#writable')]) b.disabled=true
+    for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing')]) b.disabled=true
     try{
-      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writable:$('#writable').checked})})
+      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writable:$('#writable').checked,weighing:$('#weighing').checked})})
       if(!response.ok) throw Error()
       const data=await response.json()
       if(data.link&&box.open){
-        status.textContent=$('#writable').checked?'Link umożliwia edycję lokalizacji.':'Link tylko do odczytu.'
+        const permissions=[$('#writable').checked?'zmiana lokalizacji':'',$('#weighing').checked?'ważenie':''].filter(Boolean)
+        status.textContent=permissions.length?'Link · '+permissions.join(' i ')+'.':'Link tylko do odczytu.'
+        $('#weighing').checked=false
         $('#writable').checked=false
         $('#pairCode').replaceChildren(graphic(data.link))
         ticket.value=data.link
@@ -112,7 +146,7 @@ if(mobile){
         expiry=setTimeout(()=>{clear();status.textContent='Link wygasł.'},300000)
       }else if(data.ok) status.textContent='Dostępy cofnięte.'
     }catch{status.textContent='Nie można zmienić dostępu.'}
-    finally{for(const b of [$('#invite'),$('#revoke'),$('#writable')]) b.disabled=false}
+    finally{for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing')]) b.disabled=false}
   }
   box.ontoggle=()=>{if(!box.open){clear();status.textContent=''}}
   $('#invite').onclick=()=>share('invite')

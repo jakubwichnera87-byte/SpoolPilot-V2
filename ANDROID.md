@@ -34,15 +34,17 @@ Użyj prywatnego IPv4 komputera lub Pi. Nie udostępniaj portu 8443 w internecie
 
 „Odśwież” pobiera aktualny stan aktywnych szpul. Zmiany lokalne telefonu pozostają w oddzielnej bazie. „Zapomnij” usuwa zapisany dostęp na telefonie. „Cofnij wszystkie dostępy” w panelu komputera lub restart serwera unieważnia sesje po stronie serwera. Na telefonie pozostaje prywatna kopia ostatnio odebranych danych do pracy bez połączenia. Cofnięcie dostępu nie usuwa tej kopii. Użyj „Zapomnij”, aby usunąć ją z telefonu.
 
-## Zmiana lokalizacji bez połączenia
+## Lokalizacja i ważenie bez połączenia
 
 Domyślnie link pozwala tylko przeglądać stan magazynu. Aby upoważnić telefon do zmian lokalizacji, przed utworzeniem nowego linku zaznacz „Zezwól na zmianę lokalizacji szpul”. Telefon zapisuje ostatni odczyt i kolejkę w prywatnym katalogu aplikacji.
 
 1. W sekcji „Magazyn serwera” wpisz nową lokalizację przy wybranej szpuli i naciśnij „Do kolejki”. Jedna szpula może mieć jedną oczekującą zmianę.
 2. Po odzyskaniu połączenia wybierz „Synchronizuj”. Po restarcie serwera wygeneruj nowy link z uprawnieniami i sparuj ten sam serwer. Adres, certyfikat i identyfikator bazy muszą się zgadzać, gdy kolejka zawiera wpisy.
 3. Po utracie odpowiedzi ponów synchronizację. Serwer zapamiętuje wykonane operacje. Edycja innego pola na komputerze nie powoduje nadpisania tego pola.
-4. Przy konflikcie porównaj planowaną lokalizację z ostatnim odczytem. Odrzuć oczekującą zmianę i w razie potrzeby wpisz nową po odświeżeniu. Wpisy dotyczące usuniętych lub zarchiwizowanych szpul zostają w kolejce z informacją o odrzuceniu.
+4. Przy konflikcie porównaj planowaną lokalizację z ostatnim odczytem. Aby zachować dane serwera, odrzuć oczekującą zmianę. Aby ponowić zmianę z telefonu, wybierz „Zachowaj lokalizację z telefonu”, sprawdź różnicę, potwierdź i ponownie uruchom synchronizację. Kolejna zmiana lokalizacji na serwerze może ponownie wywołać konflikt. Wpisy dotyczące usuniętych lub zarchiwizowanych szpul zostają w kolejce z informacją o odrzuceniu.
 
-Synchronizacja obejmuje obecnie wyłącznie lokalizację aktywnych szpul. Użycie „Zapomnij” usuwa także kolejkę po potwierdzeniu.
+Uprawnienie „Zezwól na zapisywanie ważeń szpul” działa niezależnie od edycji lokalizacji. Włącz je przy tworzeniu linku, aby udostępnić także tarę i wersję szpuli. Wpisz masę brutto przy aktywnej szpuli i naciśnij „Dodaj ważenie”. Porównaj stan netto z wynikiem pomiaru, zatwierdź i zsynchronizuj przed ponownym użyciem szpuli. Czasem ważenia w historii jest chwila odbioru przez serwer. Jeśli po pomiarze zużyto materiał, odrzuć stary wpis i zważ ponownie.
+
+Zmiana wersji szpuli, także po edycji lokalizacji, blokuje zapis starego pomiaru. Sprawdź najnowszy stan, odrzuć konflikt i wykonaj nowe ważenie. Serwer odrzuca pomiary podczas suszenia i w archiwum. Po utracie odpowiedzi najpierw ponów synchronizację, aby odebrać potwierdzenie już wykonanego zapisu. Użycie „Zapomnij” usuwa także kolejkę po potwierdzeniu.
 
 Zamiast wklejać link możesz wybrać zdjęcie prywatnego kodu QR z panelu parowania. Sprawdź adres i naciśnij „Połącz”. Zdjęcie traktuj jak jednorazowe hasło. Nie publikuj go i usuń po użyciu. Zdjęcia etykiet szpul odczytuj w osobnej sekcji magazynu. Wybór zdjęcia korzysta z systemowego selektora plików.

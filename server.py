@@ -85,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("Niepoprawne dane")
             if phone and self.path == "/invite":
-                return self.reply({"link":phone.access.invite(data.get("writable"))})
+                return self.reply({"link":phone.access.invite(data.get("writable"),data.get("weighing"))})
             if phone and self.path == "/revoke":
                 phone.access.revoke()
                 return self.reply({"ok":True})

@@ -63,3 +63,21 @@ class MobileChanges(TestCase):
         with self.db:
             self.db.execute("INSERT INTO archive VALUES(1)")
         self.assertEqual(apply_shelf(self.db,self.op),"rejected")
+
+    def test_scoped_weighing(self):
+        from pairing import apply_change
+        op=dict(id=1,version=1,gross="700.45",database=self.op["database"],operation="m")
+        self.assertEqual(apply_change(self.db,op,"weigh"),"applied")
+        self.assertEqual(apply_change(self.db,op,"weigh"),"duplicate")
+        self.assertEqual(apply_change(self.db,dict(op,gross=701),"weigh"),"rejected")
+        self.assertEqual(apply_change(self.db,dict(op,operation="other"),"weigh"),"conflict")
+        with self.assertRaises(ValueError):
+            apply_change(self.db,dict(op,version=2,operation="small",gross=50),"weigh")
+        self.assertEqual(tuple(self.db.execute("SELECT grams,version FROM reels").fetchone()),(600.45,2))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM measurements").fetchone()[0],1)
+
+    def test_identical_shelf_change_converges(self):
+        from pairing import apply_shelf
+        self.assertEqual(apply_shelf(self.db,self.op),"applied")
+        self.assertEqual(apply_shelf(self.db,dict(self.op,operation="second")),"applied")
+        self.assertEqual(self.db.execute("SELECT version FROM reels").fetchone()[0],2)

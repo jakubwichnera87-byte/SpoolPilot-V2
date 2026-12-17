@@ -10,7 +10,7 @@ import ssl
 from threading import Lock, Thread
 from time import monotonic
 
-from inventory import connect, field
+from inventory import connect, field, weigh
 
 
 def prepare(db):
@@ -24,14 +24,24 @@ def prepare(db):
     return db.execute("SELECT uuid FROM share_identity").fetchone()[0]
 
 
-def apply_shelf(db, data):
-    if not isinstance(data,dict) or set(data)!={"id","before","after","operation","database"}:
+def apply_shelf(db,data):
+    return apply_change(db,data,"shelf")
+
+
+def apply_change(db,data,kind):
+    if kind not in ("weigh","shelf"):
+        raise ValueError("Nieznana operacja")
+    fields={"before","after"} if kind=="shelf" else {"version","gross"}
+    if not isinstance(data,dict) or set(data)!={"id","operation","database"}|fields:
         raise ValueError("Niepoprawna edycja")
     rid = data["id"]
     if type(rid) is not int or not 1<=rid<=2**53-1:
         raise ValueError("Niepoprawna szpula")
-    before = field(data,"before",False)
-    after = field(data,"after",False)
+    if kind=="shelf":
+        before = field(data,"before",False)
+        after = field(data,"after",False)
+    elif type(data["version"]) is not int:
+        raise ValueError("Niepoprawna wersja szpuli")
     operation = field(data,"operation")
     digest = sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
     with db:
@@ -41,13 +51,18 @@ def apply_shelf(db, data):
         seen = db.execute("SELECT digest FROM mobile_operations WHERE operation=?",(operation,)).fetchone()
         if seen:
             return "duplicate" if seen[0]==digest else "rejected"
-        current = db.execute("""SELECT shelf FROM reels WHERE id=? AND
+        current = db.execute("""SELECT * FROM reels WHERE id=? AND
                              NOT EXISTS (SELECT 1 FROM archive WHERE reel_id=?)""",(rid,rid)).fetchone()
         if current is None:
             return "rejected"
-        if current["shelf"] != before:
+        if kind=="weigh":
+            if current["version"]!=data["version"]:
+                return "conflict"
+            weigh(db,current,data)
+        elif current["shelf"]!=before and current["shelf"]!=after:
             return "conflict"
-        db.execute("UPDATE reels SET shelf=?,version=version+1 WHERE id=?",(after,rid))
+        elif current["shelf"]!=after:
+            db.execute("UPDATE reels SET shelf=?,version=version+1 WHERE id=?",(after,rid))
         db.execute("INSERT INTO mobile_operations VALUES(?,?)",(operation,digest))
         return "applied"
 
@@ -61,10 +76,10 @@ class Access:
         self.pending = None
         self.authorized = {}
 
-    def invite(self, writable=False):
+    def invite(self, writable=False, weighing=False):
         with self.lock:
             ticket = secrets.token_urlsafe(32)
-            self.pending = (ticket,self.clock()+300,writable is True)
+            self.pending = (ticket,self.clock()+300,frozenset(k for k,v in (("shelf",writable),("weigh",weighing)) if v is True))
             return f"spoolpilot://{self.address}/{self.fingerprint}/{ticket}"
 
     def exchange(self, ticket):
@@ -82,9 +97,9 @@ class Access:
         with self.lock:
             return sha256(token.encode()).digest() in self.authorized
 
-    def can_edit(self,token):
+    def can_edit(self,token,kind="shelf"):
         with self.lock:
-            return self.authorized.get(sha256(token.encode()).digest(),False)
+            return kind in self.authorized.get(sha256(token.encode()).digest(),())
 
     def revoke(self):
         with self.lock:
@@ -123,12 +138,14 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 return self.respond({"token":token})
         elif self.path=="/inventory" and self.server.access.valid(credential):
             with closing(connect(self.server.database)) as db:
-                rows = db.execute("""SELECT id,name,material,color,grams,slot,shelf FROM reels
+                weighing=self.server.access.can_edit(credential,"weigh")
+                columns="id,name,material,color,grams,slot,shelf"+(",tare,version" if weighing else "")
+                rows = db.execute(f"""SELECT {columns} FROM reels
                                      WHERE id NOT IN (SELECT reel_id FROM archive) ORDER BY id""")
                 return self.respond({"reels":[dict(row) for row in rows],
-                                     "database":self.server.identity,
+                                     "database":self.server.identity,"weighing":weighing,
                                      "writable":self.server.access.can_edit(credential)})
-        elif self.path=="/shelf" and self.server.access.can_edit(credential):
+        elif self.path in ("/shelf","/weigh") and self.server.access.can_edit(credential,self.path[1:]):
             try:
                 length = int(self.headers.get("Content-Length",0))
                 if not 0<length<=4096:
@@ -136,9 +153,9 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length))
                 with closing(connect(self.server.database)) as db:
                     with self.server.access.lock:
-                        if not self.server.access.authorized.get(sha256(credential.encode()).digest()):
+                        if self.path[1:] not in self.server.access.authorized.get(sha256(credential.encode()).digest(),()):
                             return self.respond({},403)
-                        outcome = apply_shelf(db,data)
+                        outcome = apply_change(db,data,self.path[1:])
                 return self.respond({"status":outcome})
             except (ValueError,RecursionError):
                 return self.respond({"status":"rejected"})

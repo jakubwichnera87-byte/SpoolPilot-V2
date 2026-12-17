@@ -60,6 +60,44 @@ class ReadOnly(TestCase):
                     self.assertEqual(synced["pending"],[])
                     with closing(connect(db)) as conn:
                         self.assertEqual(conn.execute("SELECT version FROM reels WHERE id=1").fetchone()[0],2)
+                    def call(action,**values):
+                        return json.loads(remote(tmp,action,json.dumps(values)))
+                    self.assertNotIn("tare",synced["reels"][0])
+                    self.assertIn("error",call("weigh",id=1,gross="101.25"))
+                    call("queue",id=1,after="C")
+                    with closing(connect(db)) as conn:
+                        change(conn,"edit",dict(item,id=1,version=2,shelf="B"))
+                    conflict=call("sync")["pending"][0]
+                    self.assertEqual(conflict["outcome"],"conflict")
+                    self.assertIn("error",call("resolve",id=1,server="stale",operation=conflict["operation"]))
+                    resolved=call("resolve",id=1,server="B",operation=conflict["operation"])
+                    self.assertNotEqual(conflict["operation"],resolved["pending"][0]["operation"])
+                    self.assertEqual(call("sync")["reels"][0]["shelf"],"C")
+                    link=server.access.invite(weighing=True)
+                    state=json.loads(remote(tmp,"pair",link))
+                    self.assertTrue(state["weighing"])
+                    self.assertFalse(state["writable"])
+                    self.assertEqual(state["reels"][0]["tare"],10)
+                    session=json.loads((root/"phone-session").read_text())["session"]
+                    with self.assertRaises(ValueError):
+                        fetch(session,"shelf",dict(id=1,database=server.identity,
+                                                  operation="forbidden",before="C",after="D"))
+                    for gross in ["bad","9.99","NaN","100.001"]:
+                        self.assertIn("error",call("weigh",id=1,gross=gross))
+                    with patch("android.src.main.python.phone.fetch",side_effect=OSError):
+                        self.assertEqual(len(call("weigh",id=1,gross="100.25")["pending"]),1)
+                    with closing(connect(db)) as conn:
+                        change(conn,"job",dict(id=1,version=4,grams=5,rate=1,wh=100,title="Test",request_id="j"))
+                    self.assertEqual(call("sync")["pending"][0]["outcome"],"conflict")
+                    call("discard",id=1)
+                    call("weigh",id=1,gross="99.25")
+                    with patch("android.src.main.python.phone.fetch",side_effect=lose_response):
+                        self.assertEqual(len(call("sync")["pending"]),1)
+                    result=call("sync")
+                    self.assertEqual(result["summary"],{"duplicate":1})
+                    self.assertEqual(result["reels"][0]["grams"],89.25)
+                    with closing(connect(db)) as conn:
+                        self.assertEqual(conn.execute("SELECT COUNT(*) FROM measurements").fetchone()[0],1)
                     server.access.revoke()
                     self.assertIn("error",json.loads(remote(tmp,"refresh","")))
                     self.assertFalse(json.loads(remote(tmp,"forget",""))["paired"])

@@ -63,6 +63,13 @@ public class StandaloneTest {
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 1')");
             evaluate(app,"document.querySelector('#sync').click()");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('zapisano 1')");
+            waitUntil(app,"!!document.querySelector('#remoteItems input[type=number]')");
+            evaluate(app,"window.confirm=()=>true;"+
+                    "document.querySelector('#remoteItems input[type=number]').value='397.25';"+
+                    "document.querySelector('#remoteItems button:last-child').click()");
+            waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('brutto 397.25 g')");
+            evaluate(app,"document.querySelector('#sync').click()");
+            waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('387.25 g')");
             evaluate(app,"document.querySelector('#forget').click()");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
         }

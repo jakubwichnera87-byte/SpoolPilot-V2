@@ -1,4 +1,5 @@
 """A pairing link authenticates one server certificate before any token is sent."""
+from decimal import Decimal, DecimalException
 import hashlib
 import hmac
 from http.client import HTTPResponse, HTTPException
@@ -15,7 +16,7 @@ LINK = re.compile(r"spoolpilot://([0-9.]{7,15}):([0-9]{1,5})/([a-f0-9]{64})/([A-
 
 def fetch(link, action, data=None):
     match = LINK.fullmatch(link)
-    if not match or action not in ("pair","inventory","shelf"):
+    if not match or action not in ("pair","inventory","shelf","weigh"):
         raise ValueError("Niepoprawny link")
     ip, port, fingerprint, token = match.groups()
     addr = ipaddress.IPv4Address(ip)
@@ -57,7 +58,9 @@ def view(state, **extra):
         return json.dumps(dict(paired=False,**extra))
     return json.dumps(dict(paired=True,host=LINK.fullmatch(state["session"])[1],
                            reels=state["reels"],writable=state["writable"],
-                           pending=list(state["pending"].values()),**extra))
+                           weighing=state.get("weighing",False),
+                           pending=[dict(item,outcome=state.get("outcomes",{}).get(key))
+                                    for key,item in state["pending"].items()],**extra))
 
 
 def remote(directory,action,link):
@@ -88,35 +91,62 @@ def remote(directory,action,link):
         if not state:
             return view(None)
         pending = state["pending"]
-        if action in ("queue","discard"):
+        outcomes=state.setdefault("outcomes",{})
+        if action in ("queue","weigh","discard","resolve"):
             data = json.loads(link)
             rid = str(data["id"])
+            row = next((r for r in state["reels"] if str(r["id"])==rid),None)
             if action=="discard":
                 pending.pop(rid,None)
+            elif action=="resolve":
+                prior=pending.get(rid)
+                if (not row or not state["writable"] or not prior or "gross" in prior
+                        or data.get("operation")!=prior["operation"] or data.get("server")!=row["shelf"]):
+                    return view(state,error="Odśwież lokalizacje przed rozstrzygnięciem konfliktu.",cached=True)
+                pending[rid]=dict(prior,before=row["shelf"],operation=secrets.token_hex(16))
             else:
-                row = next((r for r in state["reels"] if str(r["id"])==rid),None)
-                value = data["after"].strip()
-                if not state["writable"] or not row or len(value)>80 or rid in pending:
-                    raise ValueError("Nie można dodać zmiany")
-                if row["shelf"]!=value:
-                    pending[rid] = dict(id=row["id"],before=row["shelf"],after=value,
-                                        operation=secrets.token_hex(16),database=state["database"])
+                if not row or rid in pending:
+                    return view(state,error="Sprawdź szpulę i kolejkę.",cached=True)
+                entry=dict(id=row["id"],operation=secrets.token_hex(16),database=state["database"])
+                if action=="weigh":
+                    if not state.get("weighing"):
+                        return view(state,error="Brak uprawnienia do ważenia.",cached=True)
+                    gross=Decimal(str(data["gross"]))
+                    if (not gross.is_finite() or not 0<=gross<=20000000 or gross!=gross.quantize(Decimal(".01"))
+                            or not 0<=gross-Decimal(str(row["tare"]))<=10000000):
+                        return view(state,error="Sprawdź masę brutto i tarę.",cached=True)
+                    pending[rid]=dict(entry,version=row["version"],gross=str(gross))
+                else:
+                    value = data["after"].strip()
+                    if not state["writable"] or len(value)>80:
+                        return view(state,error="Nie można dodać zmiany.",cached=True)
+                    if row["shelf"]!=value:
+                        pending[rid]=dict(entry,before=row["shelf"],after=value)
+            outcomes.pop(rid,None)
             persist(path,state)
             return view(state,cached=True)
         session = state["session"]
         summary = {}
-        if action=="sync" and state["writable"]:
+        if action=="sync":
             for rid,entry in list(pending.items()):
-                outcome = fetch(session,"shelf",entry)["status"]
+                weighing="gross" in entry
+                allowed=state.get("weighing") if weighing else state["writable"]
+                outcome=fetch(session,"weigh" if weighing else "shelf",entry)["status"] if allowed else "denied"
                 summary[outcome] = summary.get(outcome,0)+1
                 if outcome in ("applied","duplicate"):
                     del pending[rid]
-                    persist(path,state)
+                    outcomes.pop(rid,None)
+                else:
+                    outcomes[rid]=outcome
+                persist(path,state)
         fresh = fetch(session,"inventory")
         if state["database"] and fresh["database"]!=state["database"]:
             raise ValueError("Inna baza")
+        state["weighing"]=False
         state.update(fresh)
         persist(path,state)
         return view(state,**({"summary":summary} if summary else {}))
+    except DecimalException:
+        return view(state,error="Sprawdź masę brutto.",cached=True)
     except (OSError,ValueError,TypeError,KeyError,HTTPException,RecursionError,AttributeError):
         return view(state,error="Sprawdź połączenie, certyfikat lub ważność linku.",cached=True)
