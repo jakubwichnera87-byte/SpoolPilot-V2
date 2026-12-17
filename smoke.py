@@ -46,7 +46,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.get_by_text('Model', exact=True).wait_for()
     with p.expect_download() as download:
         p.click('#csv')
-    assert '10,00' in download.value.path().read_text()
+    assert '10,00' in download.value.path().read_text(encoding='utf-8-sig')
     p.click('#stock')
     p.click('#add')
     p.fill('[name=name]','Czarny')
@@ -86,8 +86,8 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
     with p.expect_download() as download:
         p.click('#csv')
-    rows=download.value.path().read_text().splitlines()
-    assert len(rows)==2 and 'Dwie szpule' in rows[1] and 'Model' not in rows[1]
+    rows=download.value.path().read_text(encoding='utf-8-sig').splitlines()
+    assert len(rows)==2 and 'Dwie szpule' in rows[1] and 'Model' not in rows[1] and 'Uchwyt na ścianę' in rows[1]
     p.click('#clear')
     assert p.locator('#jobs article').count()==2
     assert not errors, errors

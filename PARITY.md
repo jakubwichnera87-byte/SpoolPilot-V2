@@ -12,3 +12,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Pliki | Brak | G-code, 3MF, wybór płyty, analiza zmian, podgląd, integracja slicera |
 | Dane | Osobny plik SQLite | Migracja z kopii testowych, podgląd importu, kopie i odtwarzanie, ochrona sekretów |
 | Dystrybucja | Kod Python i interfejs PL | EN, motywy, instalacja i aktualizacja Windows x64 WebView2, Android 8+ samodzielny i sparowany, widżety, Pi OS arm64, dokumentacja offline i SHA-256 |
+
+## Testy przenośności
+
+[Przebieg dla 0f8240c](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/runs/50044369455) zakończył się powodzeniem na Windows Server 2022 x64, Ubuntu 24.04 x64 i Ubuntu 24.04 ARM64. Obejmuje testy Pythona, JavaScript oraz interfejsu w Chromium z tymczasową bazą. Wymagają osobnego sprawdzenia instalacja i aktualizacja na Windows 10/11, WebView2, Raspberry Pi OS na urządzeniu, Android i połączenia z drukarką.
