@@ -1,6 +1,6 @@
 # SpoolPilot V2
 
-Niezależna implementacja w budowie. Zakres wyznacza [dokumentacja 20.0.3](https://github.com/jakubwichnera87-byte/SpoolPilot/blob/v20.0.3/docs/DOCUMENTATION_EN.md). [Stan zgodności](PARITY.md).
+Niezależna implementacja w budowie. Założenia opisuje [projekt V2](DESIGN.md). Punktem odniesienia przy weryfikacji zgodności jest [dokumentacja 20.0.3](https://github.com/jakubwichnera87-byte/SpoolPilot/blob/v20.0.3/docs/DOCUMENTATION_EN.md). [Stan zgodności](PARITY.md).
 
 ## Uruchomienie lokalne
 
@@ -20,3 +20,11 @@ Szpulę dodasz przez formularz w magazynie. Możesz podać pozostałą masę net
 Wybierz główną szpulę i rozwiń „Inne szpule w tym wydruku”. Wprowadź gramy dla każdej użytej szpuli. Zapis obejmuje wszystkie szpule jednocześnie, a energię liczy raz. Korekta w historii korzysta z cen z dnia zapisu.
 
 Ręczna zmiana pozostałej masy ustanawia nowy punkt odniesienia. Gdy waga wskazuje dokładnie tyle, ile pokazuje magazyn, wpisz masę brutto lub zaznacz potwierdzenie ważenia. Korekta wcześniejszego rozliczenia zmieni wtedy tylko historię tej szpuli. Kolejność ustala zapis lokalny, dlatego zapisuj wydruk przed ważeniem. Pierwsze wpisy rozwojowe V2 bez identyfikatorów szpul pozostają tylko do odczytu.
+
+## Analiza serii
+
+Przy rozliczaniu możesz wpisać nazwę drukarki, dodać notatkę i oznaczyć wydruk gwiazdką. W historii zmienisz te pola przez „Opis wydruku”. Nazwa drukarki jest na razie wpisywana ręcznie.
+
+Wybierz zakres dat, aby porównać wyniki z poprzednim okresem o tej samej liczbie dni. Daty uwzględniają cały dzień w lokalnej strefie urządzenia. Oba okresy korzystają z tych samych filtrów. CSV obejmuje wyłącznie bieżący wybór. Brakujące koszty wyłączają wyliczenie różnicy.
+
+Testy logiki analizy i eksportu uruchom przez `node analysis.test.mjs` (sprawdzono na Node.js 24).

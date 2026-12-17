@@ -1,9 +1,10 @@
+import {analyze, cost, timestamp, exportCSV} from './analysis.mjs'
 const $ = s => document.querySelector(s)
 const form = $('form'), modal = $('dialog'), fields = form.elements
 let reels = [], jobs = [], action, current
 const money = cents => (cents / 100).toLocaleString('pl-PL', {style:'currency',currency:'PLN'})
 const sum = (rows, fn) => rows.reduce((a,r) => a+fn(r),0)
-const date = job => new Date(job.created.replace(' ','T')+'Z').toLocaleString('pl-PL')
+const date = job => timestamp(job)?.toLocaleString('pl-PL')??'Bez daty'
 for (const bank of 'ABCD') for (let n=1;n<=4;n++) fields.slot.add(new Option(bank+n,bank+n))
 
 function node(tag, value) {
@@ -33,19 +34,56 @@ function draw() {
       node('strong',r.grams+' g'),node('p','Liczba kopii przy tej rezerwie: '+copies),job,edit)
     $('#items').append(card)
   }
+  drawHistory()
+}
+
+let visible=[]
+function drawHistory(){
+  const view=analyze(jobs,{
+    query:$('#query').value,printer:$('#machine').value,result:$('#result').value,
+    from:$('#from').value,to:$('#to').value,star:$('#star').checked
+  })
+  const {current,prior,delta}=view
+  visible=current?.rows??[]
+  $('#csv').disabled=!visible.length
+  $('#cost').replaceChildren()
   $('#jobs').replaceChildren()
-  $('#cost').textContent = jobs.length+' wydruków · '+sum(jobs,j=>j.grams)+' g · '+money(sum(jobs,j=>j.material_cost+j.power_cost))
-  for (const j of jobs) {
+  $('#prior').textContent=view.error??''
+  if(view.error) return
+  const metrics=[['Wydruki',visible.length],['Nieudane',current.failed],
+    ['Zużycie',current.grams+' g'],['Koszt',current.cents===null?'Brak danych':money(current.cents)]]
+  for(const [label,value] of metrics){
+    const metric=node('div',label)
+    metric.append(node('strong',value))
+    $('#cost').append(metric)
+  }
+  if(prior){
+    const parts=[prior.from+' – '+prior.to,prior.rows.length+' wydruków',prior.grams+' g']
+    if(prior.cents!==null) parts.push(money(prior.cents))
+    if(delta!==null) parts.push('Zmiana kosztu '+(delta>0?'+':'')+money(delta))
+    $('#prior').textContent='Poprzedni okres '+parts.join(' · ')
+  }
+  if(!visible.length) $('#jobs').append(node('p',jobs.length?'Brak wyników dla tych filtrów.':'Tu pojawią się rozliczone wydruki.'))
+  for (const j of visible) {
     const row = node('article','')
-    row.append(node('small',date(j)+' · '+(j.failed?'Nieudany':'Udany')),node('h2',j.title),
-      node('p',j.reel+' · '+j.grams+' g'),node('b',money(j.material_cost+j.power_cost)),
-      node('p','Filament '+money(j.material_cost)+' · Energia '+money(j.power_cost)))
+    row.append(node('small',(j.favorite?'★ ':'')+date(j)+' · '+(j.failed?'Nieudany':'Udany')),node('h2',j.title),
+      node('p',j.reel+' · '+j.grams+' g'),node('b',cost(j)===null?'Brak kosztu':money(cost(j))),
+      node('p',cost(j)===null?'Niepełne dane':'Filament '+money(j.material_cost)+' · Energia '+money(j.power_cost)))
     if(j.usage.length){
       for(const u of j.usage) row.append(node('p','SP-'+u.reel_id+' · '+u.label+' · '+u.grams+' g'))
       const fix=node('button','Skoryguj zużycie')
       fix.onclick=()=>openForm('correct',j)
       row.append(fix)
     }
+    if(j.printer) row.append(node('p',j.printer))
+    if(j.note){
+      const note=node('p',j.note)
+      note.className='note'
+      row.append(note)
+    }
+    const edit=node('button','Opis wydruku')
+    edit.onclick=()=>openForm('annotate',j)
+    row.append(edit)
     $('#jobs').append(row)
   }
 }
@@ -54,6 +92,10 @@ async function refresh(){
     const response = await fetch('/state')
     if(!response.ok) throw Error()
     ;({reels,jobs} = await response.json())
+    const machine=$('#machine'), selected=machine.value
+    const names=[...new Set(jobs.map(j=>j.printer).filter(Boolean))].sort()
+    machine.replaceChildren(new Option('Wszystkie',''),...names.map(n=>new Option(n,n)))
+    if(names.includes(selected)) machine.value=selected
     $('#error').textContent=''
     draw()
   } catch {$('#error').textContent='Nie można odczytać danych. Sprawdź serwer i odśwież stronę.'}
@@ -63,12 +105,20 @@ function openForm(mode,r={}){
   action=mode
   current={id:r.id,version:r.version,request_id:crypto.randomUUID()}
   const job=mode==='job', correction=mode==='correct'
+  const editing=mode==='annotate'
+  $('#annotations').hidden=$('#annotations').disabled=!(job||editing)
+  if(editing){
+    current.revision=r.revision
+    fields.note.value=r.note
+    fields.printer.value=r.printer
+    fields.favorite.checked=Boolean(r.favorite)
+  }
   $('#weighLabel').hidden=mode!=='edit'
   $('#extras').hidden=!(job||correction)
   $('#extras').open=correction
   $('#extras summary').textContent=correction?'Zużycie poszczególnych szpul':'Inne szpule w tym wydruku'
   $('#amounts').replaceChildren()
-  fields.grams.disabled=fields.grams.parentNode.hidden=correction
+  fields.grams.disabled=fields.grams.parentNode.hidden=correction||editing
   const lines=correction?r.usage:job?reels.filter(x=>x.id!==r.id && x.grams>0):[]
   for(const u of lines){
     const id=correction?u.reel_id:u.id
@@ -88,7 +138,7 @@ function openForm(mode,r={}){
     $('#amounts').append(label)
   }
   $('#job').hidden=$('#job').disabled=!job
-  $('#reel').hidden=$('#reel').disabled=job||correction
+  $('#reel').hidden=$('#reel').disabled=job||correction||editing
   $('#remove').hidden=mode!=='edit'
   $('#warning').textContent=''
   $('dialog h2').textContent=job?'Rozlicz · '+r.name:mode==='edit'?'Edytuj szpulę':'Nowa szpula'
@@ -101,6 +151,7 @@ function openForm(mode,r={}){
     fields.price.value=r.price/100
   }
   if(correction) $('dialog h2').textContent='Korekta · '+r.title
+  if(editing) $('dialog h2').textContent=r.title
   modal.showModal()
 }
 async function save(mode){
@@ -131,11 +182,17 @@ $('#cancel').onclick=()=>modal.close()
 $('#stock').onclick=()=>{$('#inventory').hidden=false;$('#history').hidden=true;refresh()}
 $('#log').onclick=()=>{$('#inventory').hidden=true;$('#history').hidden=false;refresh()}
 $('.filters').oninput=draw
+$('#selection').oninput=drawHistory
+$('#clear').onclick=()=>{
+  for(const control of document.querySelectorAll('#selection input,#selection select')){
+    if(control.type==='checkbox') control.checked=false
+    else control.value=''
+  }
+  drawHistory()
+}
 $('#csv').onclick=()=>{
-  const quote=x=>'"'+String(x).replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"'
-  const rows=jobs.map(j=>[date(j),j.title,j.reel,j.grams,j.failed?'Nie':'Tak',((j.material_cost+j.power_cost)/100).toFixed(2).replace('.',',')].map(quote).join(';'))
   const a=node('a','')
-  a.href=URL.createObjectURL(new Blob(['\ufeffData;Nazwa;Szpula;Masa (g);Udany;Koszt (PLN)\r\n'+rows.join('\r\n')],{type:'text/csv'}))
+  a.href=URL.createObjectURL(new Blob([exportCSV(visible)],{type:'text/csv'}))
   a.download='wydruki.csv'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)

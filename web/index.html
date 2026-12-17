@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SpoolPilot V2</title>
 <link rel="stylesheet" href="/style.css">
-<script defer src="/app.js"></script>
+<script type="module" src="/app.js"></script>
 <header><b>◉ SpoolPilot <small>V2</small></b><nav><button id="stock">Magazyn</button><button id="log">Historia</button></nav></header>
 <main>
 <section id="inventory">
@@ -18,7 +18,16 @@
 <div id="items"></div>
 </section>
 <section hidden id="history"><div class="line"><h1>Wydruki</h1><button id="csv">Pobierz CSV</button></div>
-<p id="cost"></p><div id="jobs"></div></section>
+<div id="selection">
+<label>Szukaj w historii<input id="query" type="search" placeholder="Wydruk, materiał, notatka"></label>
+<label>Drukarka<select id="machine"><option value="">Wszystkie</option></select></label>
+<label>Wynik<select id="result"><option value="">Wszystkie</option><option value="success">Udane</option><option value="failed">Nieudane</option></select></label>
+<label>Od<input type="date" id="from" min="0001-01-01" max="9999-12-31"></label>
+<label>Do<input type="date" id="to" min="0001-01-01" max="9999-12-31"></label>
+<label><input type="checkbox" id="star"> Tylko ulubione</label>
+<button id="clear">Wyczyść filtry</button>
+</div>
+<div aria-live="polite"><div id="cost"></div><p id="prior"></p></div><div id="jobs"></div></section>
 <p id="error" role="alert"></p>
 </main>
 <dialog><form>
@@ -38,6 +47,11 @@
 <label>Energia (Wh)<input name="wh" type="number" min="0" value="0" required></label>
 <label>Stawka (zł/kWh)<input name="rate" type="number" step=".01" min="0" value="1" required></label>
 <label><input name="failed" type="checkbox"> Nieudany</label>
+</fieldset>
+<fieldset id="annotations">
+<label>Drukarka<input name="printer" maxlength="80"></label>
+<label><input type="checkbox" name="favorite"> Ulubiony</label>
+<label>Notatka<textarea name="note" rows="3" maxlength="1000"></textarea></label>
 </fieldset>
 <label><span id="mass"></span><input type="number" min="0" name="grams" required></label>
 <label id="weighLabel"><input type="checkbox" id="weighed"> Potwierdzam ważenie bez zmiany masy</label>

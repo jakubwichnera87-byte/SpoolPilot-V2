@@ -77,3 +77,15 @@ class Inventory(TestCase):
         with self.assertRaises(ValueError):
             change(self.db,'job',dict(self.job,usage=[self.job,self.job]))
         self.assertEqual(snapshot(self.db)['reels'][0]['grams'],608)
+
+    def test_annotations_have_separate_revisions(self):
+        change(self.db,'job',dict(self.job,printer='P1S',favorite='on'))
+        first=snapshot(self.db)['jobs'][0]
+        self.assertEqual((first['printer'],first['favorite']),('P1S',1))
+        draft=dict(id=1,revision=1,note='Próbka',printer='A1')
+        change(self.db,'annotate',draft)
+        with self.assertRaises(ValueError):
+            change(self.db,'annotate',draft)
+        final=snapshot(self.db)['jobs'][0]
+        self.assertEqual((final['note'],final['favorite']),('Próbka',0))
+        self.assertEqual(final['usage'],first['usage'])

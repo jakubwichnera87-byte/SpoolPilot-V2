@@ -34,3 +34,13 @@ dialog .line{margin-bottom:16px}
 details,#weighLabel{margin:14px 0}
 summary{cursor:pointer;font-weight:600}
 #amounts label{margin-top:12px}
+#selection,#cost{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:center;margin:20px 0}
+#selection label:first-child{grid-column:span 2}
+#cost div{border-top:2px solid #61aa8c;padding:8px 0}
+#cost strong{display:block;font-size:clamp(18px,2.4vw,27px);overflow-wrap:anywhere}
+#prior{background:#e2eee7;border-radius:12px;padding:14px}
+#prior:empty{display:none}
+#annotations label:last-child{grid-column:1/-1}
+textarea{width:100%;resize:vertical;border-radius:10px;border:1px solid #cad6d1;color:inherit;padding:12px;font:inherit}
+.note{white-space:pre-wrap}
+@media(max-width:720px){#selection,#cost{grid-template-columns:repeat(2,minmax(0,1fr))}}

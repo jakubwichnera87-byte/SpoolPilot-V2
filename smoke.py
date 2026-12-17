@@ -13,7 +13,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.goto(f'http://127.0.0.1:{http.server_port}')
     p.click('#add')
     p.fill('[name=name]','PLA biały')
-    p.select_option('select','A1')
+    p.select_option('[name=slot]','A1')
     p.fill('#gross','792')
     p.fill('[name=tare]','184')
     assert p.input_value('[name=grams]')=='608'
@@ -56,5 +56,23 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.reload()
     p.get_by_text('570 g',exact=True).wait_for()
     p.get_by_text('471 g',exact=True).wait_for()
+    p.click('#log')
+    p.locator('article').filter(has_text='Dwie szpule').get_by_text('Opis wydruku').click()
+    p.fill('[name=printer]','P1S')
+    p.fill('[name=note]','Uchwyt na ścianę')
+    p.check('[name=favorite]')
+    p.click('form .accent')
+    p.get_by_text('Uchwyt na ścianę',exact=True).wait_for()
+    p.check('#star')
+    p.fill('#query','ŚCIANĘ')
+    p.select_option('#machine','P1S')
+    assert p.locator('#jobs article').count()==1
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    with p.expect_download() as download:
+        p.click('#csv')
+    rows=download.value.path().read_text().splitlines()
+    assert len(rows)==2 and 'Dwie szpule' in rows[1] and 'Model' not in rows[1]
+    p.click('#clear')
+    assert p.locator('#jobs article').count()==2
     browser.close()
     http.shutdown()

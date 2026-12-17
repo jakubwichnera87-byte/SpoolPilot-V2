@@ -16,6 +16,9 @@ def connect(path):
       id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
       title TEXT, reel TEXT, grams INTEGER, material_cost INTEGER,
       power_cost INTEGER, failed INTEGER, request_id TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS annotations(
+      job_id INTEGER PRIMARY KEY REFERENCES jobs(id), note TEXT NOT NULL,
+      printer TEXT NOT NULL, favorite INTEGER NOT NULL, revision INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS usage(
       job_id INTEGER REFERENCES jobs(id), reel_id INTEGER, label TEXT NOT NULL,
       grams INTEGER NOT NULL CHECK(grams>=0), price INTEGER NOT NULL,
@@ -28,9 +31,9 @@ def connect(path):
     return db
 
 
-def field(data, key, required=True):
+def field(data, key, required=True, limit=80):
     value = data.get(key, "")
-    if not isinstance(value, str) or len(value) > 80 or (required and not value.strip()):
+    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
         raise ValueError(f"Sprawdź pole {key}")
     return value.strip()
 
@@ -52,7 +55,9 @@ def snapshot(db):
 
     jobs = {j["id"]: j for j in state["jobs"]}
     for job in jobs.values():
-        job["usage"] = []
+        job.update(usage=[],note="",printer="",favorite=0,revision=0)
+    for row in db.execute("SELECT * FROM annotations"):
+        jobs[row["job_id"]].update({k:row[k] for k in ("note","printer","favorite","revision")})
     for row in db.execute("""SELECT u.*, EXISTS(
         SELECT 1 FROM measurements m WHERE m.reel_id=u.reel_id AND m.through_job>=u.job_id
         ) AS weighed, r.id IS NULL AS removed
@@ -105,10 +110,25 @@ def record_job(db, data):
                      (field(data, "title"), ", ".join(u[1] for u in usage),
                       sum(u[2] for u in usage), sum(material_cost(u[3],u[2]) for u in usage),
                       (electricity + 500)//1000, data.get("failed") == "on", token))
+    annotate(db, job.lastrowid, data, 0)
     for entry in usage:
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
                    (job.lastrowid, *entry))
         db.execute("UPDATE reels SET grams=grams-?,version=version+1 WHERE id=?", (entry[2],entry[0]))
+
+
+def annotate(db, job_id, data, revision):
+    row = db.execute("""SELECT COALESCE(a.revision,0) FROM jobs j
+                        LEFT JOIN annotations a ON j.id=a.job_id WHERE j.id=?""",
+                     (job_id,)).fetchone()
+    if not row or row[0] != revision:
+        raise ValueError("Dane wydruku zmieniły się. Odśwież stronę.")
+    db.execute("""INSERT INTO annotations(job_id,note,printer,favorite,revision)
+                  VALUES(?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET
+                  note=excluded.note,printer=excluded.printer,favorite=excluded.favorite,
+                  revision=excluded.revision""",
+               (job_id, field(data,"note",False,1000), field(data,"printer",False),
+                data.get("favorite") == "on", revision + 1))
 
 
 def correct_job(db, data):
@@ -145,6 +165,8 @@ def change(db, action, data):
         db.execute("BEGIN IMMEDIATE")
         if action == "job":
             return record_job(db, data)
+        if action == "annotate":
+            return annotate(db, number(data,"id"), data, number(data,"revision"))
         if action == "correct":
             return correct_job(db, data)
         if action != "add":
