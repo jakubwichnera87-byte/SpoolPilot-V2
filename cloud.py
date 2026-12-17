@@ -75,7 +75,7 @@ def protected(db,end):
             if instant(stamp,True)>end]
 
 
-def parse(db,task):
+def parse(db,task,monitor=None):
     from inventory import field,number
     if not isinstance(task,dict) or task.get("status")!=2:
         raise ValueError("Wybierz pojedyncze zakończone zadanie Cloud")
@@ -90,16 +90,26 @@ def parse(db,task):
     if db.execute("SELECT 1 FROM jobs WHERE request_id=?",("lan-"+digest,)).fetchone():
         raise ValueError("To zadanie LAN lub Cloud jest już w historii")
     run=db.execute("SELECT * FROM runs WHERE identity=?",(digest,)).fetchone()
-    if run and run["phase"]!="FINISH":
-        raise ValueError("Sprzeczny stan zadania w dzienniku LAN")
     end=instant(task.get("endTime"))
+    resume=None
+    if run and run["phase"]!="FINISH":
+        import bambu
+        if run["phase"] not in ("RUNNING","PAUSE") or run["finished"] or run["job_id"]:
+            raise ValueError("Sprzeczny wynik zadania w dzienniku drukarki")
+        if not bambu.account.confirmed(task):
+            raise ValueError("Brakuje końca wydruku. Pobierz świeży raport z konta Bambu Cloud.")
+        if end<instant(run["started"],True) or end>datetime.now(timezone.utc):
+            raise ValueError("Data zakończenia nie pasuje do przebiegu wydruku.")
+        if monitor is None or monitor.matching_job(device,key).get("state") in ("RUNNING","PREPARE","PAUSE","FAILED"):
+            raise ValueError("Bieżący stan drukarki nie potwierdza zakończenia zadania.")
+        resume=run["revision"]
     if task.get("startTime") and instant(task["startTime"])>end:
         raise ValueError("Niepoprawna kolejność dat zadania")
     rows=materials(task)
     seconds=number(task,"costTime",1,0,2678400) if task.get("costTime") is not None else None
     return dict(title=field(task,"title"),finished=end.replace(tzinfo=None).isoformat(" "),
                 seconds=seconds,rows=rows,protected=sorted(set(protected(db,end))),
-                identity=digest,lan=run["id"] if run else None)
+                identity=digest,lan=run["id"] if run else None,resume=resume)
 
 
 def materials(task):
@@ -142,13 +152,17 @@ def check_debits(rows,allocations):
                 raise ValueError(f"Sprawdź szpule i masę dla {name}. Podział nie odpowiada raportowi Cloud.")
 
 
-def preview(db,task):
+def preview(db,task,monitor=None):
     """Running jobs allow projections only. All commits still require parse()."""
     if isinstance(task,dict) and type(task.get("status")) is int and task["status"]==1:
         from inventory import field
         report=dict(running=True,title=field(task,"title"),rows=materials(task),protected=[])
+        if monitor is not None and task_digest(task.get("id")):
+            current=monitor.matching_job(task.get("deviceId"),task["id"])
+            if current.get("state") in ("RUNNING","PAUSE") and "mc_percent" in current:
+                report["progress"]=current["mc_percent"]
     else:
-        report=parse(db,task)
+        report=parse(db,task,monitor)
     labels=[r[0] for r in db.execute("SELECT DISTINCT material FROM reels")]
     for row in report["rows"]:
         if row["material"]:

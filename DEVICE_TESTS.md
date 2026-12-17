@@ -55,3 +55,9 @@ Dla każdej próby zapisz datę, commit, system, architekturę, model i wersję 
 `python check_plate_session.py` na Linuksie z OpenSSL tworzy lokalny serwer FTPS i certyfikat na czas testu. Przerywa pierwsze pobranie, sprawdza ponowienie po upływie czasu, wybór drugiej płyty, rozłączenie, pauzę i powtarzane zakończenie. Co cztery scenariusze sprawdza pełny druk, pominięcie obiektu, sprzeczną masę z ponownego pobrania oraz przerwanie druku. Po każdym rozliczeniu odtwarza kopię i porównuje historię oraz obie szpule. Domyślnie zegar testowy przyspiesza ponowienia. Opcja `--cycles 60 --interval 15` sprawdza prawdziwe odstępy przez około 7 godzin i 30 minut.
 
 Oba testy używają tymczasowych baz i fikcyjnych danych. Raporty trafiają do monitora bez rzeczywistej drukarki. Transport MQTT jest testowany oddzielnie w `check_lan.py`.
+
+### Utrata połączenia podczas druku z AMS Lite
+
+`python check_cloud_session.py` uruchamia lokalny serwer MQTT z TLS i dwie osobne próby po 225 warstw. Weryfikuje subskrypcję, odrzucenie zapamiętanego wyniku, pauzę, wznowienie transmisji przy warstwie 113 i chłodzenie przy 95%. Po trzech FINISH symuluje zatwierdzenie masy z REST, powtórne rozliczenie i odtworzenie kopii. Oba obiekty mają ten sam tytuł. Pierwszy korzysta z PLA w A2, drugi z PETG w A3. Opcje `--cycles` i `--interval` regulują liczbę prób i odstęp między warstwami w sekundach.
+
+W drugim scenariuszu `python smoke.py` pomija końcowy raport MQTT. Potwierdzenie w interfejsie łączy wynik z symulowanego konta Cloud z otwartym wpisem. Przy późniejszym FINISH pozostaje jedno rozliczenie i 728,13 g z początkowych 924 g. Przed próbą na własnym urządzeniu zabezpiecz kopię magazynu.

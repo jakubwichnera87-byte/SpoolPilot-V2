@@ -325,6 +325,16 @@ class Monitor:
             self.status = "receiving"
             return True
 
+    def matching_job(self,serial,task):
+        """Compare within one locked sample, without returning printer or job IDs."""
+        with self.lock:
+            if (not isinstance(serial,str) or not serial or self.device!=sha256(serial.encode()).digest()
+                    or self.status!="receiving" or not self.job or str(task)!=self.job):
+                return {}
+            now=self.clock()
+            return {k:v for k,(v,t) in self.values.items()
+                    if k in ("state","mc_percent","active") and now-t<30}
+
     def read(self, private=False):
         with self.lock:
             now = self.clock()

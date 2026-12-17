@@ -44,7 +44,14 @@ export function cloudImport(api,getReels,draft){
       if(report.error) throw Error(report.error)
       const stamp=report.running?'w toku':new Date(report.finished.replace(' ','T')+'Z').toLocaleString('pl-PL')
       box.append(node('b',report.title+' · '+stamp))
-      if(report.lan) box.append(node('p','Powiązane zadanie LAN #'+report.lan+'. Sprawdź wymiany szpul przed zapisem.'))
+      if(report.lan) box.append(node('p','Powiązany wydruk #'+report.lan+'. Sprawdź wymiany szpul przed zapisem.'))
+      const confirmFinish=node('input','')
+      if(report.resume!=null){
+        const label=node('label','')
+        confirmFinish.type='checkbox'
+        label.append(confirmFinish,'Nie dotarł ostatni raport drukarki. Potwierdzam zakończenie według Cloud i połączenie z wydrukiem #'+report.lan+'.')
+        box.append(label)
+      }
       const reels=getReels().filter(r=>!r.archived&&(report.running||r.grams>0||report.protected.includes(r.id)))
       const choices=report.rows.map(row=>{
         const label=node('label',[(row.slot||'Podajnik '+row.key),row.material,row.amount/100+' g'].filter(Boolean).join(' · '))
@@ -66,6 +73,10 @@ export function cloudImport(api,getReels,draft){
       if(report.running){
         const label=node('label','Aktualny postęp wydruku (%)')
         progress.type='number'
+        if(report.progress!=null){
+          progress.value=report.progress
+          box.append(node('p','Postęp z MQTT w chwili otwarcia zadania.'))
+        }
         progress.min=0
         progress.max=100
         progress.step='any'
@@ -102,12 +113,20 @@ export function cloudImport(api,getReels,draft){
           }
           return
         }
+        if(report.resume!=null&&!confirmFinish.checked){
+          status.textContent='Potwierdź połączenie z niedokończonym wpisem.'
+          return
+        }
         draft([...totals].map(([id,n])=>({id,grams:n/100})),false,'',report.title,{...report,cloud})
       }
   }
   account(api,reset,async task=>{
     file.disabled=true
-    try{await preview(clean(task))}
+    try{
+      const data=clean(task)
+      if(task.receipt) data.receipt=task.receipt
+      await preview(data)
+    }
     catch(error){status.textContent=error.message}
     finally{file.disabled=false}
   })

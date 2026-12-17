@@ -99,3 +99,95 @@ class Delayed(TestCase):
         with self.assertRaises(ValueError):
             change(self.db,"job",self.job)
         self.assertFalse(snapshot(self.db)["jobs"])
+
+
+class MissingFinish(TestCase):
+    def setUp(self):
+        import bambu
+        from telemetry import Monitor
+        from unittest.mock import patch
+        from datetime import datetime,timezone
+        self.db=connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.monitor=Monitor()
+        self.monitor.connection("waiting","PRIVATE123")
+        self.monitor.update(dict(print=dict(gcode_state="RUNNING",subtask_id="801",mc_percent=47)))
+        change(self.db,"add",dict(name="A2",slot="A2",grams=924,tare=180,price=60,color="#000000",material="PLA"))
+        observe(self.db,"PRIVATE123",dict(task="801",state="RUNNING",layer_num=45,total_layer_num=225,
+                                          active="A2",name="Repeated part"))
+        with self.db:
+            self.db.execute("UPDATE runs SET started='2026-01-01 10:00:00'")
+        self.enterContext(patch.object(bambu,"account",bambu.Account()))
+        self.enterContext(patch.object(bambu,"Timer"))
+        self.exchange=self.enterContext(patch("bambu.exchange"))
+        self.key=bambu.account.store("global","ready","dummy-token")["session"]
+        self.row=dict(task(),endTime=datetime.now(timezone.utc).isoformat(),weight=195.87,
+                      amsDetailMapping=[dict(ams=1,weight=195.87,filamentType="PLA")])
+        self.reload()
+
+    def reload(self,**changes):
+        import bambu
+        self.exchange.return_value=dict(hits=[dict(self.row,**changes)])
+        self.task=bambu.account.call(dict(action="tasks",session=self.key,serial="PRIVATE123"))["tasks"][0]
+        self.action=dict(request_id="random",cloud=self.task,title="Repeated part",wh=10,rate=1,
+                         usage=[dict(id=1,version=1,grams=195.87)])
+
+    def test_only_exact_live_task_gets_its_progress(self):
+        from cloud import preview
+        active=dict(self.task,status=1)
+        self.assertEqual(preview(self.db,active,self.monitor)["progress"],47)
+        for edit in (dict(id="802"),dict(deviceId="OTHER"),dict(id=None)):
+            self.assertNotIn("progress",preview(self.db,dict(active,**edit),self.monitor))
+        self.monitor.connection("offline")
+        self.assertNotIn("progress",preview(self.db,active,self.monitor))
+
+    def test_missing_finish_explicit_consent_and_no_second_debit(self):
+        from recovery import recover
+        from contextlib import closing
+        with self.assertRaisesRegex(ValueError,"Bieżący"):
+            parse(self.db,self.task,self.monitor)
+        self.monitor.connection("offline")
+        revision=parse(self.db,self.task,self.monitor)["resume"]
+        with self.assertRaisesRegex(ValueError,"ponownie"):
+            change(self.db,"job",self.action,monitor=self.monitor)
+        self.action["confirmCloudFinish"]=revision
+        change(self.db,"job",self.action,monitor=self.monitor)
+        observe(self.db,"PRIVATE123",dict(task="801",state="FINISH"))
+        with self.assertRaisesRegex(ValueError,"historii"):
+            change(self.db,"job",self.action,monitor=self.monitor)
+        self.assertEqual(tuple(self.db.execute("SELECT phase,percent,job_id FROM runs").fetchone()),("FINISH",100,1))
+        document=export(self.db)
+        self.assertNotIn(self.task["receipt"],document)
+        with closing(connect(":memory:")) as copy:
+            recover(copy,document,True)
+            state=snapshot(copy)
+            self.assertEqual(state["reels"][0]["grams"],728.13)
+            self.assertEqual(len(state["jobs"]),1)
+            self.assertFalse(state["runs"])
+
+    def test_missing_finish_cannot_use_edited_old_unverified_or_expired_report(self):
+        from bambu import account
+        self.monitor.connection("disabled")
+        for edit in (dict(receipt=None),dict(weight=199),dict(title="Changed")):
+            with self.assertRaisesRegex(ValueError,"świeży"):
+                parse(self.db,dict(self.task,**edit),self.monitor)
+        old=self.task
+        self.reload(endTime="2025-01-01T10:00:00Z",startTime=None)
+        with self.assertRaisesRegex(ValueError,"świeży"):
+            parse(self.db,old,self.monitor)
+        with self.assertRaisesRegex(ValueError,"Data"):
+            parse(self.db,self.task,self.monitor)
+        self.reload()
+        account.forget(self.key)
+        with self.assertRaisesRegex(ValueError,"świeży"):
+            parse(self.db,self.task,self.monitor)
+        self.assertFalse(snapshot(self.db)["jobs"])
+
+    def test_changed_run_and_failure_prevent_settlement(self):
+        self.monitor.connection("disabled")
+        self.action["confirmCloudFinish"]=parse(self.db,self.task,self.monitor)["resume"]
+        for phase in ("PAUSE","FAILED"):
+            observe(self.db,"PRIVATE123",dict(task="801",state=phase,layer_num=53))
+            with self.assertRaises(ValueError):
+                change(self.db,"job",self.action,monitor=self.monitor)
+        self.assertEqual(snapshot(self.db)["reels"][0]["grams"],924)

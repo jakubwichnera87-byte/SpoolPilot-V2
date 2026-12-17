@@ -38,6 +38,7 @@ function draft(usage,partial,note,name,run){
   openForm('job',reels.find(r=>r.id===first.id),run)
   if(run?.cloud){
     current.cloud=run.cloud
+    if(run.resume!=null) current.confirmCloudFinish=run.resume
     fields.printer.value='Bambu Cloud'
     fields.minutes.value=Math.round((run.seconds??0)/60)
     previewEnergy()

@@ -141,9 +141,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path in ("/ams-preview","/ams-apply"):
             return feeders.sync(db,monitor,data if self.path=="/ams-apply" else None)
         elif self.path=="/cloud-preview":
-            return cloud.preview(db,data)
+            return cloud.preview(db,data,monitor)
         else:
-            change(db,self.path[1:],data)
+            change(db,self.path[1:],data,monitor=monitor)
         return {"ok":True}
 
 

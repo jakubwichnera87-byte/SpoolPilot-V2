@@ -152,14 +152,14 @@ def request(path, action, body, epoch="",ticket=None):
             if action=="/station":
                 return json.dumps(stations.configure(db,json.loads(body),_monitor))
             if action=="/cloud-preview":
-                return json.dumps(cloud.preview(db,json.loads(body)))
+                return json.dumps(cloud.preview(db,json.loads(body),_monitor))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/cost-defaults","/add","/edit","/archive","/restore","/delete",
                               "/depleted","/weigh","/approve-run","/job","/correct","/annotate","/link-usage"):
                 raise ValueError("Nieznane działanie")
             data = json.loads(body)
             if not isinstance(data, dict):
                 raise ValueError("Niepoprawne dane")
-            change(db,action[1:],data)
+            change(db,action[1:],data,monitor=_monitor)
             return '{"ok":true}'
     except (ValueError,RecursionError) as error:
         return json.dumps({"error":str(error)})

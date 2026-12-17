@@ -328,8 +328,11 @@ def electricity(data):
     return cents,(mwh,minutes*60,tariff,low*60,rate,reduced,watts)
 
 
-def record_job(db, data, *, energy_known=True):
-    report=cloud.parse(db,data["cloud"]) if "cloud" in data else None
+def record_job(db, data, *, energy_known=True,monitor=None):
+    report=cloud.parse(db,data["cloud"],monitor) if "cloud" in data else None
+    if report and (report["resume"]!=data.get("confirmCloudFinish") or
+                   report["resume"] is not None and type(data.get("confirmCloudFinish")) is not int):
+        raise ValueError("Sprawdź ponownie zakończenie wydruku w Bambu Cloud.")
     if report and "run" in data:
         raise ValueError("Wybierz jedno źródło zadania")
     run=capture.settlement(db,data) if "run" in data else None
@@ -374,6 +377,11 @@ def record_job(db, data, *, energy_known=True):
         db.execute("UPDATE jobs SET created=? WHERE id=?",(run["finished"],job.lastrowid))
     if report:
         db.execute("UPDATE jobs SET created=? WHERE id=?",(report["finished"],job.lastrowid))
+        if report["resume"] is not None:
+            db.execute("""UPDATE runs SET phase='FINISH',percent=100,finished=?,revision=revision+1,
+                       measurement=(SELECT COALESCE(MAX(id),0) FROM measurements) WHERE id=?""",
+                       (report["finished"],report["lan"]))
+            db.execute("DELETE FROM lan_approval WHERE run_id=?",(report["lan"],))
         db.execute("UPDATE runs SET job_id=? WHERE identity=?",(job.lastrowid,report["identity"]))
     for entry in usage:
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
@@ -602,7 +610,7 @@ def update_profile_fields(db, data):
                    [updates[key] for key in columns]+[rid])
 
 
-def change(db, action, data):
+def change(db, action, data, *, monitor=None):
     with db:
         db.execute("BEGIN IMMEDIATE")
         if action=="cost-defaults":
@@ -614,7 +622,7 @@ def change(db, action, data):
         if action == "approve-run":
             return capture.approve(db,data)
         if action == "job":
-            return record_job(db, data)
+            return record_job(db, data,monitor=monitor)
         if action == "annotate":
             return annotate(db, number(data,"id"), data, number(data,"revision"))
         if action == "link-usage":

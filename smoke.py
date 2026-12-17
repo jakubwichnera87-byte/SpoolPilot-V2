@@ -668,7 +668,11 @@ G1 E400"""
         p.click("#log")
         p.click("#cloudSync")
         p.click("#cloudNext")
+        server.monitor.update({"print":dict(gcode_state="RUNNING",subtask_id="801",mc_percent=23)})
         p.locator("#cloudTasks button").filter(has_text="Aktywny").click()
+        p.locator("#cloudPreview").filter(has_text="Postęp z MQTT").wait_for()
+        assert p.get_by_label("Aktualny postęp wydruku").input_value()=="23"
+        server.monitor.update({"print":dict(gcode_state="IDLE")})
         p.locator("#cloudPreview select").select_option("2")
         p.get_by_label("Aktualny postęp wydruku").fill("21")
         p.get_by_text("Oszacuj zapas",exact=True).click()
@@ -1099,4 +1103,39 @@ G1 E400"""
             assert params["code"]=="another-code" and params["pem"]=="TEST_ONLY" and params["remember"] is True
             assert "another-code" not in p.content()
         assert not errors,errors
+    from datetime import datetime,timezone
+    server.DB=tmp+'/missed-finish.sqlite'
+    server.monitor=server.Monitor()
+    with closing(server.connect(server.DB)) as db:
+        server.change(db,"add",dict(name="Blue Gray",slot="A2",grams=924,tare=180,price=60,color="#333333",material="PLA"))
+    record=Recorder(server.DB,"PRIVATE123")
+    record(dict(state="RUNNING",task="801",layer_num=45,total_layer_num=225,name="Płyta",active="A2"))
+    finished=dict(task(),endTime=datetime.now(timezone.utc).isoformat(),weight=195.87,
+                  amsDetailMapping=[dict(ams=1,weight=195.87,filamentType="PLA")])
+    p.reload()
+    p.click("#log")
+    p.click("#cloudImport summary")
+    with patch("bambu.exchange",side_effect=[{},dict(accessToken="test-access"),
+          dict(devices=[dict(dev_id="PRIVATE123",name="A1 mini")]),dict(hits=[finished])]):
+        p.fill("#cloudUser","test@example.invalid")
+        p.click("#cloudEmail")
+        p.fill("#cloudCode","001234")
+        p.click("#cloudVerify")
+        p.select_option("#cloudDevice","PRIVATE123")
+        p.click("#cloudSync")
+        p.locator("#cloudTasks button").first.click()
+        p.locator("#cloudPreview select").select_option("1")
+        p.click("#cloudPreview button")
+        p.locator("#cloudStatus").filter(has_text="Potwierdź połączenie").wait_for()
+        p.check("#cloudPreview input[type=checkbox]")
+        p.click("#cloudPreview button")
+        p.click("#saveEntry")
+        p.locator("#jobs").get_by_text("Test Cloud",exact=True).wait_for()
+        p.click("#cloudLogout")
+    record(dict(state="FINISH",task="801"))
+    with closing(server.connect(server.DB)) as db:
+        state=server.snapshot(db)
+        assert not state["runs"] and len(state["jobs"])==1
+        assert state["reels"][0]["grams"]==728.13
+    assert not errors,errors
     browser.close()

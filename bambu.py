@@ -111,10 +111,24 @@ class Account:
     def __init__(self):
         self.lock=Lock()
         self.entries={}
+        self.pages={}
 
     def forget(self,key):
         with self.lock:
             self.entries.pop(key,None)
+            self.pages.pop(key,None)
+
+    def confirmed(self,task):
+        """Only the account's current REST page can close a missed live result."""
+        receipt=task.get("receipt")
+        if not isinstance(receipt,str):
+            return False
+        with self.lock:
+            for key,page in self.pages.items():
+                entry=self.entries.get(key)
+                if entry and entry[0]>time.monotonic() and page.get(receipt)==task:
+                    return True
+        return False
 
     def store(self,region,kind,value):
         ttl=300 if kind!="ready" else 900
@@ -228,7 +242,18 @@ class Account:
             rows=result.get("hits")
             if not isinstance(rows,list):
                 raise CloudError("Nie udało się odczytać historii.")
-            return dict(tasks=task_list(rows[:PAGE],serial),more=len(rows)>=PAGE and offset<10000)
+            tasks=task_list(rows[:PAGE],serial)
+            with self.lock:
+                if self.entries.get(key)!=entry or entry[0]<=time.monotonic():
+                    raise CloudError("Sesja wygasła.")
+                page={}
+                for item in tasks:
+                    if item["status"]==2:
+                        receipt=secrets.token_urlsafe(24)
+                        item["receipt"]=receipt
+                        page[receipt]=json.loads(json.dumps(item))
+                self.pages[key]=page
+            return dict(tasks=tasks,more=len(rows)>=PAGE and offset<10000)
         raise CloudError("Nieznana operacja Cloud.")
 
 

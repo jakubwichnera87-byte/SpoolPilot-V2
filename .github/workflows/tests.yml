@@ -38,6 +38,8 @@ jobs:
         if: runner.os == 'Linux'
       - run: python check_lan.py -v
         if: runner.os == 'Linux'
+      - run: python check_cloud_session.py
+        if: runner.os == 'Linux'
       - run: python check_ftps.py -v
         if: runner.os == 'Linux'
       - run: python check_plate_session.py
