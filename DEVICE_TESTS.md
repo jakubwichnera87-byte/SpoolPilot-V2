@@ -34,6 +34,8 @@ Porównanie z manifestem wykrywa uszkodzenie plików. Autentyczność źródła 
 | Bambu LAN i AMS | Sprawdź odcisk certyfikatu. Porównaj stan, temperatury i pozycje z panelem urządzenia. Obserwuj istniejący wydruk z wymianą szpuli i przerwą sieci. | Po powrocie sieci widać aktualne dane. Zmiany podajników odpowiadają rzeczywistości. Zapis zadania odejmuje masę raz. |
 | Utrata połączenia | Podczas istniejącego druku przerwij połączenie aplikacji, uruchom ją ponownie i sprawdź podgląd odtwarzania. Po zakończeniu połącz tę samą drukarkę i ponów podgląd. | Przy braku potwierdzenia podgląd informuje o blokadzie. Raport z innego urządzenia nie usuwa jej. Po potwierdzeniu końca i zamknięciu zarejestrowanych przebiegów blokada druku znika. |
 | Telefon i drukarka LAN | Włącz usługę w tle, widżety i oszczędzanie energii. Sprawdź po zablokowaniu ekranu, utracie Wi-Fi oraz po rozłączeniu. | Odczyt ma aktualny czas, utrata łączności jest widoczna, rozłączenie zatrzymuje usługę. |
+| Odczyt podczas druku | Po pierwszym błędzie transferu udostępnij plik właściwej płyty. Po udanym odczycie poczekaj na raport urządzenia i uruchom aplikację ponownie. | Zapisany plan odpowiada płycie. Po wznowieniu sesji LAN i potwierdzeniu rozliczenia zapas maleje tylko raz. |
+| Skrypt slicera | Ustaw skrypt w Bambu Studio, potnij próbną płytę na jeden materiał, sprawdź zgodność pliku przed i po wywołaniu. Porównaj też dwa różne pliki o tej samej nazwie i liczbie warstw. | Oryginał zachowuje zawartość. Przy niejednoznacznych danych brak podpowiedzi. |
 | FTPS | Otwórz wcześniej pocięty projekt wielopłytowy z pamięci drukarki. Porównaj płytę, warstwę i gramy ze slicerem. | Właściwa płyta i masy. Zamykanie kopii nie usuwa pliku z drukarki. |
 | Bambu Cloud | Wybierz właściwy region, zaloguj się i przejdź weryfikację. Wybierz drukarkę po numerze seryjnym. Porównaj aktywne i zakończone zadania. Sprawdź ponowny import tego samego zadania po LAN. | Podgląd nie zmienia stanu. Po zatwierdzeniu brak drugiego obciążenia. Zakończenie sesji usuwa lokalny dostęp. |
 | Migracja 20.0.3 | Otwórz podgląd prywatnego eksportu. Porównaj sumy, braki, aktywne i archiwalne szpule, przypisania, ceny, zakupy, suszenie, serwis i historię. Odtwórz kopię V2 w oddzielnej bazie. | Zachowany stan netto, rozróżnienie braku kosztu od zera, brak ponownego odjęcia zużycia. Udokumentuj każdą nieprzeniesioną informację. |
@@ -45,3 +47,11 @@ Na nowej bazie dodaj dwie szpule po 500 g. Rozlicz po 30 g i 15 g w jednym zadan
 ## Zapis wyniku
 
 Dla każdej próby zapisz datę, commit, system, architekturę, model i wersję firmware, oczekiwany oraz rzeczywisty wynik i status. Rozróżnij próby zaliczone, nieudane oraz niewykonane. Usuń z dowodów dane konta, numery seryjne, kody, certyfikaty, prywatne nazwy i linki. Nie publikuj kopii magazynu. Zaliczenie tej listy nadal wymaga zestawienia funkcji z 20.0.3 przed wydaniem.
+
+## Symulacja ciągłości zapisu V2
+
+`python check_continuity.py` odtwarza powtarzane raporty, zerwanie łączności, pauzę, zmianę szpuli między dwoma materiałami i ponowny zapis po zamknięciu. `python check_continuity.py --cycles 30 --interval 14.85` rozkłada te same próby na około 7 godzin i 55 minut.
+
+`python check_plate_session.py` na Linuksie z OpenSSL tworzy lokalny serwer FTPS i certyfikat na czas testu. Przerywa pierwsze pobranie, sprawdza ponowienie po upływie czasu, wybór drugiej płyty, rozłączenie, pauzę i powtarzane zakończenie. Co cztery scenariusze sprawdza pełny druk, pominięcie obiektu, sprzeczną masę z ponownego pobrania oraz przerwanie druku. Po każdym rozliczeniu odtwarza kopię i porównuje historię oraz obie szpule. Domyślnie zegar testowy przyspiesza ponowienia. Opcja `--cycles 60 --interval 15` sprawdza prawdziwe odstępy przez około 7 godzin i 30 minut.
+
+Oba testy używają tymczasowych baz i fikcyjnych danych. Raporty trafiają do monitora bez rzeczywistej drukarki. Transport MQTT jest testowany oddzielnie w `check_lan.py`.
