@@ -43,7 +43,7 @@ jobs:
       - if: matrix.os != 'ubuntu-24.04'
         run: python packaging_tools/check.py
       - if: matrix.os != 'ubuntu-24.04' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: SpoolPilot-V2-dev-${{ matrix.os }}
           retention-days: 7
@@ -52,3 +52,10 @@ jobs:
             dist/*.exe
             dist/*.tar.gz
             dist/SHA256SUMS.txt
+      - if: matrix.os != 'ubuntu-24.04' && github.event_name != 'pull_request'
+        uses: actions/download-artifact@v7
+        with:
+          name: SpoolPilot-V2-dev-${{ matrix.os }}
+          path: verified
+      - if: matrix.os != 'ubuntu-24.04' && github.event_name != 'pull_request'
+        run: python packaging_tools/verify_download.py
