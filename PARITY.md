@@ -16,3 +16,5 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 ## Testy przenośności
 
 [Przebieg dla 0f8240c](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/runs/50044369455) zakończył się powodzeniem na Windows Server 2022 x64, Ubuntu 24.04 x64 i Ubuntu 24.04 ARM64. Obejmuje testy Pythona, JavaScript oraz interfejsu w Chromium z tymczasową bazą. Wymagają osobnego sprawdzenia instalacja i aktualizacja na Windows 10/11, WebView2, Raspberry Pi OS na urządzeniu, Android i połączenia z drukarką.
+
+[Android 14 na emulatorze x86_64](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/runs/50049047190) przeszedł test tworzenia szpuli, rozliczenia wydruku i ponownego utworzenia aktywności. Aplikacja używa własnej bazy i interfejsu WebView. Pozostają testy na fizycznych telefonach ARM, w tym Android 8, podpis aktualizacji, parowanie i synchronizacja, widżety i obsługa drukarki.

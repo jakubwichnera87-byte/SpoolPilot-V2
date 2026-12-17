@@ -103,3 +103,7 @@ python3 SpoolPilot-V2/server.py
 ```
 
 Pakiet zawiera klienta MQTT. Interfejs nasłuchuje na adresie lokalnym. Z innego komputera możesz użyć istniejącego bezpiecznego połączenia SSH z przekierowaniem lokalnym, np. `ssh -N -L 8090:127.0.0.1:8090 użytkownik@adres-pi`. Przy przekierowaniu użyj tego samego portu po obu stronach, aby zgadzał się nagłówek Host. Dla domyślnego serwera otwórz http://127.0.0.1:8090.
+
+## Android
+
+[Instrukcja aplikacji samodzielnej](ANDROID.md) opisuje obsługiwane funkcje, testy oraz ograniczenia podpisu deweloperskiego. APK i SHA-256 są dostępne przez siedem dni w artefaktach udanej kompilacji [Android standalone](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/workflows/android.yml).
