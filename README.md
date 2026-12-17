@@ -210,6 +210,12 @@ W magazynie zawęź wyniki, np. do jednej półki. Wybierz „Ważenie seryjne�
 
 Po pierwszym pomiarze podgląd wylicza prognozę z ostatniej zapisanej masy netto pomniejszonej o późniejsze zużycie z historii. Odchylenie to wynik nowego ważenia minus prognoza. Ręczna zmiana masy netto w edycji szpuli również ustawia punkt odniesienia. Wcześniejsze wydruki skorygowane po ważeniu nie zmieniają prognozy.
 
+### Ryzyko wyczerpania szpuli
+
+W planie serii, symulacji powtórki oraz prognozie trwającego wydruku LAN V2 ostrzega, gdy przewidywany zapas spada do 5 g lub poniżej. Jeśli bezwzględne odchylenie ostatniego ważenia od prognozy jest większe, wyznacza próg dla tej szpuli. Potrzebne są dwa ostatnie zapisy masy i dodatnie zużycie pomiędzy nimi. Wyliczenie uwzględnia aktualne korekty rozliczeń i pomija pozycje dotyczące tylko historii. Sprawdź zmianę tary lub ręczną zmianę masy, bo mogą zawyżyć próg.
+
+Przy ujemnej prognozie V2 podaje niedobór w gramach. Dla jednej wybranej szpuli porównuje z jej masą zapotrzebowanie całej serii. Rezerwa ustawiona w planerze nadal ogranicza liczbę kopii. Ostrzeżenie nie powiększa rezerwy i nie zmienia rozliczenia.
+
 ## Serwis drukarek
 
 W zakładce „Warsztat” rozwiń „Serwis drukarek”. Dodaj urządzenie pod własną nazwą i wpisz łączną liczbę godzin pracy z jego licznika. Dla każdej czynności podaj interwał oraz stan licznika przy ostatnim przeglądzie. Jeśli chcesz rozpocząć harmonogram od dzisiaj, pozostaw bieżący odczyt.

@@ -152,6 +152,13 @@ class Inventory(TestCase):
             change(self.db,'correct',dict(id=job,usage=[dict(id=1,revision=1,grams=23.45)]))
         self.assertEqual(reference()['used'],23.45)
         change(self.db,'weigh',dict(id=1,version=5,gross=640))
+        self.assertEqual(snapshot(self.db)['reels'][0]['drift'],-0.55)
+        self.db.execute("INSERT INTO imported_usage VALUES(2,1,1,1)")
+        self.assertIsNone(snapshot(self.db)['reels'][0]['drift'])
+        self.db.execute("DELETE FROM imported_usage WHERE job_id=2")
+        self.db.commit()
+        change(self.db,'weigh',dict(id=1,version=6,gross=640))
+        self.assertIsNone(snapshot(self.db)['reels'][0]['drift'])
         self.assertEqual(reference()['grams'],456)
         self.assertEqual(reference()['used'],0)
 

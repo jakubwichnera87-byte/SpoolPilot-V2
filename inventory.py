@@ -61,6 +61,7 @@ def connect(path):
       id INTEGER PRIMARY KEY, reel_id INTEGER NOT NULL, grams INTEGER NOT NULL,
       through_job INTEGER NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
     CREATE INDEX IF NOT EXISTS reel_usage ON usage(reel_id,job_id);
+    CREATE INDEX IF NOT EXISTS measurement_order ON measurements(reel_id,id);
     CREATE INDEX IF NOT EXISTS measured_reels ON measurements(reel_id,through_job);
     """)
     return db
@@ -162,6 +163,18 @@ def _snapshot(db):
           AND NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
                           AND i.reel_id=u.reel_id AND i.history_only=1)
         GROUP BY m.id""")}
+    # Compare only the most recent pair of measurements with recorded debits.
+    # History-only entries never contributed to a change in measured stock.
+    drift=dict(db.execute("""
+        SELECT m.reel_id, ROUND(m.grams-p.grams+SUM(u.grams),2)
+        FROM measurements m
+        JOIN (SELECT MAX(id) AS latest FROM measurements GROUP BY reel_id) last ON m.id=last.latest
+        JOIN measurements p ON p.id=(SELECT MAX(id) FROM measurements
+                                    WHERE reel_id=m.reel_id AND id<m.id)
+        JOIN usage u ON u.reel_id=m.reel_id AND u.job_id>p.through_job AND u.job_id<=m.through_job
+        WHERE NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
+                          AND i.reel_id=u.reel_id AND i.history_only=1)
+        GROUP BY m.id HAVING SUM(u.grams)>0"""))
     weighed_dates=dict(db.execute("SELECT reel_id,measured FROM legacy_weighings"))
     variants=dict(db.execute("SELECT reel_id,subtype FROM variants"))
     locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
@@ -171,6 +184,7 @@ def _snapshot(db):
         reel["locked"]=reel["id"] in locked
         reel["tagged"]=reel["id"] in tagged
         reel["legacyWeighed"]=weighed_dates.get(reel["id"])
+        reel["drift"]=drift.get(reel["id"])
         reel["reference"] = references.get(reel["id"])
         reel["archived"] = reel["id"] in archived
         detail = details.get(reel["id"])

@@ -1,3 +1,4 @@
+import {stockWarning} from './planner.mjs'
 import {allocate,forecast} from './ledger.mjs'
 const $=s=>document.querySelector(s)
 function node(tag,text=''){
@@ -192,9 +193,15 @@ export function reconcile(openDraft,refresh){
         const stock=forecast(data,segments,options,linked.layer)
         result.append(node('b','Warstwa '+linked.layer+' · '+(source?.extrusion.length?'według ekstruzji':'szacunek liniowy')))
         for(const row of stock){
+          const warning=stockWarning(row.end,reels.find(r=>r.id===row.id))
+          if(warning){
+            const note=node('p',warning)
+            note.className='stockWarning'
+            result.append(note)
+          }
           const range=row.min===row.max?fmt(row.min):fmt(row.min)+'–'+fmt(row.max)
           result.append(node('p','SP-'+row.id+' · magazyn '+fmt(row.stock)+' g · na tej warstwie '+range+' g · '+
-            (row.end<0?'do końca zabraknie '+fmt(-row.end):'po zakończeniu '+fmt(row.end))+' g'))
+            'po zakończeniu '+fmt(row.end)+' g'))
         }
         return
       }

@@ -95,6 +95,10 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click('#plan')
     p.get_by_text('Liczba kopii przy tej rezerwie: 4').wait_for()
     p.get_by_label('Do serii · SP-1').check()
+    p.fill('#need','605')
+    p.locator('#allocation .stockWarning').filter(has_text='Ryzyko wyczerpania').wait_for()
+    p.fill('#need','633')
+    p.locator('#allocation .stockWarning').filter(has_text='Zabraknie 25 g').wait_for()
     p.select_option('#unit','m')
     p.fill('#need','10')
     p.fill('#count','19')
@@ -486,7 +490,12 @@ G1 E400"""
     p.click("#reviewRuns")
     p.select_option("#runChoice","1")
     assert p.locator("#segments select").evaluate_all("els=>els.map(e=>e.value)")==["2","3"]
+    p.fill("#fullMass","870")
+    p.locator("#estimateResult .stockWarning").filter(has_text="SP-2 · Ryzyko wyczerpania").wait_for()
+    p.fill("#fullMass","885")
+    p.locator("#estimateResult .stockWarning").filter(has_text="SP-2 · Zabraknie 4,2 g").wait_for()
     p.fill("#fullMass","50")
+    assert p.locator("#estimateResult .stockWarning").count()==0
     p.locator("#estimateResult").filter(has_text="967,1–979,6 g").wait_for()
     assert p.is_disabled("#reviewUsage")
     p.locator("#segments .changes").nth(1).fill("2")

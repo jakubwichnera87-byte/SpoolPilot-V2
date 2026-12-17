@@ -187,3 +187,5 @@ body:not([data-view=plan]) #split{display:none}
 #incomplete:empty{display:none}
 #skipLayers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
 #skipLayers label,#estimateResult{overflow-wrap:anywhere}
+
+#allocation .stockWarning,#estimateResult .stockWarning,#jobs .stockWarning{color:var(--warn);font-weight:600}

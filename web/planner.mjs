@@ -124,3 +124,20 @@ export function calibrateCore(gross,nominal){
   if(difference<5||difference>1000000000) throw Error('Masa pełnej szpuli musi być większa od masy filamentu z etykiety.')
   return Math.round(difference/10)/10
 }
+
+// Informational only. The user's reserve is already enforced by plan().
+export function runout(after,drift){
+  const remaining=Math.round(after*100)/100
+  const margin=Math.max(5,Math.abs(drift??0))
+  const level=remaining<0?'shortage':remaining<=margin?'risk':'safe'
+  return {level,shortfall:Math.max(0,-remaining),margin}
+}
+
+export function stockWarning(after,reel){
+  const {level,shortfall,margin}=runout(after,reel.drift)
+  if(level==='safe') return ''
+  const fmt=n=>n.toLocaleString('pl-PL',{maximumFractionDigits:2})
+  const reason=level==='shortage'?'Zabraknie '+fmt(shortfall)+' g':
+    'Ryzyko wyczerpania · próg '+fmt(margin)+' g'+(margin>5?' z ostatniego odchylenia':'')
+  return 'SP-'+reel.id+' · '+reason+'. Sprawdź masę i szpulę zapasową.'
+}

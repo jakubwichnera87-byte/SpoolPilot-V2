@@ -3,7 +3,7 @@ import {reconcile} from './reconcile.js'
 import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
-import {calibrateCore,repeatBatch,estimate,gramsPerMeter,plan,refill} from './planner.mjs'
+import {stockWarning,calibrateCore,repeatBatch,estimate,gramsPerMeter,plan,refill} from './planner.mjs'
 import {analyze, dateRange, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
 async function api(path,options){
@@ -74,6 +74,16 @@ function drawPlan(){
     box.append(node('div','SP-'+a.id+' · '+r.name+' · '+a.quantity+' szt. · '+a.used+' g · pozostanie '+a.left+' g'))
   }
   for(const r of chosen){
+    const left=chosen.length===1?r.grams-estimate(r,options()).grams*options().count:
+      result.allocations.find(a=>a.id===r.id)?.left
+    if(left!=null){
+      const warning=stockWarning(left,r)
+      if(warning){
+        const note=node('p',warning)
+        note.className='stockWarning'
+        box.append(note)
+      }
+    }
     if(dryingIds.has(r.id)) box.append(node('p','SP-'+r.id+' · Trwa suszenie.'))
     else if(r.drying.due&&r.drying.due*1000<=Date.now())
       box.append(node('p','SP-'+r.id+' · Sprawdź stan filamentu przed drukiem.'))
@@ -300,6 +310,12 @@ function repeatPanel(job){
             continue
           }
           const reel=reels.find(r=>r.id===row.reel)
+          const warning=stockWarning(row.left,reel)
+          if(warning){
+            const note=node('p',warning)
+            note.className='stockWarning'
+            result.append(note)
+          }
           const match=row.reel===row.id?'':' → zamiennik SP-'+row.reel
           result.append(node('p',from+match+' · '+(reel.slot||'bez podajnika')+' · pozostanie '+row.left+' g · '+money(row.cost)))
         }
