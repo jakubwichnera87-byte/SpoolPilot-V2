@@ -90,7 +90,7 @@ def local_readings(monitor,recorder,*,binding=None):
     report=monitor.read(projection=projection)
     if recorder and projection:
         try:
-            estimate=recorder.forecast(**projection)
+            estimate=recorder.forecast(**projection,binding=binding)
         except (sqlite3.Error,ValueError,OSError):
             estimate=dict(reason="verify")
         if estimate:

@@ -15,6 +15,21 @@ class MobileStore(TestCase):
     def call(self,action,**kw):
         return json.loads(request(self.path,action,json.dumps(kw)))
 
+    def test_paired_prediction_rejects_mismatched_first_material_after_restart(self):
+        from contextlib import closing
+        from android.src.main.python.phone import compatible_feed
+        from capture import Recorder
+        from inventory import connect
+        sample=dict(task="12",state="RUNNING",layer_num=1,total_layer_num=225,active="A2")
+        Recorder(self.path,"dev")(sample)
+        Recorder(self.path,"dev")(dict(sample,layer_num=129,slots={"A2":dict(material="PETG HF",color="000000")}))
+        Recorder(self.path,"dev")(dict(sample,layer_num=225,state="FINISH"))
+        printer=dict(values=dict(forecast=dict(slot="A2")),feedCheck=dict(material="PLA",color="000000"))
+        with closing(connect(self.path)) as db:
+            self.assertFalse(compatible_feed(db,1,printer,b"test","sample"))
+            printer["feedCheck"]["material"]="PETG"
+            self.assertTrue(compatible_feed(db,1,printer,b"test","sample"))
+
     def test_ftps_approval_on_the_phone(self):
         from capture import Recorder
         self.call("/add",name="Rolka",material="PLA",slot="A2",grams=400,color="#111111",price=68,tare=210)

@@ -254,6 +254,11 @@ class PhoneServer(ThreadingHTTPServer):
                     values={k:v for k,v in report["values"].items() if k in allowed})
         if credential and "identity" in binding:
             result["match"]=hmac.new(credential.encode(),binding["identity"].encode(),sha256).hexdigest()
+            result["feedCheck"]={k:binding[k] for k in ("material","color")}
+            if binding["tag"]:
+                # Bind to this task and pairing. Never send a reusable RFID digest.
+                tag=(result["match"]+"."+binding["tag"]).encode()
+                result["feedCheck"]["tag"]=hmac.new(credential.encode(),tag,sha256).hexdigest()
         return result
 
     def get_request(self):

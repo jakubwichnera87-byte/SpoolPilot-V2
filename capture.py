@@ -19,6 +19,12 @@ CREATE TABLE IF NOT EXISTS runs(
 -- A user decision for one local task. Never copy consent to another installation.
 CREATE TABLE IF NOT EXISTS local_skips(
   run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE);
+-- Local observations for a paired phone that does not own the server inventory.
+-- Deliberately excluded from backups. Missing fields never erase evidence.
+CREATE TABLE IF NOT EXISTS local_trays(
+  run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  slot TEXT NOT NULL, material TEXT, color TEXT, tag TEXT, conflict INTEGER NOT NULL,
+  PRIMARY KEY(run_id,slot));
 CREATE TABLE IF NOT EXISTS lan_approval(
   run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
   reel INTEGER NOT NULL, version INTEGER NOT NULL, mass INTEGER NOT NULL);
@@ -81,6 +87,27 @@ def resolve_mount(db,run_id,slot,report):
     elif prior:
         return None,prior
     return mounted["id"],None
+
+
+def remember_tray(db,rid,slot,report):
+    """Preserve evidence of a swap even if no local reel is assigned to this feeder."""
+    tray=report.get("external") if slot=="EXT" else report.get("slots",{}).get(slot)
+    uncertain=slot in report.get("unverified_slots",()) or (slot=="EXT" and report.get("external",1) is None)
+    if not tray and not uncertain:
+        return
+    tray=tray or {}
+    fields=(polymer(tray["material"]) if tray.get("material") else None,
+            (tray.get("color") or "").upper() or None,tray.get("digest"))
+    old=db.execute("SELECT material,color,tag,conflict FROM local_trays WHERE run_id=? AND slot=?",
+                   (rid,slot)).fetchone()
+    if old:
+        if old["conflict"]:
+            return
+        uncertain=uncertain or any(a and b and a!=b for a,b in zip(old,fields))
+        fields=tuple(a or b for a,b in zip(old,fields))
+        if not uncertain and fields==tuple(old)[:3]:
+            return
+    db.execute("INSERT OR REPLACE INTO local_trays VALUES(?,?,?,?,?,?)",(rid,slot,*fields,uncertain))
 
 
 def keep_plan(db,rid,report,layers):
@@ -216,6 +243,7 @@ def observe(db,device,report):
                        WHERE id=?""",(row["id"],))
         changed=False
         if phase in ACTIVE and layer and re.fullmatch(r"[A-D][1-4]|EXT",slot):
+            remember_tray(db,row["id"],slot,report)
             rid,issue=resolve_mount(db,row["id"],slot,report)
             previous=db.execute("""SELECT e.slot,e.reel_id,i.issue FROM feed_events e
                                 LEFT JOIN feed_issues i ON i.event=e.id WHERE run_id=?
@@ -248,7 +276,7 @@ class Recorder:
         self.fingerprint=sha256(device.encode()).hexdigest()
         self.last_open=None
 
-    def forecast(self,task,device,plan,readings):
+    def forecast(self,task,device,plan,readings,*,binding=None):
         """Read-only, local display. Never infer the loaded reel from matching colors."""
         from inventory import connect
         slot=plan.get("slot")
@@ -258,8 +286,9 @@ class Recorder:
             return dict(reason="slot")
         with closing(connect(self.path)) as db:
             db.execute("BEGIN")
-            row=db.execute("""SELECT u.id,e.reel_id,r.grams,r.material FROM runs u
+            row=db.execute("""SELECT u.id,e.reel_id,r.grams,r.material,r.color,t.digest FROM runs u
                 JOIN feed_events e ON e.run_id=u.id JOIN reels r ON r.id=e.reel_id AND r.slot=e.slot
+                LEFT JOIN reel_tags t ON t.reel_id=r.id
                 WHERE u.identity=? AND e.slot=? AND u.job_id IS NULL AND u.finished IS NULL
                 AND NOT EXISTS(SELECT 1 FROM run_plans WHERE run_id=u.id AND (skipped OR conflict))
                 AND NOT EXISTS(SELECT 1 FROM local_skips WHERE run_id=u.id)
@@ -272,6 +301,8 @@ class Recorder:
                 return dict(reason="verify")
             if polymer(plan["material"])!=polymer(row["material"]):
                 return dict(reason="material")
+            if binding is not None:
+                binding.update(material=polymer(row["material"]),color=row["color"].lstrip("#").upper(),tag=row["digest"])
             after=round(row["grams"]*100)-round(plan["grams"]*100)
             return dict(slot=slot,reel=row["reel_id"],before=row["grams"],after=after/100)
 

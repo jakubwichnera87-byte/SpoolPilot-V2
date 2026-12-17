@@ -97,6 +97,28 @@ def pending_view(state):
             yield dict(entry,outcome=state.get("outcomes",{}).get(key))
 
 
+def compatible_feed(db,rid,printer,key,digest):
+    """Check all observed material and slot changes, including while the PC was off."""
+    slot=printer["values"]["forecast"]["slot"]
+    events=db.execute("""SELECT e.slot,i.issue FROM feed_events e LEFT JOIN feed_issues i
+                         ON i.event=e.id WHERE e.run_id=?""",(rid,)).fetchall()
+    if len(events)!=1 or tuple(events[0])!=(slot,None) or db.execute("""SELECT 1 FROM run_plans WHERE run_id=? AND (skipped OR conflict)
+                                      UNION ALL SELECT 1 FROM local_skips WHERE run_id=?""",(rid,rid)).fetchone():
+        return False
+    row=db.execute("SELECT material,color,tag,conflict FROM local_trays WHERE run_id=? AND slot=?",
+                   (rid,slot)).fetchone()
+    if not row:
+        return True
+    material,color,tag,conflict=row
+    check=printer.get("feedCheck",{})
+    if conflict or material and material!=check.get("material") or color and color!=check.get("color"):
+        return False
+    if tag and check.get("tag"):
+        proof=hmac.new(key,(digest+"."+tag).encode(),hashlib.sha256).hexdigest()
+        return hmac.compare_digest(check["tag"],proof)
+    return True
+
+
 def cached_result(directory,printer,expected=None):
     """Match only the same printer and job observed independently on the phone."""
     digest=printer.pop("match",None)
@@ -124,12 +146,7 @@ def cached_result(directory,printer,expected=None):
                     continue
                 if phase=="FAILED":
                     return "failed"
-                events=db.execute("""SELECT e.slot,i.issue FROM feed_events e LEFT JOIN feed_issues i
-                                     ON i.event=e.id WHERE e.run_id=?""",(rid,)).fetchall()
-                slot=printer["values"]["forecast"]["slot"]
-                skipped=db.execute("""SELECT 1 FROM run_plans WHERE run_id=? AND (skipped OR conflict)
-                                      UNION ALL SELECT 1 FROM local_skips WHERE run_id=?""",(rid,rid)).fetchone()
-                if phase=="FINISH" and events==[(slot,None)] and not skipped:
+                if phase=="FINISH" and compatible_feed(db,rid,printer,key,digest):
                     return "finished"
                 return "review"
     except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error):
@@ -217,8 +234,15 @@ def saved_plan(directory,expected,slot):
         estimate=printer["values"]["forecast"]
         if slot==estimate["slot"] and not any("gross" in row and row.get("id")==estimate["reel"]
                                                 for row in state.get("pending",{}).values()):
+            database=Path(directory)/"inventory.sqlite"
+            if database.is_file():
+                with closing(sqlite3.connect(database.as_uri()+"?mode=ro",uri=True)) as db:
+                    db.execute("BEGIN")
+                    run=db.execute("SELECT id,finished FROM runs WHERE identity=?",(expected,)).fetchone()
+                    if run and (run[1] or not compatible_feed(db,run[0],printer,key,printer["match"])):
+                        return
             return dict(slot=slot,after=estimate["after"])
-    except NETWORK_ERRORS:
+    except (*NETWORK_ERRORS,sqlite3.Error):
         return
 
 
@@ -283,6 +307,8 @@ def remote(directory,action,link):
             if result:
                 printer["phoneResult"]=result
         printer.pop("match",None)
+    if printer:
+        printer.pop("feedCheck",None)
     return json.dumps(data)
 
 
