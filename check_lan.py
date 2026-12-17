@@ -35,7 +35,7 @@ class Transport(TestCase):
         self.path = Path(tmp.name)
         for label in ("expected","other"):
             subprocess.run(["openssl","req","-newkey","rsa:2048","-nodes","-x509",
-                            "-subj","/CN=printer","-days","1","-keyout",label+".key",
+                            "-subj","/CN=printer","-addext","subjectAltName=IP:127.0.0.1","-days","1","-keyout",label+".key",
                             "-out",label+".pem"],cwd=self.path,check=True,capture_output=True)
         self.listener = socket.create_server(("127.0.0.1",0))
         self.addCleanup(self.listener.close)
@@ -124,6 +124,73 @@ class Transport(TestCase):
         self.assertEqual((row["action"],row["slot"],row["grams"]),("create","B1",450))
 
 
+class TrustAndSave(Transport):
+    def start_client(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+        import lan,printer_profile,hashlib
+        self.enterContext(patch.dict(os.environ,XDG_CONFIG_HOME=str(self.path)))
+        port=self.listener.getsockname()[1]
+        db=connect(self.record.path)
+        self.addCleanup(db.close)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result=pool.submit(lan.certificate,"127.0.0.1",port)
+            _,stream=self.accept("expected")
+            self.assertEqual(stream.read(1),b"")
+            identity=result.result(timeout=3)
+        expected=(self.path/"expected.pem").read_text()
+        self.assertEqual(ssl.PEM_cert_to_DER_cert(identity["pem"]),ssl.PEM_cert_to_DER_cert(expected))
+        self.assertEqual(identity["fingerprint"],hashlib.sha256(ssl.PEM_cert_to_DER_cert(expected)).digest().hex(":").upper())
+        config=dict(host="127.0.0.1",serial="TEST123",code="dummy-code",pem=identity["pem"],remember=True)
+        self.enterContext(patch("lan.start",side_effect=lambda *a,**kw:start(*a,port=port,**kw)))
+        self.db=db
+        self.vault=printer_profile
+        self.stop,self.record,files=lan.session(self.device,self.record.path,db,config)
+        self.addCleanup(files.close)
+        self.addCleanup(self.stop)
+        self.assertFalse(printer_profile.location(self.record.path).exists())
+
+    def test_untrusted_certificate(self):
+        super().test_untrusted_certificate()
+        self.assertFalse(self.vault.location(self.record.path).exists())
+
+    def test_report_and_subscription(self):
+        import lan
+        super().test_report_and_subscription()
+        path=self.record.path
+        self.assertEqual(self.vault.load(path)["serial"],"TEST123")
+        self.stop()
+        stop,_,files=lan.session(self.device,path,self.db,dict(mode="saved",host="127.0.0.55"))
+        self.addCleanup(files.close)
+        self.addCleanup(stop)
+        _,stream=self.accept("expected")
+        kind,body=packet(stream)
+        self.assertEqual(kind,16)
+        self.assertIn(b"dummy-code",body)
+
+
+class CloudTransport(Transport):
+    def start_client(self):
+        from unittest.mock import patch
+        import bambu,lan
+        port=self.listener.getsockname()[1]
+        config=dict(mode="cloud",session="temporary",serial="TEST123")
+        db=connect(self.record.path)
+        self.addCleanup(db.close)
+        def local(monitor,host,serial,token,tls,**kw):
+            self.assertEqual(host,"us.mqtt.bambulab.com")
+            self.assertTrue(tls.check_hostname)
+            self.assertEqual(tls.verify_mode,ssl.CERT_REQUIRED)
+            self.assertEqual(kw["username"],"u_123")
+            tls.load_verify_locations(cafile=str(self.path/"expected.pem"))
+            return start(monitor,"127.0.0.1",serial,token,tls,port=port,**kw)
+        with patch.object(bambu.account,"broker",return_value=("us.mqtt.bambulab.com","u_123","dummy-code")),patch("lan.start",side_effect=local):
+            stop,self.record,files=lan.session(self.device,self.record.path,db,config)
+        self.addCleanup(stop)
+        self.assertIsNone(files)
+        self.assertEqual(self.device.read()["source"],"cloud")
+
+
 class AndroidTransport(Transport):
     def start_client(self):
         from unittest.mock import patch
@@ -153,7 +220,7 @@ class DesktopPipe(TestCase):
             cert=root/"sim.pem"
             key=root/"sim.key"
             subprocess.run(["openssl","req","-newkey","rsa:2048","-nodes","-x509",
-                            "-subj","/CN=printer","-days","1","-keyout",key,"-out",cert],
+                            "-subj","/CN=printer","-addext","subjectAltName=IP:127.0.0.1","-days","1","-keyout",key,"-out",cert],
                            check=True,capture_output=True)
             env=dict(os.environ,SPOOL_DB=str(root/"isolated.sqlite"),SPOOL_CERT=str(cert),
                      SPOOL_HOST="127.0.0.1",SPOOL_SERIAL="TEST123",

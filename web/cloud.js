@@ -200,6 +200,10 @@ function account(api,reset,preview){
       tasks.append(button)
     }
   }
+  bind('#cloudEmail',async()=>{
+    $('#cloudPassword').value=''
+    await authorized(await call('email',{region:$('#cloudRegion').value,account:$('#cloudUser').value.trim()}))
+  })
   bind('#cloudLogin',async()=>{
     const password=$('#cloudPassword').value
     $('#cloudPassword').value=''
@@ -212,7 +216,13 @@ function account(api,reset,preview){
     $('#cloudCode').value=''
     await authorized(await call('verify',{code}))
   })
+  bind('#cloudLive',async()=>{
+    if(!device.value) throw Error('Wybierz drukarkę.')
+    await window.cloudMonitor({mode:'cloud',serial:device.value,session})
+    message.textContent='Uruchomiono odbiór MQTT. Stan połączenia zobaczysz w panelu drukarki. Rozłączysz go w Ustawieniach.'
+  })
   bind('#cloudLogout',async()=>{
+    await window.cloudMonitor(null)
     try{await call('logout')}
     finally{leave()}
     message.textContent='Zakończono lokalną sesję.'

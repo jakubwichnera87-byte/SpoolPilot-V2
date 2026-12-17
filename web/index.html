@@ -25,7 +25,7 @@
 <span role="status" id="switchMessage"></span>
 </div>
 <section id="live" hidden>
-<div class="line"><b>Drukarka LAN</b><span role="status" id="link"></span></div>
+<div class="line"><b id="liveSource">Drukarka LAN</b><span role="status" id="link"></span></div>
 <p id="printUnknown" role="status" hidden>Brak potwierdzenia zakończenia druku. Połącz ponownie tę samą drukarkę i sprawdź jej stan przed odtworzeniem kopii.</p>
 <div id="readings"></div>
 <details id="rfid" hidden>
@@ -141,12 +141,13 @@
 <summary>Bambu Cloud · konto lub raport</summary>
 <fieldset id="cloudAccount">
 <legend>Połączenie testowe</legend>
-<p>Połączenie z API Bambu wymaga potwierdzenia na rzeczywistym koncie. Dane logowania trafią do wybranego regionu. Sesja w pamięci trwa do 15 minut. Pobieranie historii nie zmienia magazynu.</p>
+<p>Połączenie z API Bambu wymaga potwierdzenia na rzeczywistym koncie. Dane logowania trafią do wybranego regionu. Dostęp do historii trwa do 15 minut. Połączenie MQTT działa do rozłączenia, zakończenia aplikacji lub wygaśnięcia tokenu. Pobieranie historii nie zmienia magazynu.</p>
 <div id="cloudCredentials">
 <label>Region konta<select id="cloudRegion"><option value="global">Globalny</option><option value="cn">Chiny</option></select></label>
 <label>Konto Bambu<input id="cloudUser" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
 <label>Hasło<input id="cloudPassword" type="password" autocomplete="off"></label>
 <button id="cloudLogin">Zaloguj do Bambu Cloud</button>
+<button id="cloudEmail" type="button">Wyślij kod e-mail bez hasła</button>
 </div>
 <div id="cloudChallenge" hidden>
 <label><span id="cloudPrompt"></span><input id="cloudCode" type="password" inputmode="numeric" autocomplete="off"></label>
@@ -155,6 +156,7 @@
 <div id="cloudPicker" hidden>
 <button id="cloudDevices">Odśwież drukarki</button>
 <label>Drukarka i numer seryjny<select id="cloudDevice"></select></label>
+<button id="cloudLive" type="button">Obserwuj na żywo przez Bambu Cloud</button>
 <button id="cloudSync">Pobierz historię</button>
 <button id="cloudBack" hidden>Nowsze</button>
 <button id="cloudNext" hidden>Starsze</button>
@@ -249,14 +251,20 @@
 <p id="stationMessage" role="status"></p>
 </details>
 <details id="directLAN" hidden>
-<summary>Połączenie Bambu LAN</summary>
-<p id="sessionNote">Połączenie trwa do rozłączenia lub zakończenia procesu aplikacji. Kod i certyfikat wprowadź przy każdym połączeniu. Sprawdź odcisk certyfikatu drukarki w zaufanej sieci.</p>
+<summary>Połączenie Bambu LAN i Cloud</summary>
+<p id="sessionNote">Pierwsze połączenie LAN wykonaj w zaufanej sieci. Sprawdź odcisk certyfikatu przed przekazaniem kodu drukarce. Połączenie Cloud uruchomisz w Historii.</p>
+<div id="savedProfile" hidden>
+<button type="button" id="reusePrinter">Połącz zapisaną drukarkę</button>
+<button type="button" id="forgetPrinter">Usuń zapisane połączenie</button>
+</div>
 <p id="sessionStation"></p>
 <form id="printerForm" autocomplete="off">
 <label>Adres IPv4 drukarki<input name="host" required maxlength="15" inputmode="decimal"></label>
 <label>Numer seryjny<input name="serial" required maxlength="40" autocapitalize="off" spellcheck="false"></label>
 <label>Kod LAN<input name="code" type="password" required autocomplete="off" maxlength="64"></label>
-<label>Zweryfikowany certyfikat drukarki PEM<input type="file" name="pem" required accept="application/x-pem-file"></label>
+<label><input type="checkbox" name="remember"> Zapamiętaj na tym urządzeniu po udanym połączeniu</label>
+<details><summary>Opcjonalnie · własny certyfikat PEM</summary>
+<label>Zweryfikowany certyfikat drukarki<input type="file" name="pem" accept="application/x-pem-file"></label></details>
 <button>Połącz przez LAN</button>
 </form>
 <div id="lanBackground" hidden>

@@ -8,6 +8,7 @@ import recovery
 import cloud
 import bambu
 import printer_files
+import printer_profile
 import feeders
 import stations
 import lan
@@ -66,7 +67,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/sharing":
             return self.reply({"enabled":phone is not None})
         if self.path == "/telemetry":
-            return self.reply(dict(monitor.read(),captureError=bool(recorder and recorder.error)))
+            return self.reply(dict(monitor.read(),captureError=bool(recorder and recorder.error),
+                                   saved=printer_profile.location(DB).is_file(),saveError=getattr(monitor,"save_error",False)))
         if self.path == "/state":
             with closing(connect(DB)) as db:
                 db.execute("BEGIN")
@@ -122,11 +124,14 @@ class Handler(BaseHTTPRequestHandler):
             if data.get("stop") is True:
                 if shutdown:
                     shutdown()
-                    files_source.close()
+                    if files_source: files_source.close()
                     shutdown=recorder=files_source=None
             elif shutdown or monitor.read()["status"]!="disabled":
                 raise ValueError("Najpierw rozłącz bieżącą sesję.")
             else:
+                settings=lan.settings(DB,db,data)
+                if settings is not None:
+                    return settings
                 shutdown,recorder,files_source=lan.session(monitor,DB,db,data)
             return {"ok":True}
         if phone and self.path == "/invite":
@@ -230,4 +235,4 @@ if __name__ == "__main__":
                 phone.server_close()
             if shutdown:
                 shutdown()
-                files_source.close()
+                if files_source: files_source.close()

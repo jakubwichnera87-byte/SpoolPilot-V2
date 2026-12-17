@@ -1,0 +1,2 @@
+-r requirements-lan.txt
+pycryptodomex==3.23.0

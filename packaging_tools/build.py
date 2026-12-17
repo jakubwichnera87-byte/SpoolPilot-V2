@@ -10,8 +10,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist"
-MODULES = ["studio.py","stations.py","printer_files.py","bambu.py","capture.py","repair.py","combine.py","cloud.py","feeders.py","maintenance.py","inventory.py","recovery.py","workshop.py","pairing.py","lan.py","migrate.py","server.py","slices.py","telemetry.py"]
-DOCS = ["README.md","PARITY.md","DESIGN.md","requirements-lan.txt"]
+MODULES = ["printer_profile.py","studio.py","stations.py","printer_files.py","bambu.py","capture.py","repair.py","combine.py","cloud.py","feeders.py","maintenance.py","inventory.py","recovery.py","workshop.py","pairing.py","lan.py","migrate.py","server.py","slices.py","telemetry.py"]
+DOCS = ["README.md","PARITY.md","DESIGN.md","requirements-lan.txt","requirements-pi.txt"]
 
 
 def run(*args):
@@ -40,7 +40,7 @@ def pi(work):
         if item.suffix in {".js",".mjs",".css",".html"} and not item.is_symlink():
             shutil.copyfile(item,folder/"web"/item.name)
     run(sys.executable,"-m","pip","install","--no-compile","--no-deps","--only-binary=:all:",
-        "--target",folder,"-r","requirements-lan.txt")
+        "--target",folder,"-r","requirements-pi.txt")
     target = OUT/"SpoolPilot-V2-Dev-Pi-arm64.tar.gz"
     with tarfile.open(target,"w:gz") as archive:
         archive.add(folder,arcname=folder.name)

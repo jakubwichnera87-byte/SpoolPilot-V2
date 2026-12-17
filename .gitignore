@@ -18,3 +18,5 @@ node_modules/
 
 desktop/bin/
 desktop/obj/
+
+*.lan

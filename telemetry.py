@@ -84,6 +84,7 @@ class Monitor:
         self.clock = clock
         self.lock = Lock()
         self.status = "disabled"
+        self.source = "lan"
         self.last = None
         self.stamp = 0
         self.eta = None
@@ -382,5 +383,5 @@ class Monitor:
             unknown = bool(self.open_devices - {self.device}) or (
                 self.device in self.open_devices and (state!="receiving" or "state" not in values))
             eta=self.eta if state=="receiving" and "mc_remaining_time" in values else None
-            return dict(status=state,age=age,time=self.stamp,etaMs=eta,unconfirmedPrint=unknown,
+            return dict(status=state,source=self.source,age=age,time=self.stamp,etaMs=eta,unconfirmedPrint=unknown,
                         values=values if state=="receiving" else {})

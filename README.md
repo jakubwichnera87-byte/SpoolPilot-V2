@@ -106,12 +106,16 @@ Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy
 
 ## Eksperymentalny odczyt Bambu LAN
 
-Obsługiwane jest jedno urządzenie. Serwer odczytuje raporty MQTT przez TLS na porcie 8883 i prosi o pełny stan po subskrypcji lub przy braku aktualnych danych. Nie uruchamia wydruków i nie steruje ruchem ani grzaniem. Panel nie rozlicza automatycznie materiału.
+Obsługiwane jest jedno urządzenie. Serwer odczytuje raporty MQTT przez TLS na porcie 8883 i prosi o pełny stan po subskrypcji lub przy braku aktualnych danych. Nie uruchamia wydruków i nie steruje ruchem ani grzaniem. Sama telemetria nie zmienia zapasu. Dla jednoznacznego planu FTPS można wcześniej zatwierdzić rozliczenie po FINISH.
 
-Przygotuj plik PEM zawierający wyłącznie publiczny certyfikat konkretnej drukarki. Zweryfikuj jego odcisk SHA-256 niezależnie w zaufanej sieci przed podaniem kodu LAN. Nie używaj pliku z kluczem prywatnym. Urządzenie po wymianie certyfikatu wymaga ponownego potwierdzenia tożsamości. Przykład w powłoce Bash z przykładowym adresem i numerem seryjnym:
+W Ustawieniach otwórz „Połączenie Bambu LAN i Cloud”. Podaj lokalny adres IPv4, numer seryjny i kod LAN. Przy pierwszym połączeniu V2 pobierze publiczny certyfikat drukarki bez wysyłania jej kodu. Porównaj odcisk SHA-256 z niezależnym, zaufanym źródłem. Jeśli nie możesz potwierdzić tożsamości drukarki, anuluj. Można też wskazać wcześniej zweryfikowany plik PEM.
+
+Opcja „Zapamiętaj na tym urządzeniu” zapisuje jeden profil dopiero po udanej subskrypcji MQTT. Po restarcie kliknij „Połącz zapisaną drukarkę”. Rozłączenie zachowuje profil. „Usuń zapisane połączenie” kasuje go. Osobny plik obok bazy nie wchodzi do kopii JSON. Windows chroni dane przez DPAPI bieżącego użytkownika, Android przez Keystore. Na Linuksie instaluj `requirements-pi.txt` dla AES-GCM. Oddzielny klucz znajduje się w prywatnym katalogu `spoolpilot-v2` w XDG_CONFIG_HOME (domyślnie ~/.config). Osoba z dostępem do tego konta i obu plików może odszyfrować profil.
+
+Opcjonalne uruchomienie przez zmienne środowiskowe wymaga certyfikatu z pliku. Przygotuj plik PEM zawierający wyłącznie publiczny certyfikat konkretnej drukarki. Zweryfikuj jego odcisk SHA-256 niezależnie w zaufanej sieci przed podaniem kodu LAN. Nie używaj pliku z kluczem prywatnym. Urządzenie po wymianie certyfikatu wymaga ponownego potwierdzenia tożsamości. Przykład w powłoce Bash z przykładowym adresem i numerem seryjnym:
 
 ```sh
-python3 -m pip install -r requirements-lan.txt
+python3 -m pip install -r requirements-pi.txt
 export SPOOL_HOST=192.168.1.50
 export SPOOL_SERIAL=NUMERSERYJNY
 export SPOOL_CERT="$HOME/drukarka.pem"
@@ -389,7 +393,13 @@ Eksperymentalna integracja z API Bambu. Testy wykorzystują symulowane odpowiedz
 4. Kliknij zakończone zadanie, przypisz szpule i sprawdź rozliczenie. Samo pobranie nie zmienia magazynu. Dane LAN, historia 20.0.3 i późniejsze ważenia podlegają tym samym kontrolom co przy imporcie z pliku.
 5. Kliknij „Zakończ sesję lokalną”. To usuwa dostęp w V2. Nie unieważnia tokenu u dostawcy. Po przeładowaniu strony aplikacja wymaga ponownego logowania.
 
-Moduł łączy się przez HTTPS wyłącznie z `api.bambulab.com` lub `api.bambulab.cn`. Odrzuca przekierowania. Hasło jest używane do żądania logowania. Token pozostaje w pamięci lokalnego procesu do 15 minut, rozpoczęta weryfikacja do 5 minut. Te dane nie trafiają do bazy ani kopii JSON. Nie wysyłaj danych konta w zgłoszeniach.
+Możesz też wybrać „Wyślij kod e-mail bez hasła”. Aplikacja prosi o wysyłkę kodu przez `sendemail/code`, również po wyzwaniu e-mail przy logowaniu hasłem. Dla TOTP pobiera cookie CSRF z `/api/csrf` i wysyła kod na `/api/sign-in/tfa`. Połączenia HTTPS trafiają tylko do `api.bambulab.com`, `bambulab.com` lub odpowiednich domen .cn, bez przekierowań.
+
+Po wyborze drukarki kliknij „Obserwuj na żywo przez Bambu Cloud”. V2 sprawdza powiązanie urządzenia z kontem, subskrybuje jego raporty na regionalnym serwerze MQTT przez TLS na porcie 8883 i prosi o pełny stan. Zmiany AMS i postępu widać w panelu. Możesz obserwować jedną drukarkę naraz. MQTT Cloud nie otwiera dostępu do plików FTPS. W trybie LAN Only korzystaj z połączenia lokalnego.
+
+Dostęp do historii przez REST wygasa po 15 minutach, rozpoczęta weryfikacja po 5 minutach. Aktywny klient MQTT przechowuje token w pamięci na potrzeby ponownych połączeń do rozłączenia lub zakończenia procesu. Po odświeżeniu strony możesz rozłączyć monitor w Ustawieniach. Dane logowania nie trafiają do bazy ani kopii JSON. Nie wysyłaj ich w zgłoszeniach.
+
+Przy weryfikacji sposobu komunikacji wykorzystano publiczne opisy i implementacje [Home Assistant Bambu Lab](https://github.com/greghesp/ha-bambulab/blob/main/custom_components/bambu_lab/pybambu/bambu_cloud.py) oraz [Bambuddy](https://github.com/maziggy/bambuddy/blob/main/backend/app/services/bambu_cloud.py). Zachowanie usług może się zmienić.
 
 ## Raport wydruku Bambu Cloud z pliku
 

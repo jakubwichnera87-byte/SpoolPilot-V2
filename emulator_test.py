@@ -36,6 +36,9 @@ def printer_files(listener,root,passed):
 def printer(listener,root,passed,transferred):
     server=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.load_cert_chain(root/"test.pem",root/"test.key")
+    with listener.accept()[0] as probe,server.wrap_socket(probe,server_side=True) as anonymous:
+        anonymous.settimeout(8)
+        assert anonymous.recv(1)==b"", "The certificate check must not send MQTT credentials"
     with listener.accept()[0] as raw, server.wrap_socket(raw,server_side=True) as conn:
         conn.settimeout(30)
         with conn.makefile("rb") as stream:

@@ -77,13 +77,13 @@ def take_outcome():
 
 
 def printer(path, body):
-    """One local session per Android process. Never persist LAN credentials."""
+    """One local session per Android process, optional device-protected LAN profile."""
     global _disconnect, _recorder, _files
     with _local_lock:
         if not body:
             if _disconnect:
                 _disconnect()
-                _files.close()
+                if _files: _files.close()
                 _files=None
                 _disconnect=_recorder=None
                 _outcomes.clear()
@@ -97,10 +97,13 @@ def printer(path, body):
             with closing(connect(path)) as db:
                 if not isinstance(data,dict) or data.get("epoch","")!=recovery.epoch(db):
                     return "Odśwież ustawienia drukarki."
+                settings=lan.settings(path,db,data)
+                if settings is not None:
+                    return json.dumps(settings)
                 _disconnect,_recorder,_files=lan.session(_monitor,path,db,data,_outcomes)
             return ""
         except (ValueError,TypeError,KeyError,AttributeError,OSError,RecursionError,sqlite3.Error):
-            return "Sprawdź aktywny profil, lokalny adres IPv4, numer seryjny, kod i certyfikat PEM."
+            return "Sprawdź aktywny profil, dane drukarki i połączenie z siecią."
 
 
 
@@ -108,8 +111,10 @@ def files(body):
     return printer_files.request(_files,body)
 
 
-def readings():
-    return json.dumps(dict(_monitor.read(),captureError=bool(_recorder and _recorder.error)))
+def readings(path=None):
+    import printer_profile
+    return json.dumps(dict(_monitor.read(),captureError=bool(_recorder and _recorder.error),
+                       saved=bool(path and printer_profile.location(path).is_file()),saveError=getattr(_monitor,"save_error",False)))
 
 
 def widget():
@@ -117,7 +122,7 @@ def widget():
     values=report["values"]
     values.pop("name",None)
     return json.dumps(dict(status=report["status"],values=values,time=report["time"],
-                           etaMs=report["etaMs"],lan=True))
+                           etaMs=report["etaMs"],lan=report["source"]=="lan",cloud=report["source"]=="cloud"))
 
 
 def request(path, action, body, epoch="",ticket=None):

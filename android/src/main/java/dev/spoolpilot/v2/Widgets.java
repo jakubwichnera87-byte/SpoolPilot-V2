@@ -104,6 +104,7 @@ public class Widgets extends AppWidgetProvider {
             title="LAN · "+title;
             if(!ok) detail="Sprawdź połączenie z drukarką w aplikacji.";
         }
+        if(report!=null && report.optBoolean("cloud")) title="Cloud · "+title;
         ui.setTextViewText(R.id.headline,title);
         ui.setTextViewText(R.id.time,stamp);
         ui.setTextViewText(R.id.detail,detail);

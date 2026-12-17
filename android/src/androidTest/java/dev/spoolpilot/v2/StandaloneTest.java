@@ -59,12 +59,28 @@ public class StandaloneTest {
         }
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#printerForm')?.onsubmit && !!document.querySelector('#settings').onclick");
+            byte[] raw=android.util.Base64.decode(cert,android.util.Base64.DEFAULT);
+            byte[] der=java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(
+                new java.io.ByteArrayInputStream(raw)).getEncoded();
+            StringBuilder fp=new StringBuilder();
+            for(byte part:java.security.MessageDigest.getInstance("SHA-256").digest(der)){
+                if(fp.length()!=0) fp.append(":");
+                fp.append(String.format(java.util.Locale.ROOT,"%02X",part&255));
+            }
             evaluate(app,"document.querySelector('#settings').click();document.querySelector('#directLAN').open=true;"+
-                "(()=>{const form=document.querySelector('#printerForm'),f=form.elements,t=new DataTransfer();"+
-                "t.items.add(new File([atob("+org.json.JSONObject.quote(cert)+")],'device.pem'));"+
-                "f.pem.files=t.files;f.host.value='127.0.0.1';f.code.value='test-code';"+
+                "window.oldConfirm=window.confirm;window.confirm=msg=>msg.includes('"+fp+"');"+
+                "(()=>{const form=document.querySelector('#printerForm'),f=form.elements;"+
+                "f.host.value='127.0.0.1';f.code.value='test-code';f.remember.checked=true;"+
                 "f.serial.value='MOBILE1';form.querySelector('button').click()})()");
             waitUntil(app,"document.querySelector('#lanMessage').textContent.includes('Odbieram dane')");
+            waitUntil(app,"JSON.parse(SpoolPilotMobile.readings()).saved");
+            evaluate(app,"window.confirm=window.oldConfirm");
+            com.chaquo.python.Python py=com.chaquo.python.Python.getInstance();
+            String path=new java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .getTargetContext().getFilesDir(),"inventory.sqlite").getAbsolutePath();
+            com.chaquo.python.PyObject stored=py.getModule("printer_profile").callAttr("load",path);
+            assertEquals("MOBILE1",stored.callAttr("get","serial").toString());
+            py.getModule("printer_profile").callAttr("forget",path);
             assertEquals("true",evaluate(app,"document.querySelector('#printerForm [name=code]').value===''"));
             evaluate(app,"document.querySelector('#stock').click()");
             waitUntil(app,"document.querySelector('#readings').innerText.includes('214 °C')");
@@ -79,7 +95,6 @@ public class StandaloneTest {
                 assertTrue(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(item ->
                     "printer_lan".equals(item.getNotification().getChannelId())));
             });
-            com.chaquo.python.Python py=com.chaquo.python.Python.getInstance();
             py.getBuiltins().callAttr("setattr",py.getModule("mobile").get("_files"),"port",19990);
             evaluate(app,"document.querySelector('#plan').click();document.querySelector('#slice').open=true;"+
                     "document.querySelector('#printerFiles').open=true;document.querySelector('#printerFolder').value='/cache';"+

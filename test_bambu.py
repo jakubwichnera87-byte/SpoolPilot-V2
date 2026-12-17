@@ -29,11 +29,12 @@ class BambuSession(TestCase):
         rows=[dict(task(),id=1234567890123456789,thumbnail="TOKEN_PRIVATE",
                    amsDetailMapping=[dict(weight=45,ams=1,secret="TOKEN_PRIVATE")]),
               dict(task(),deviceId="other"),dict(task(),status=1),dict(task(),status=3)]
-        exchange.side_effect=[dict(loginType="verifyCode"),dict(accessToken="TOKEN_PRIVATE"),
+        exchange.side_effect=[dict(loginType="verifyCode"),{},dict(accessToken="TOKEN_PRIVATE"),
             dict(devices=[dict(dev_id="PRIVATE123",name="A1",dev_access_code="TOKEN_PRIVATE")]),
             dict(hits=rows)]
         challenge=self.login("cn")
         self.assertEqual(challenge["step"],"email")
+        self.assertEqual(exchange.call_args.args,("cn",bambu.EMAIL,dict(email="account@example.org",type="codeLogin")))
         self.assertIn("error",self.call("devices",session=challenge["session"]))
         auth=self.call("verify",session=challenge["session"],code="000123")
         self.assertEqual(exchange.call_args.args,("cn",bambu.LOGIN,dict(account="account@example.org",code="000123")))
@@ -53,12 +54,19 @@ class BambuSession(TestCase):
         client=connection.return_value
         response=client.getresponse.return_value
         response.status=200
-        response.read.side_effect=[b'{"tfaKey":"TFA_PRIVATE"}',b'{}',b'{"devices":[]}']
-        response.getheaders.return_value=[("Set-Cookie","token=TOKEN_PRIVATE; Secure; HttpOnly")]
+        response.read.side_effect=[b'{"tfaKey":"TFA_PRIVATE"}',b'{}',b'{}',b'{"devices":[]}']
+        response.getheaders.side_effect=[[("Set-Cookie","bbl_csrf_token=seed; Secure; HttpOnly")],
+                                          [("Set-Cookie","token=TOKEN_PRIVATE; Secure; HttpOnly")]]
         challenge=self.login()
         self.assertEqual(challenge["step"],"tfa")
         key=self.call("verify",session=challenge["session"],code="000123")["session"]
-        self.assertEqual(connection.call_args.args[0],"api.bambulab.com")
+        self.assertEqual([c.args[0] for c in connection.call_args_list],["api.bambulab.com","bambulab.com","bambulab.com"])
+        request=client.request.call_args_list
+        self.assertEqual(request[1].args[:2],("GET","/api/csrf"))
+        self.assertEqual(request[2].args[:2],("POST","/api/sign-in/tfa"))
+        self.assertEqual(request[2].args[3]["Cookie"],"bbl_csrf_token=seed")
+        self.assertEqual(request[2].args[3]["x-bbl-csrf-token"],"seed")
+        self.assertNotIn("Authorization",request[2].args[3])
         tls=connection.call_args.kwargs["context"]
         self.assertTrue(tls.check_hostname)
         self.assertEqual(tls.verify_mode,ssl.CERT_REQUIRED)
@@ -81,3 +89,41 @@ class BambuSession(TestCase):
         for _ in range(3):
             self.assertIn("error",self.login())
         self.assertFalse(bambu.account.entries)
+
+    @patch("bambu.exchange")
+    def test_passwordless_and_failed_delivery(self,exchange):
+        exchange.side_effect=[{"success":False},{},{"accessToken":"TOKEN_PRIVATE"}]
+        request=dict(region="global",account="account@example.org")
+        self.assertIn("error",self.call("email",**request))
+        self.assertFalse(bambu.account.entries)
+        key=self.call("email",**request)["session"]
+        self.assertEqual(exchange.call_args.args,("global",bambu.EMAIL,{"email":request["account"],"type":"codeLogin"}))
+        self.assertEqual(self.call("verify",session=key,code="000123")["step"],"ready")
+
+    @patch("bambu.HTTPSConnection")
+    def test_missing_csrf_never_submits_totp(self,connection):
+        response=connection.return_value.getresponse.return_value
+        response.status=200
+        response.read.side_effect=[b'{"tfaKey":"TFA_PRIVATE"}',b'{}']
+        response.getheaders.return_value=[]
+        key=self.login("cn")["session"]
+        self.assertIn("error",self.call("verify",session=key,code="000123"))
+        self.assertEqual(connection.call_args.args[0],"bambulab.cn")
+        self.assertEqual(connection.return_value.request.call_count,2)
+        self.assertEqual(connection.return_value.request.call_args.args[:2],("GET","/api/csrf"))
+
+    @patch("bambu.exchange")
+    def test_live_only_uses_bound_device_and_fixed_region(self,exchange):
+        import base64
+        serial="TESTABC"
+        raw=base64.urlsafe_b64encode(b'{"username":"u_999"}').decode().strip("=")
+        for region,host in (("global","us.mqtt.bambulab.com"),("cn","cn.mqtt.bambulab.com")):
+            for token in ("TOKEN_PRIVATE","fake."+raw+".signature"):
+                key=bambu.account.store(region,"ready",token)["session"]
+                exchange.side_effect=[{"devices":[]},{"devices":[{"dev_id":serial}]},{"uid":999}]
+                with self.assertRaises(bambu.CloudError):
+                    bambu.account.broker(key,serial)
+                self.assertEqual(bambu.account.broker(key,serial),(host,"u_999",token))
+                self.call("logout",session=key)
+                with self.assertRaises(bambu.CloudError):
+                    bambu.account.broker(key,serial)

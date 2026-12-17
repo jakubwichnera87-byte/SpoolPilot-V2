@@ -66,10 +66,10 @@ Widżety pokazują ostatni odczyt serwera z datą i godziną. Użyj przycisku od
 
 ## Bezpośredni odczyt Bambu LAN
 
-1. Połącz telefon z zaufaną siecią lokalną drukarki. W Ustawieniach otwórz „Bambu LAN na telefonie”.
-2. Podaj prywatny adres IPv4, numer seryjny i kod LAN. Wybierz wcześniej zweryfikowany certyfikat serwera drukarki w formacie PEM, bez klucza prywatnego. Porównaj odcisk SHA-256 z zaufanym źródłem przed pierwszym połączeniem. Aplikacja sprawdza certyfikat przy każdej próbie połączenia.
+1. Połącz telefon z zaufaną siecią lokalną drukarki. W Ustawieniach otwórz „Połączenie Bambu LAN i Cloud”.
+2. Podaj prywatny adres IPv4, numer seryjny i kod LAN. Aplikacja pobierze certyfikat automatycznie. Możesz też wskazać publiczny certyfikat PEM. Zaznacz „Zapamiętaj na tym urządzeniu”, aby zachować profil po udanej subskrypcji MQTT. Porównaj odcisk SHA-256 z zaufanym źródłem przed pierwszym połączeniem. Aplikacja sprawdza certyfikat przy każdej próbie połączenia.
 3. Wybierz „Połącz przez LAN”. W Magazynie sprawdź stan, temperatury i AMS. Propozycje RFID wymagają potwierdzenia. W Historii sprawdź rozpoznane zadania i zmiany podajników. Zatwierdzaj zużycie w odpowiednim magazynie, żeby nie rozliczyć zadania ponownie na serwerze.
-4. W Ustawieniach wybierz „Rozłącz drukarkę”. Kod pozostaje w pamięci na potrzeby sesji MQTT. Aplikacja nie zapisuje go w magazynie ani w kopii. Po zakończeniu procesu ponownie wprowadź dane.
+4. W Ustawieniach wybierz „Rozłącz drukarkę”. Zapisany profil jest szyfrowany kluczem z Android Keystore i nie trafia do kopii JSON. Po restarcie wybierz „Połącz zapisaną drukarkę”. Profil usuniesz przyciskiem „Usuń zapisane połączenie”. Bez zgody na zapis trzeba wprowadzić dane ponownie.
 
 Połączenie korzysta z MQTT przez TLS na porcie 8883, obsługuje jedną drukarkę i zapisuje obserwacje w bazie telefonu. Android może przerwać połączenie w tle. Sprawdź lukę w raportach przed rozliczeniem. Po połączeniu wybierz „Monitoruj w tle”, aby włączyć usługę z powiadomieniem. Na Androidzie 13 i nowszych aplikacja poprosi o dostęp do powiadomień. Usługa używa typu Android `connectedDevice`, który wymaga deklaracji uprawnienia sieciowego `CHANGE_NETWORK_STATE`. Aplikacja nie przełącza sieci. Co 10 sekund odświeża powiadomienie i widżety danymi drukarki LAN bez tytułu zadania. Widżety oznaczone „LAN” zastępują odczyt sparowanego serwera. Opcja „Wyłącz monitorowanie w tle” wyłącza usługę i czyści jej odczyty. Użyj odświeżania na widżecie, aby wrócić do danych serwera. Rozłączenie drukarki wyłącza usługę. Po wymuszonym zatrzymaniu procesu ekran główny może zachować ostatnią wartość, dlatego sprawdź czas pomiaru. Testy z symulatorem wymagają potwierdzenia na urządzeniu.
 

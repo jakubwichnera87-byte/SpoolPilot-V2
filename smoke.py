@@ -639,9 +639,18 @@ G1 E400"""
     data=dict(name="task.json",mimeType="application/json",buffer=json.dumps(report).encode())
     p.click("#cloudImport summary")
     from unittest.mock import patch
-    with patch("bambu.exchange",side_effect=[
-          dict(loginType="verifyCode"),dict(accessToken="test-access"),
+    server.monitor.connection("disabled")
+    def simulate_broker(monitor,host,serial,password,tls,**kwargs):
+        assert host=="us.mqtt.bambulab.com" and serial=="PRIVATE123" and password=="test-access"
+        assert kwargs["username"]=="u_99" and tls.check_hostname
+        monitor.source="cloud"
+        monitor.connection("waiting",serial=serial)
+        monitor.update({"print":{"gcode_state":"IDLE","nozzle_temper":71}})
+        return lambda:monitor.connection("disabled")
+    with patch("lan.start",side_effect=simulate_broker),patch("bambu.exchange",side_effect=[
+          dict(loginType="verifyCode"),{},dict(accessToken="test-access"),
           dict(devices=[dict(dev_id="PRIVATE123",name="Testowa")]),
+          dict(devices=[dict(dev_id="PRIVATE123")]),dict(uid=99),
           dict(hits=[dict(report,deviceId="OTHER")]*20),dict(hits=[
               dict(report,status=1,title="Aktywny",weight=62.5,amsDetailMapping=[dict(ams=0,weight=62.5)]),report])]):
         p.fill("#cloudUser","test@example.invalid")
@@ -652,6 +661,11 @@ G1 E400"""
         p.click("#cloudVerify")
         p.select_option("#cloudDevice","PRIVATE123")
         assert p.input_value("#cloudCode")==""
+        p.click("#cloudLive")
+        p.click("#stock")
+        p.locator("#liveSource").filter(has_text="Bambu Cloud · MQTT").wait_for()
+        p.locator("#readings").filter(has_text="71 °C").wait_for()
+        p.click("#log")
         p.click("#cloudSync")
         p.click("#cloudNext")
         p.locator("#cloudTasks button").filter(has_text="Aktywny").click()
@@ -666,6 +680,10 @@ G1 E400"""
         assert "test-access" not in p.content()
         p.click("#cloudLogout")
         p.locator("#cloudLogin").wait_for()
+        assert server.shutdown is None
+        p.click("#stock")
+        p.locator("#live").wait_for(state="hidden")
+        p.click("#log")
         assert p.locator("#cloudPreview select").count()==0
     check=dict(report,amsDetailMapping=[dict(ams=0,weight=45,targetFilamentType="ABS-TEST")])
     p.set_input_files("#cloudFile",dict(data,buffer=json.dumps(check).encode()))
@@ -1057,4 +1075,28 @@ G1 E400"""
         assert check.execute("SELECT grams FROM jobs WHERE title='Góra'").fetchall()[0][0]==35.5
         assert check.execute("SELECT COUNT(*) FROM jobs WHERE title='Góra'").fetchone()[0]==1
     assert not errors,errors
+    server.monitor.connection("disabled")
+    p.reload()
+    p.click("#settings")
+    p.click("#directLAN > summary")
+    p.fill("#printerForm [name=host]","192.168.10.1")
+    p.fill("#printerForm [name=serial]","DEMO001")
+    p.fill("#printerForm [name=code]","dummy-code")
+    p.check("#printerForm [name=remember]")
+    with patch("lan.certificate",return_value=dict(fingerprint="TEST_PIN",pem="TEST_ONLY")):
+        p.once("dialog",lambda dialog:dialog.dismiss())
+        with p.expect_request(lambda r:r.url.endswith("/lan")) as first:
+            p.click("#printerForm button")
+        assert "code" not in first.value.post_data_json
+        p.locator("#lanMessage").filter(has_text="Przerwano").wait_for()
+        assert p.input_value("#printerForm [name=code]")==""
+        p.fill("#printerForm [name=code]","another-code")
+        p.once("dialog",lambda dialog:dialog.accept() if "TEST_PIN" in dialog.message else dialog.dismiss())
+        with patch("lan.session",side_effect=ValueError("Próba testowa")) as called:
+            p.click("#printerForm button")
+            p.locator("#lanMessage").filter(has_text="Próba testowa").wait_for()
+            params=called.call_args.args[3]
+            assert params["code"]=="another-code" and params["pem"]=="TEST_ONLY" and params["remember"] is True
+            assert "another-code" not in p.content()
+        assert not errors,errors
     browser.close()

@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String readings() {
-            return Python.getInstance().getModule("mobile").callAttr("readings").toString();
+            return Python.getInstance().getModule("mobile").callAttr("readings",new File(getFilesDir(),"inventory.sqlite").getAbsolutePath()).toString();
         }
 
         @JavascriptInterface

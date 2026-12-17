@@ -10,7 +10,12 @@ import time
 
 HOSTS={"global":"api.bambulab.com","cn":"api.bambulab.cn"}
 LOGIN="/v1/user-service/user/login"
-TFA="/v1/user-service/user/tfa"
+EMAIL="/v1/user-service/user/sendemail/code"
+WEB={"global":"bambulab.com","cn":"bambulab.cn"}
+CSRF="/api/csrf"
+TFA="/api/sign-in/tfa"
+PREFERENCE="/v1/design-user-service/my/preference"
+BROKERS={"global":"us.mqtt.bambulab.com","cn":"cn.mqtt.bambulab.com"}
 DEVICES="/v1/user-service/my/bind"
 TASKS="/v1/user-service/my/tasks"
 LIMIT=2*1024*1024
@@ -21,12 +26,26 @@ class CloudError(Exception):
     pass
 
 
+def cookie(response,key):
+    for name,value in response.getheaders():
+        if name.casefold()=="set-cookie":
+            fields=SimpleCookie(value)
+            if key in fields:
+                return fields[key].value
+
+
 def exchange(region,path,payload=None,token=None):
     """Fixed origin, no redirects, no raw error messages or cookie jar."""
-    conn=HTTPSConnection(HOSTS[region],timeout=12,context=ssl.create_default_context())
+    web=path in (CSRF,TFA)
+    host=(WEB if web else HOSTS)[region]
     headers={"Accept":"application/json","User-Agent":"SpoolPilot-V2/0.1"}
-    if token:
+    if path==TFA:
+        csrf=exchange(region,CSRF)
+        headers.update({"Cookie":"bbl_csrf_token="+csrf,"x-bbl-csrf-token":csrf,
+                        "Origin":"https://"+host,"Referer":"https://"+host+"/"})
+    if token and not web:
         headers["Authorization"]="Bearer "+token
+    conn=HTTPSConnection(host,timeout=12,context=ssl.create_default_context())
     body=None
     if payload is not None:
         headers["Content-Type"]="application/json"
@@ -43,16 +62,16 @@ def exchange(region,path,payload=None,token=None):
         raw=response.read(LIMIT+1)
         if len(raw)>LIMIT:
             raise CloudError("Odpowiedź Bambu Cloud jest za duża.")
+        if path==CSRF:
+            value=cookie(response,"bbl_csrf_token")
+            if not value or len(value)>2048 or not re.fullmatch(r"[A-Za-z0-9._%+/=~-]+",value):
+                raise CloudError("Bambu nie potwierdziło sesji weryfikacji. Spróbuj ponownie.")
+            return value
         result=json.loads(raw or b"{}")
         if not isinstance(result,dict):
             raise CloudError("Nieznany format odpowiedzi Bambu Cloud.")
         if path==TFA and not result.get("accessToken"):
-            for name,value in response.getheaders():
-                if name.lower()=="set-cookie":
-                    cookies=SimpleCookie(value)
-                    if "token" in cookies:
-                        result["accessToken"]=cookies["token"].value
-                        break
+            result["accessToken"]=cookie(response,"token")
         return result
     finally:
         conn.close()
@@ -109,6 +128,14 @@ class Account:
         timer.start()
         return dict(session=key,step=kind)
 
+    def send_code(self,region,email):
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+",email):
+            raise CloudError("Podaj adres e-mail konta Bambu.")
+        sent=exchange(region,EMAIL,{"email":email,"type":"codeLogin"})
+        if sent.get("error") or sent.get("success") is False or sent.get("code") not in (None,0,"0"):
+            raise CloudError("Bambu nie potwierdziło wysłania kodu.")
+        return self.store(region,"email",email)
+
     def authorize(self,region,result,account=None):
         token=result.get("accessToken")
         if token:
@@ -118,18 +145,50 @@ class Account:
         if result.get("tfaKey"):
             return self.store(region,"tfa",string(result["tfaKey"],2048))
         if account and result.get("loginType")=="verifyCode":
-            return self.store(region,"email",account)
+            return self.send_code(region,account)
         raise CloudError("Logowanie nie powiodło się lub wymagany jest inny sposób weryfikacji.")
+
+    def broker(self,key,serial):
+        """Resolve a bound device and MQTT username server-side. No tokens in UI responses."""
+        import base64
+        with self.lock:
+            entry=self.entries.get(string(key))
+        if not entry or entry[0]<=time.monotonic() or entry[2]!="ready":
+            raise CloudError("Zaloguj się ponownie do Bambu Cloud.")
+        _,region,_,token=entry
+        if not isinstance(serial,str) or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial):
+            raise CloudError("Sprawdź numer seryjny.")
+        devices=exchange(region,DEVICES,token=token).get("devices")
+        if not isinstance(devices,list) or not any(isinstance(x,dict) and x.get("dev_id")==serial for x in devices):
+            raise CloudError("Drukarka nie jest przypisana do tego konta.")
+        user=None
+        try:
+            # JWT is a username hint only. The broker validates the bearer.
+            encoded=token.split(".")[1]
+            user=json.loads(base64.urlsafe_b64decode(encoded+"="*(-len(encoded)%4))).get("username")
+        except (IndexError,ValueError,TypeError,AttributeError,RecursionError):
+            pass
+        if not isinstance(user,str) or not re.fullmatch("u_[0-9]{1,30}",user):
+            uid=exchange(region,PREFERENCE,token=token).get("uid")
+            if not re.fullmatch("[0-9]{1,30}",str(uid)):
+                raise CloudError("Brak identyfikatora konta dla MQTT.")
+            user="u_"+str(uid)
+        with self.lock:
+            if self.entries.get(key)!=entry or entry[0]<=time.monotonic():
+                raise CloudError("Sesja wygasła.")
+        return BROKERS[region],user,token
 
     def call(self,data):
         action=data.get("action")
-        if action=="login":
+        if action in ("login","email"):
             region=string(data.get("region"))
             if region not in HOSTS:
                 raise CloudError("Sprawdź region.")
             account=string(data.get("account")).strip()
             if not account:
                 raise CloudError("Podaj konto.")
+            if action=="email":
+                return self.send_code(region,account)
             result=exchange(region,LOGIN,dict(account=account,password=string(data.get("password"),1024)))
             return self.authorize(region,result,account)
         key=string(data.get("session"))

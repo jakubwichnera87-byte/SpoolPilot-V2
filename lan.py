@@ -2,6 +2,9 @@
 import json
 import re
 import ssl
+import socket
+import hashlib
+import printer_profile
 from pathlib import Path
 from threading import Event, Thread
 
@@ -32,18 +35,63 @@ def pem_tls(pem):
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.sslsocket_class = DeviceSocket
     context.check_hostname = False  # Exact device certificate, including when connected by IP.
-    context.load_verify_locations(cadata=pem)
-    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    if hasattr(ssl,"VERIFY_X509_PARTIAL_CHAIN"):
+        context.load_verify_locations(cadata=pem)
+        context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    else:
+        # DeviceSocket verifies the exact DER before any application bytes.
+        context.verify_mode = ssl.CERT_NONE
     return context
 
 
-def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=None):
+def certificate(host,port=8883):
+    """First contact only. No MQTT credentials or application messages on this socket."""
+    import stations
+    host=stations.address(host)
+    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version=ssl.TLSVersion.TLSv1_2
+    ctx.check_hostname=False
+    ctx.verify_mode=ssl.CERT_NONE
+    try:
+        with socket.create_connection((host,port),timeout=6) as sock:
+            with ctx.wrap_socket(sock,server_hostname=host) as stream:
+                raw=stream.getpeercert(binary_form=True)
+                stream.settimeout(0.5)
+                try:
+                    stream.unwrap().close()
+                except OSError:
+                    pass
+        if not raw or len(raw)>8000:
+            raise ValueError()
+        return dict(pem=ssl.DER_cert_to_PEM_cert(raw),
+                    fingerprint=hashlib.sha256(raw).digest().hex(":").upper())
+    except (ValueError,OSError) as exc:
+        raise ValueError("Nie udało się odczytać certyfikatu drukarki na porcie 8883.") from exc
+
+
+def settings(path,db,data):
+    import stations
+    if data.get("mode")=="certificate":
+        host=stations.address(data.get("host"))
+        stations.check_device(db,data.get("serial"),host)
+        return certificate(host)
+    if data.get("mode")=="forget":
+        try:
+            printer_profile.forget(path)
+        except OSError as exc:
+            raise ValueError("Nie można usunąć zapisanego połączenia.") from exc
+        return dict(forgotten=True)
+    return None
+
+
+def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=None,
+          username="bblp",remember=None):
     from paho.mqtt import client as mqtt
     if not host or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial) or not code:
         raise ValueError("Sprawdź adres, numer seryjny i kod LAN")
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.tls_set_context(cert if isinstance(cert,ssl.SSLContext) else printer_tls(cert))
-    client.username_pw_set("bblp",code)
+    client.username_pw_set(username,code)
     client.reconnect_delay_set(2,60)
     topic = f"device/{serial}/report"
     stop = Event()
@@ -60,13 +108,22 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=No
         c.subscribe(topic)
 
     def subscribed(c, userdata, mid, reasons, properties):
-        if any(reason.is_failure for reason in reasons):
+        nonlocal remember
+        if stop.is_set():
+            return
+        if not reasons or any(reason.is_failure for reason in reasons):
             monitor.connection("denied")
         else:
+            if remember:
+                try:
+                    remember()
+                except Exception:
+                    monitor.save_error=True
+                remember=None
             request()
 
     def message(c, userdata, msg):
-        if msg.topic != topic or msg.retain or len(msg.payload)>1048576:
+        if stop.is_set() or msg.topic != topic or msg.retain or len(msg.payload)>1048576:
             return
         try:
             if monitor.update(json.loads(msg.payload)):
@@ -91,6 +148,8 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=No
     client.on_message = message
     client.on_disconnect = disconnected
     client.on_connect_fail = disconnected
+    monitor.source="cloud" if username!="bblp" else "lan"
+    monitor.save_error=False
     monitor.connection("connecting",serial=serial)
     client.connect_async(host,port,keepalive=30)
     client.loop_start()
@@ -110,6 +169,28 @@ def session(monitor,path,db,data,listener=None):
     from capture import Recorder
     from printer_files import PrinterFiles
     import stations
+    if data.get("mode")=="cloud":
+        import bambu
+        from http.client import HTTPException
+        from http.cookies import CookieError
+        serial=data.get("serial")
+        stations.check_device(db,serial)
+        try:
+            broker,user,token=bambu.account.broker(data.get("session"),serial)
+            recorder=Recorder(path,serial)
+            def consume(values):
+                recorder(values)
+                if listener:
+                    listener(values)
+            shutdown=start(monitor,broker,serial,token,ssl.create_default_context(),
+                           on_report=consume,username=user)
+            return shutdown,recorder,None
+        except (ImportError,TypeError,OSError,HTTPException,CookieError,RuntimeError,
+                ValueError,bambu.CloudError,RecursionError) as exc:
+            monitor.connection("disabled")
+            raise ValueError("Sprawdź sesję Bambu Cloud, wybór drukarki i połączenie MQTT.") from exc
+    if data.get("mode")=="saved":
+        data=printer_profile.load(path)
     host=stations.address(data.get("host"))
     try:
         code,serial,pem=(data[k] for k in ("code","serial","pem"))
@@ -130,7 +211,10 @@ def session(monitor,path,db,data,listener=None):
             recorder(values)
             if listener:
                 listener(values)
-        shutdown=start(monitor,host,serial,code,tls,on_report=recorded,files=files)
+        remember=None
+        if data.get("remember") is True:
+            remember=lambda:printer_profile.save(path,host,serial,code,pem.strip())
+        shutdown=start(monitor,host,serial,code,tls,on_report=recorded,files=files,remember=remember)
     except (ImportError,OSError,ValueError,RuntimeError) as exc:
         files.close()
         monitor.connection("disabled")

@@ -11,7 +11,9 @@ function line(tag,text){
   readings.append(element)
   return element
 }
-function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time}){
+function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,source}){
+  document.querySelector('#liveSource').textContent=source==='cloud'?'Bambu Cloud · MQTT':'Drukarka LAN'
+  cloudActive=source==='cloud'&&status!=='disabled'
   const alert=document.querySelector('#printUnknown')
   if(unconfirmedPrint!=null) alert.hidden=!unconfirmedPrint
   panel.hidden=status==='disabled'&&alert.hidden
@@ -96,7 +98,7 @@ if(mobile){
   toggle.onclick=()=>mobile.background(!mobile.monitoring())
   document.querySelector('#sessionNote').append(' Android może przerwać pracę w tle.')
 }
-let timer,request=0
+let timer,request=0,waitForMonitor,cloudActive=false
 async function poll(){
   clearTimeout(timer)
   const ticket=++request
@@ -115,7 +117,9 @@ async function poll(){
     stop.hidden=!form.hidden
     document.querySelector('#lanBackground').hidden=!mobile||stop.hidden
     if(mobile) toggle.textContent=mobile.monitoring()?'Wyłącz monitorowanie w tle':'Monitoruj w tle'
-    if(form.hidden) message.textContent=link.textContent
+    document.querySelector('#savedProfile').hidden=form.hidden||!report.saved
+    if(form.hidden) message.textContent=link.textContent+(report.saveError?' · Nie udało się zapisać ustawień.':
+      report.saved&&report.source==='lan'?' · Zapisane połączenie dostępne':'')
     if(!mobile&&!form.hidden) delay=15000
   }catch{
     if(ticket===request&&!panel.hidden) render({status:'offline'})
@@ -123,13 +127,34 @@ async function poll(){
     if(ticket===request) timer=setTimeout(poll,delay)
   }
 }
+let pendingLAN
+const reuse=document.querySelector('#reusePrinter'),forget=document.querySelector('#forgetPrinter')
 window.printerResult=error=>{
+  const pending=pendingLAN
+  pendingLAN=null
+  if(typeof error==='string'&&error.startsWith('{')){
+    try{
+      const answer=JSON.parse(error)
+      if(answer.fingerprint&&answer.pem&&pending){
+        if(confirm('Drukarka '+pending.serial+' · '+pending.host+'\nSHA-256\n'+answer.fingerprint+
+          '\nCzy odcisk zgadza się z certyfikatem Twojej drukarki?')){
+          return connect({...pending,pem:answer.pem})
+        }
+        error='Przerwano. Kod LAN nie został wysłany do drukarki.'
+      }else if(answer.forgotten) error='Usunięto zapisane połączenie.'
+      else error='Nie rozpoznano odpowiedzi drukarki.'
+    }catch{error='Sprawdź dane drukarki.'}
+  }
+  reuse.disabled=forget.disabled=false
+  const settle=waitForMonitor
+  waitForMonitor=null
+  if(settle) settle(error)
   stop.disabled=submit.disabled=false
   message.textContent=error
   poll()
 }
 async function connect(data){
-  stop.disabled=submit.disabled=true
+  reuse.disabled=forget.disabled=stop.disabled=submit.disabled=true
   if(mobile){
     mobile.printer(data?JSON.stringify({...data,epoch:window.databaseEpoch??''}):'')
     return
@@ -138,9 +163,19 @@ async function connect(data){
     const reply=await fetch('/lan',{method:'POST',headers:{'Content-Type':'application/json',
       'X-Database':window.databaseEpoch??''},body:JSON.stringify(data??{stop:true})})
     const result=await reply.json()
-    window.printerResult(result.error??'')
+    window.printerResult(result.error??(result.fingerprint||result.forgotten?JSON.stringify(result):''))
   }catch{window.printerResult('Nie udało się potwierdzić stanu połączenia LAN.')}
 }
+window.cloudMonitor=(settings)=>new Promise((resolve,reject)=>{
+  if(!settings&&!cloudActive) return resolve()
+  if(stop.disabled||submit.disabled||waitForMonitor) return reject(Error('Trwa zmiana połączenia.'))
+  waitForMonitor=error=>{
+    if(error) return reject(Error(error))
+    cloudActive=!!settings
+    resolve()
+  }
+  connect(settings)
+})
 form.onsubmit=async e=>{
   e.preventDefault()
   if(submit.disabled) return
@@ -149,10 +184,19 @@ form.onsubmit=async e=>{
   form.elements.code.value=''
   form.elements.pem.value=''
   try{
-    if(!data.pem.size||data.pem.size>12000) throw Error()
+    data.remember=form.elements.remember.checked
+    if(!data.pem.size){
+      delete data.pem
+      pendingLAN=data
+      message.textContent='Pobieram certyfikat drukarki…'
+      return connect({mode:'certificate',host:data.host,serial:data.serial})
+    }
+    if(data.pem.size>12000) throw Error()
     data.pem=await data.pem.text()
     await connect(data)
   }catch{window.printerResult('Wybierz certyfikat drukarki PEM do 12 kB.')}
 }
+reuse.onclick=()=>connect({mode:'saved'})
+forget.onclick=()=>{if(confirm('Usunąć zapisane dane połączenia LAN z tego urządzenia?')) connect({mode:'forget'})}
 stop.onclick=()=>connect(null)
 poll()
