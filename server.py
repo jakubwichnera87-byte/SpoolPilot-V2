@@ -3,11 +3,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from telemetry import Monitor
 from inventory import connect, change, snapshot
 
+monitor = Monitor()
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
-FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+FILES = {"/live.js": ("live.js","text/javascript"), "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/planner.mjs": ("planner.mjs", "text/javascript"),
          "/analysis.mjs": ("analysis.mjs", "text/javascript"), "/style.css": ("style.css", "text/css")}
 
@@ -34,6 +36,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in FILES:
             name, mime = FILES[self.path]
             return self.reply((ROOT / name).read_bytes(), mime)
+        if self.path == "/telemetry":
+            return self.reply(monitor.read())
         if self.path == "/state":
             with closing(connect(DB)) as db:
                 db.execute("BEGIN")
@@ -61,4 +65,14 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 8090), Handler) as server:
         print("SpoolPilot V2 · http://127.0.0.1:8090", flush=True)
-        server.serve_forever()
+        shutdown = None
+        if os.getenv("SPOOL_HOST"):
+            from lan import start
+            from getpass import getpass
+            shutdown = start(monitor, os.environ["SPOOL_HOST"], os.environ["SPOOL_SERIAL"],
+                             getpass("Kod LAN drukarki: "), os.environ["SPOOL_CERT"])
+        try:
+            server.serve_forever()
+        finally:
+            if shutdown:
+                shutdown()

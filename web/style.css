@@ -51,3 +51,7 @@ textarea{width:100%;resize:vertical;border-radius:10px;border:1px solid #cad6d1;
 #series strong{font-size:20px}
 article label{margin:12px 0;cursor:pointer}
 @media(max-width:850px){.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:span 2}}
+#live{padding:22px;border-radius:20px;background:#123b34;color:white;margin-bottom:24px;overflow-wrap:anywhere}
+#live p,#link{color:#c6e7dc}
+#live progress{width:calc(100% - 65px);margin-right:12px;accent-color:#b4f577}
+#readings div{display:inline-block;padding:8px 12px;border-radius:8px;background:#25554c;margin:8px}

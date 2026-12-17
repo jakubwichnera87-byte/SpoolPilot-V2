@@ -14,7 +14,18 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.set_default_timeout(10000)
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
+    server.monitor.update({"print":{"gcode_state":"RUNNING","mc_percent":46,
+                           "bed_temper":62,"ams":{"tray_now":"254"}}})
     p.goto(f'http://127.0.0.1:{http.server_port}')
+    p.get_by_text('Aktywny podajnik · EXT').wait_for()
+    p.get_by_text('Stół 62 °C').wait_for()
+    assert p.locator('#live progress').get_attribute('value')=='46'
+    server.monitor.connection('offline')
+    p.reload()
+    p.get_by_text('Brak połączenia',exact=False).wait_for()
+    assert not p.locator('#readings').inner_text()
+    server.monitor.connection('disabled')
+    p.reload()
     p.click('#add')
     p.fill('[name=name]','PLA biały')
     p.select_option('[name=slot]','A1')

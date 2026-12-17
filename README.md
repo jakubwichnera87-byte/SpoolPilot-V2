@@ -57,3 +57,21 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 - `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS, historia suszenia, zakupy, ustawienia i serwis.
 
 Archiwizacja zwalnia podajnik. Zaznacz „Pokaż archiwum”, aby przywrócić szpulę. Po przywróceniu wybierz podajnik ponownie.
+
+## Eksperymentalny odczyt Bambu LAN
+
+Obsługiwane jest jedno urządzenie. Serwer odczytuje raporty MQTT przez TLS na porcie 8883 i prosi o pełny stan po subskrypcji lub przy braku aktualnych danych. Nie uruchamia wydruków i nie steruje ruchem ani grzaniem. Panel nie rozlicza automatycznie materiału.
+
+Przygotuj plik PEM zawierający wyłącznie publiczny certyfikat konkretnej drukarki. Zweryfikuj jego odcisk SHA-256 niezależnie w zaufanej sieci przed podaniem kodu LAN. Nie używaj pliku z kluczem prywatnym. Urządzenie po wymianie certyfikatu wymaga ponownego potwierdzenia tożsamości. Przykład w powłoce Bash z przykładowym adresem i numerem seryjnym:
+
+```sh
+python3 -m pip install -r requirements-lan.txt
+export SPOOL_HOST=192.168.1.50
+export SPOOL_SERIAL=NUMERSERYJNY
+export SPOOL_CERT="$HOME/drukarka.pem"
+python3 server.py
+```
+
+Wpisz kod LAN w terminalu po wyświetleniu pytania. Kod pozostaje w pamięci klienta MQTT. Nie wpisuj go w poleceniach, zgłoszeniach ani dokumentacji. Otwórz http://127.0.0.1:8090 i porównaj pomiary z ekranem drukarki. Panel odświeża się co trzy sekundy. Każdy odczyt wygasa po 30 sekundach bez aktualizacji danego pola. Wartości AMS pochodzą z raportu urządzenia i są oddzielone od ręcznych przypisań w magazynie.
+
+Do testu lokalnego użyj `python3 check_lan.py -v` z zainstalowanymi OpenSSL oraz zależnościami LAN. Test używa tymczasowych certyfikatów i symulowanego brokera na localhost. Zgodność z rzeczywistymi certyfikatami i firmware wymaga weryfikacji sprzętowej.

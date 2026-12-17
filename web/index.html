@@ -6,7 +6,12 @@
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 <header><b>◉ SpoolPilot <small>V2</small></b><nav><button id="stock">Magazyn</button><button id="log">Historia</button></nav></header>
+<script type="module" src="/live.js"></script>
 <main>
+<section id="live" hidden>
+<div class="line"><b>Drukarka LAN</b><span role="status" id="link"></span></div>
+<div id="readings"></div>
+</section>
 <section id="inventory">
 <div class="line"><h1>Szpule</h1><button class="accent" id="add">＋ Dodaj szpulę</button></div>
 <label><input id="archived" type="checkbox"> Pokaż archiwum</label>

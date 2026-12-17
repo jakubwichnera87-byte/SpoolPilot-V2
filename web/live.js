@@ -1,0 +1,53 @@
+const panel=document.querySelector('#live')
+const readings=document.querySelector('#readings')
+const link=document.querySelector('#link')
+const statuses={offline:'Brak połączenia',connecting:'Łączenie…',denied:'Odmowa dostępu',
+  stale:'Brak aktualnych danych',receiving:'Odbieram dane',waiting:'Czekam na pomiar'}
+const phases={IDLE:'Gotowa',RUNNING:'Drukowanie',PAUSE:'Pauza',FINISH:'Ukończono',
+  PREPARE:'Przygotowanie',FAILED:'Błąd'}
+function line(tag,text){
+  const element=document.createElement(tag)
+  element.textContent=text
+  readings.append(element)
+}
+function render({status,age,values:v}){
+  panel.hidden=status==='disabled'
+  link.textContent=(statuses[status]??'')+(age==null?'':' · ostatni raport '+age+' s temu')
+  readings.replaceChildren()
+  if(status!=='receiving') return
+  line('h2',[phases[v.state]??v.state,v.name].filter(Boolean).join(' · '))
+  if(v.mc_percent!=null){
+    const progress=document.createElement('progress')
+    progress.max=100
+    progress.value=v.mc_percent
+    progress.setAttribute('aria-label','Postęp wydruku')
+    readings.append(progress)
+    line('b',v.mc_percent+'%')
+  }
+  const metrics=[]
+  if(v.layer_num!=null) metrics.push('Warstwa '+v.layer_num+' / '+(v.total_layer_num??'—'))
+  if(v.mc_remaining_time!=null) metrics.push('Pozostało '+v.mc_remaining_time+' min')
+  for(const [key,title] of [['nozzle','Dysza'],['bed','Stół'],['chamber','Komora']]){
+    const temp=v[key+'_temper']
+    if(temp!=null) metrics.push(title+' '+temp+' °C')
+  }
+  line('p',metrics.join(' · '))
+  const slots={...v.slots}
+  if(v.external) slots.EXT=v.external
+  if(v.active) line('b','Aktywny podajnik · '+v.active)
+  for(const [key,slot] of Object.entries(slots)){
+    line('div',key+' · '+slot.material+(slot.remain==null?'':' · '+slot.remain+'%'))
+  }
+}
+async function poll(){
+  try{
+    const response=await fetch('/telemetry',{signal:AbortSignal.timeout(4000)})
+    if(!response.ok) throw Error()
+    render(await response.json())
+  }catch{
+    if(!panel.hidden) render({status:'offline'})
+  }finally{
+    setTimeout(poll,panel.hidden?15000:3000)
+  }
+}
+poll()

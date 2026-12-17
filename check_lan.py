@@ -1,0 +1,86 @@
+"""Loopback MQTT 3.1.1 fixture. No printer or external host needed."""
+import json
+from pathlib import Path
+import socket
+import ssl
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+from unittest import TestCase, main
+
+from lan import start
+from telemetry import Monitor
+
+
+def packet(stream):
+    header = stream.read(1)
+    size = 0
+    for shift in range(0,28,7):
+        byte = stream.read(1)[0]
+        size += (byte & 127) << shift
+        if byte < 128:
+            return header[0],stream.read(size)
+    raise ValueError("Invalid MQTT packet")
+
+
+class Transport(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+        for label in ("expected","other"):
+            subprocess.run(["openssl","req","-newkey","rsa:2048","-nodes","-x509",
+                            "-subj","/CN=printer","-days","1","-keyout",label+".key",
+                            "-out",label+".pem"],cwd=self.path,check=True,capture_output=True)
+        self.listener = socket.create_server(("127.0.0.1",0))
+        self.addCleanup(self.listener.close)
+        self.listener.settimeout(8)
+        self.device = Monitor()
+        shutdown = start(self.device,"127.0.0.1","TEST123","dummy-code",
+                         self.path/"expected.pem",self.listener.getsockname()[1])
+        self.addCleanup(shutdown)
+
+    def accept(self,label):
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(self.path/(label+".pem"),self.path/(label+".key"))
+        conn,_ = self.listener.accept()
+        self.addCleanup(conn.close)
+        conn.settimeout(5)
+        sock = tls.wrap_socket(conn,server_side=True)
+        self.addCleanup(sock.close)
+        stream = sock.makefile("rb")
+        self.addCleanup(stream.close)
+        return sock,stream
+
+    def test_untrusted_certificate(self):
+        with self.assertRaises(ssl.SSLError):
+            sock,stream = self.accept("other")
+            stream.read(1)
+
+    def test_report_and_subscription(self):
+        sock,stream = self.accept("expected")
+        kind,body = packet(stream)
+        self.assertEqual(kind,16)
+        self.assertIn(b"dummy-code",body)
+        sock.sendall(bytes([32,2,0,0]))
+        kind,body = packet(stream)
+        self.assertEqual(kind,130)
+        topic = b"device/TEST123/report"
+        self.assertEqual(body[4:-1],topic)
+        sock.sendall(bytes([144,3])+body[:2]+bytes([0]))
+        kind,body = packet(stream)
+        self.assertEqual(kind,48)
+        length = int.from_bytes(body[:2],"big")
+        self.assertEqual(body[2:2+length],b"device/TEST123/request")
+        self.assertEqual(json.loads(body[2+length:])["pushing"]["command"],"pushall")
+        payload = bytes([0,len(topic)])+topic+b'{"print":{"nozzle_temper":201.5}}'
+        sock.sendall(bytes([48,len(payload)])+payload)
+        for _ in range(100):
+            if self.device.read()["status"]=="receiving":
+                break
+            time.sleep(.02)
+        self.assertEqual(self.device.read()["values"],{"nozzle_temper":201.5})
+
+
+if __name__=="__main__":
+    main()

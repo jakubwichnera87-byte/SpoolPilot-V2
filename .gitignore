@@ -6,3 +6,6 @@ dist/
 /*.json
 *.db
 *.db-*
+*.pem
+*.crt
+*.key
