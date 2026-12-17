@@ -154,6 +154,10 @@ Przy pracy z Raspberry Pi włącz udostępnianie stanu drukarki podczas parowani
 
 ## Pliki drukarki przez FTPS
 
+Włącz monitorowanie przed wysłaniem zadania z Bambu Studio. Niektóre wersje oprogramowania przekazują przez MQTT komunikat `project_file`. V2 wykorzystuje go jako wskazówkę do odczytu pliku z drukarki przez FTPS. Wymaga zgodnego identyfikatora zadania, numeru płyty i obsługiwanej lokalizacji. Jeśli komunikat zawiera sumę MD5, porównuje ją z pobranym plikiem. Nie uruchamia polecenia z komunikatu. Odrzuca adresy sieciowe w tym polu. Przy braku wskazówki pozostaje dotychczasowe wyszukiwanie na podstawie raportu drukarki. [Opis komunikatu w HaspelSync](https://github.com/Rdiger-36/HaspelSync/blob/main/src/mqtt.js#L460-L498).
+
+Jeśli drukarka odrzuci logowanie albo zmieni się jej certyfikat, automatyczny odczyt FTPS zostanie wstrzymany do ponownego połączenia. Zweryfikuj dane tej drukarki. Błąd dostępu do pliku po zalogowaniu może wynikać z uprawnień lub niedostępności pliku. Zmiana trybu LAN Only nie jest częścią procedury odczytu.
+
 Skonfiguruj Bambu LAN na komputerze, Pi lub w samodzielnej aplikacji Android. W planerze rozwiń „Sprawdź G-code lub 3MF”, następnie „Pobierz z drukarki przez FTPS”. Wybierz katalog główny, `/cache` lub `/model`. Kliknij „Pokaż pliki”, wybierz nazwę i kliknij „Pobierz i sprawdź”. Przy kilku płytach wybierz właściwą. Dostępność katalogów i plików zależy od firmware i miejsca przechowywania wydruku.
 
 V2 używa implicit FTPS na porcie 990, trybu pasywnego, loginu `bblp` i kodu z bieżącej konfiguracji LAN. Oba kanały TLS muszą przedstawić certyfikat skonfigurowanej drukarki. V2 pobiera listę i odczytuje G-code lub 3MF do 64 MiB. Jeżeli serwer zwraca rozmiar, aplikacja sprawdza długość pobranego pliku. Pliki na drukarce pozostają bez zmian.

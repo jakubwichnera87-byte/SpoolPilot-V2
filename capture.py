@@ -101,7 +101,7 @@ def keep_plan(db,rid,report,layers):
         for r in db.execute("""SELECT r.material FROM feed_events e JOIN reels r ON r.id=e.reel_id
                                WHERE e.run_id=?""",(rid,))))
     if previous:
-        conflict=mismatch or bool(layers and layers!=previous["layers"]) or (valid and
+        conflict=mismatch or plan.get("reason") in ("identity","plate","layers") or bool(layers and layers!=previous["layers"]) or (valid and
             (round(grams*100)!=previous["mass"] or plate!=previous["plate"]
              or bool(plan.get("single"))!=previous["single_tool"]))
         if (conflict and not previous["conflict"]) or (omitted and not previous["skipped"]):

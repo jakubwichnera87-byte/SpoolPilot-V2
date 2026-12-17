@@ -39,7 +39,9 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,so
   if(v.platePlan){
     const plan=v.platePlan
     const issue={reading:'Pobieram plan z drukarki…',plate:'Sprawdź numer płyty',layers:'Brak zgodnej liczby warstw',
-      missing:'Brak pliku w drukarce',transfer:'Nie udało się pobrać planu',weight:'Brak masy w pliku'}
+      login:'Drukarka odrzuciła logowanie. Sprawdź kod LAN i połącz ponownie.',
+      access:'Brak dostępu do pliku po zalogowaniu.',certificate:'Sprawdź certyfikat drukarki i połącz ponownie.',
+      identity:'Suma kontrolna pliku różni się od zapowiedzi z Bambu Studio.',missing:'Brak pliku w drukarce',transfer:'Nie udało się pobrać planu',weight:'Brak masy w pliku'}
     line('p',plan.grams?'Plan całej płyty'+(plan.plate?' nr '+plan.plate:'')+' · '+plan.grams.toLocaleString('pl-PL',{minimumFractionDigits:2})+' g · FTPS':
       'FTPS · '+(issue[plan.reason]??'Brak planu'))
     if(plan.skipped&&plan.grams) line('p','Plan sprzed pominięcia obiektów. Sprawdź rozliczenie.')

@@ -22,6 +22,10 @@ def valid(name):
             and name.lower().endswith((".3mf",".gcode")))
 
 
+class LoginDenied(Error):
+    """The printer refused USER/PASS before the file commands started."""
+
+
 class Implicit(FTP_TLS):
     def open(self,host,port,code):
         self.host=host
@@ -30,7 +34,12 @@ class Implicit(FTP_TLS):
             self.sock=self.context.wrap_socket(plain,server_hostname=host)
         self.file=self.sock.makefile("r",encoding="utf-8")
         self.getresp()
-        self.login("bblp",code)
+        try:
+            self.login("bblp",code)
+        except error_perm as exc:
+            if str(exc).startswith("530"):
+                raise LoginDenied("Login refused") from None
+            raise
         self.prot_p()
 
     def ntransfercmd(self,cmd,rest=None):
@@ -162,6 +171,8 @@ def request(source,body):
         if not isinstance(data,dict):
             raise ValueError("Sprawdź wybór pliku.")
         result=source.perform(data)
+    except LoginDenied:
+        result=dict(error="Drukarka odrzuciła logowanie FTPS. Sprawdź kod LAN tej drukarki.")
     except ssl.SSLCertVerificationError:
         result=dict(error="Certyfikat FTPS nie zgadza się z certyfikatem LAN lub utracił ważność.")
     except (OSError,Error,EOFError,UnicodeError,RecursionError,OverflowError):
@@ -195,7 +206,42 @@ def locate_job(name, file, plate):
     return tuple(("/cache",leaf,plate) for leaf in names if valid(leaf))
 
 
-def inspect_job(source,candidates,layers):
+def announced_file(command):
+    """Extract only a local filename, plate, job and optional transfer checksum."""
+    import re
+    from urllib.parse import unquote,urlsplit
+    if not isinstance(command,dict) or command.get("command")!="project_file" or command.get("result") not in (None,"success"):
+        return
+    url=command.get("url")
+    task=command.get("subtask_id")
+    if type(task) not in (int,str) or not re.fullmatch(r"[1-9][0-9]{0,30}",str(task)):
+        return
+    if not isinstance(url,str) or not url.isprintable() or len(url)>1024:
+        return
+    try:
+        split=urlsplit(url)
+        if split.scheme!="file" or split.netloc or split.query or split.fragment:
+            return
+        path=unquote(split.path,errors="strict")
+    except ValueError:
+        return
+    folder,_,name=path.rpartition("/")
+    if folder in ("/sdcard","/sdcard/cache","/sdcard/model"):
+        folder=folder.removeprefix("/sdcard")
+    if not path.startswith("/") or (folder or "/") not in FOLDERS or not valid(name):
+        return
+    plate=command.get("plate_idx")
+    if type(plate) not in (int,str) or not re.fullmatch("[1-9][0-9]{0,3}",str(plate)):
+        return
+    digest=command.get("md5")
+    if digest in (None,"","0"):
+        digest=None
+    elif not isinstance(digest,str) or not re.fullmatch("[a-fA-F0-9]{32}",digest):
+        return
+    return str(task),(folder or "/",name,int(plate)),digest.lower() if digest else None
+
+
+def inspect_job(source,candidates,layers,digest=None):
     """Isolate automatic reads from the file kept open by the interactive planner."""
     probe=PrinterFiles(source.host,source.code,source.tls,source.port,source.directory)
     try:
@@ -206,6 +252,15 @@ def inspect_job(source,candidates,layers):
                 if str(exc).startswith("550"):
                     continue
                 raise
+            if digest:
+                from hashlib import md5
+                checksum=md5(usedforsecurity=False)
+                probe.stream.seek(0)
+                while block:=probe.stream.read(65536):
+                    checksum.update(block)
+                if checksum.hexdigest()!=digest:
+                    return {"reason":"identity"}
+                probe.stream.seek(0)
             if "plates" in summary:
                 if plate not in summary["plates"]:
                     return {"reason":"plate"}
@@ -232,6 +287,12 @@ def inspect_job(source,candidates,layers):
                 result["curve"]=curve
             return result
         return {"reason":"missing"}
+    except LoginDenied:
+        return {"reason":"login"}
+    except ssl.SSLCertVerificationError:
+        return {"reason":"certificate"}
+    except error_perm:
+        return {"reason":"access"}
     except (OSError,Error,EOFError,ValueError,RecursionError,OverflowError):
         return {"reason":"transfer"}
     finally:

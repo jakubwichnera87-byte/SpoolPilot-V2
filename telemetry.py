@@ -99,6 +99,8 @@ class Monitor:
         self.open_devices = set()
         self.plan_busy=False
         self.cloud_busy=False
+        self.archive_hint=None
+        self.transfer_denial=None
         self.reset_file()
 
     def reset_cloud(self):
@@ -146,6 +148,15 @@ class Monitor:
         self.skipped=False
         self.final_plan=None
 
+    def announce(self,command):
+        from printer_files import announced_file
+        archive=announced_file(command)
+        if not archive:
+            return False
+        with self.lock:
+            self.archive_hint=(*archive,self.clock()+300)
+            return True
+
     def track_file(self,source):
         from printer_files import inspect_job,locate_job
         from threading import Thread
@@ -155,12 +166,35 @@ class Monitor:
             layers=self.values.get("total_layer_num",(0,))[0]
             labels=self.file_labels
             paths=locate_job(labels.get("subtask_name",""),labels.get("gcode_file",""),labels.get("plate_idx"))
-            key=(self.job,paths,layers)
+            digest=None
+            blocked=self.transfer_denial
+            if self.archive_hint:
+                task,path,checksum,expires=self.archive_hint
+                if task==self.job:
+                    # An accepted hint remains scoped to this job until its end.
+                    if expires is None or self.clock()<=expires:
+                        self.archive_hint=(task,path,checksum,None)
+                        selected=locate_job("hint",labels.get("gcode_file",""),None)
+                        if (selected and selected[0][2] and selected[0][2]!=path[2]
+                                or labels.get("plate_idx") and str(labels["plate_idx"])!=str(path[2])):
+                            blocked="plate"
+                        else:
+                            paths=(path,)
+                            digest=checksum
+                    else:
+                        self.archive_hint=None
+                elif expires is None or self.clock()>expires:
+                    self.archive_hint=None
+            key=(self.job,paths,digest,layers)
             if self.file_key!=key:
                 self.file_key=key
                 self.file_revision=object()
                 self.file_info=None
                 self.file_next=0
+            if blocked:
+                self.file_revision=object()
+                self.file_info={"reason":blocked}
+                return
             if (self.plan_busy or not paths or not layers or self.clock()<self.file_next
                     or (self.file_info and self.file_info.get("grams"))):
                 return
@@ -171,12 +205,14 @@ class Monitor:
         def worker():
             result={"reason":"transfer"}
             try:
-                result=inspect_job(source,paths,layers)
+                result=inspect_job(source,paths,layers,digest)
             finally:
                 with self.lock:
                     self.plan_busy=False
                     if revision is self.file_revision:
                         self.file_info=result
+                        if result.get("reason") in ("login","certificate"):
+                            self.transfer_denial=result["reason"]
                         self.file_next=self.clock()+90
 
         Thread(target=worker,daemon=True,name="read-plate-plan").start()
@@ -221,6 +257,9 @@ class Monitor:
                 self.restore_epoch=secrets.token_bytes(32)
             self.status = status
             if status in ("waiting","disabled","connecting"):
+                self.archive_hint=None
+                if status in ("disabled","connecting"):
+                    self.transfer_denial=None
                 self.last = self.job = self.phase = None
                 self.stamp = 0
                 self.eta = None
@@ -333,11 +372,15 @@ class Monitor:
             elif "mc_remaining_time" in patch:
                 self.eta=self.stamp+patch["mc_remaining_time"]*60000
             if state not in ("RUNNING","PAUSE","PREPARE"):
+                if self.archive_hint and self.archive_hint[-1] is None:
+                    self.archive_hint=None
                 # FINISH may arrive immediately after a background FTPS read.
                 last=None
                 omitted=False
                 if state in ("FINISH","FAILED") and self.job and not changed:
                     omitted=self.skipped or skip
+                    if self.file_info and self.file_info.get("reason") in ("identity","plate","layers"):
+                        last={"reason":self.file_info["reason"]}
                     if self.file_info and self.file_info.get("grams"):
                         last={k:v for k,v in self.file_info.items() if k in ("plate","grams","layers","single","material")}
                 self.reset_file()

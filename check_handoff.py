@@ -1,6 +1,7 @@
 """Loopback FTPS -> PC -> paired Android cache, then printer reports without PC."""
 from argparse import ArgumentParser
 from contextlib import closing
+from hashlib import md5
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -44,7 +45,7 @@ def simulate(root,index,seconds):
         nonlocal reports
         reports+=1
         tray=2 if mode=="switch" and layer>=129 else 1
-        data=dict(gcode_state=state,subtask_id=task,subtask_name="part",
+        data=dict(gcode_state=state,subtask_id=task,subtask_name="Visible print title",
                   gcode_file="Metadata/plate_2.gcode",layer_num=layer,total_layer_num=225,
                   mc_percent=percent,ams=dict(tray_now=tray),**extra)
         if pc_on:
@@ -77,6 +78,8 @@ def simulate(root,index,seconds):
                 invitation=server.access.invite(telemetry=True)
                 cached=json.loads(phone.remote(str(root),"pair",invitation))
                 assert cached["reels"][0]["grams"]==924 and "forecast" not in cached["printer"]["values"]
+                assert desktop.announce(dict(command="project_file",subtask_id=task,plate_idx=2,
+                                             url="file:///sdcard/cache/part.3mf",md5=md5(plate,usedforsecurity=False).hexdigest()))
                 send("RUNNING",1,4,True)
                 assert transfer(desktop,plate)["grams"]==195.87
                 send("RUNNING",1,4,True)

@@ -94,6 +94,17 @@ class Transfer(TestCase):
         self.assertFalse(locate_job("part","Metadata/plate_2.gcode",1))
         self.assertFalse(locate_job("../part","",1))
 
+    def test_wrong_archive_checksum(self):
+        from printer_files import inspect_job
+        payload=project({"Metadata/plate_2.gcode":"; total layer number: 4\n; filament used [g] = 45.12"})
+        with socket.create_server(("127.0.0.1",0)) as server, ThreadPoolExecutor(1) as pool:
+            server.settimeout(5)
+            waiter=pool.submit(serve,server,self.cert[0],self.cert[0],payload,len(payload),[])
+            client=PrinterFiles("127.0.0.1","test-code",lan.printer_tls(self.root/"device.pem"),server.getsockname()[1])
+            self.addCleanup(client.close)
+            self.assertEqual(inspect_job(client,(("/cache","part.3mf",2),),4,"a"*32),dict(reason="identity"))
+            waiter.result()
+
     def test_listing(self):
         result=self.transfer(b"file.txt\r\n/cache/part.3mf\r\n../bad.gcode\r\nA B.GCODE\r\n","list")
         self.assertEqual(result,dict(files=["A B.GCODE","part.3mf"]))

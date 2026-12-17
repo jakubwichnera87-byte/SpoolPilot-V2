@@ -143,7 +143,11 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=No
         if stop.is_set() or msg.topic != topic or msg.retain or len(msg.payload)>1048576:
             return
         try:
-            if monitor.update(json.loads(msg.payload)):
+            envelope=json.loads(msg.payload)
+            if files and isinstance(envelope,dict) and monitor.announce(envelope.get("print")):
+                monitor.track_file(files)
+                return
+            if monitor.update(envelope):
                 if on_report:
                     on_report(monitor.read(private=True)["values"])
                 if files:
