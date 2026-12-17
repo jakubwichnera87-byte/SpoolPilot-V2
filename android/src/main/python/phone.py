@@ -17,7 +17,7 @@ LINK = re.compile(r"spoolpilot://([0-9.]{7,15}):([0-9]{1,5})/([a-f0-9]{64})/([A-
 
 def fetch(link, action, data=None):
     match = LINK.fullmatch(link)
-    if not match or action not in ("pair","inventory","shelf","weigh"):
+    if not match or action not in ("pair","inventory","shelf","weigh","telemetry"):
         raise ValueError("Niepoprawny link")
     ip, port, fingerprint, token = match.groups()
     addr = ipaddress.IPv4Address(ip)
@@ -65,6 +65,7 @@ def inventory(session):
     fresh["receivedMs"]=clock_ms()
     fresh["uptimeMs"]=uptime_ms()
     fresh.setdefault("serverMs",None)
+    fresh.setdefault("printer",None)
     return fresh
 
 
@@ -79,7 +80,7 @@ def view(state, **extra):
         return json.dumps(dict(paired=False,**extra))
     return json.dumps(dict(paired=True,host=LINK.fullmatch(state["session"])[1],
                            reels=state["reels"],writable=state["writable"],
-                           weighing=state.get("weighing",False),
+                           weighing=state.get("weighing",False),printer=state.get("printer"),
                            pending=[dict(item,outcome=state.get("outcomes",{}).get(key))
                                     for key,item in state["pending"].items()],**extra))
 
@@ -181,3 +182,15 @@ def remote(directory,action,link):
         return view(state,error="Sprawdź masę brutto.",cached=True)
     except (OSError,ValueError,TypeError,KeyError,HTTPException,RecursionError,AttributeError):
         return view(state,error="Sprawdź połączenie, certyfikat lub ważność linku.",cached=True)
+
+def widget(directory):
+    """Read only the scoped status, leaving the phone cache and outbox untouched."""
+    path=Path(directory)/"phone-session"
+    try:
+        if path.exists():
+            state=json.loads(path.read_text(encoding="ascii"))
+            if state.get("printer") is not None:
+                return json.dumps(fetch(state["session"],"telemetry"))
+        return "null"
+    except (OSError,ValueError,TypeError,KeyError,HTTPException,RecursionError,AttributeError):
+        return json.dumps(dict(status="offline",values={}))

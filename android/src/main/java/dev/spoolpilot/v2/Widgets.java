@@ -1,0 +1,136 @@
+package dev.spoolpilot.v2;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.view.View;
+import android.widget.RemoteViews;
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONObject;
+
+public class Widgets extends AppWidgetProvider {
+    public static final class Printer extends Widgets {}
+    public static final class Compact extends Widgets {}
+    public static final class Line extends Widgets {}
+    public static final class Feeds extends Widgets {}
+    static final String SCAN="dev.spoolpilot.v2.SCAN";
+    private static final String REFRESH="dev.spoolpilot.v2.REFRESH";
+    private static final Class<?>[] TYPES={Printer.class,Compact.class,Line.class,Feeds.class};
+    private static final AtomicInteger generation=new AtomicInteger();
+    private static final int FLAGS=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
+
+    static synchronized void startPython(Context context) {
+        if (!Python.isStarted()) Python.start(new AndroidPlatform(context.getApplicationContext()));
+    }
+
+    private static String phase(String value) {
+        switch(value) {
+            case "RUNNING": return "Drukowanie";
+            case "FINISH": return "Ukończono";
+            case "FAILED": return "Błąd";
+            case "PAUSE": return "Pauza";
+            case "PREPARE": return "Przygotowanie";
+            case "IDLE": return "Gotowa";
+            default: return "SpoolPilot";
+        }
+    }
+
+    private static String feeds(JSONObject values) {
+        String active=values.optString("active","");
+        String bank=active.matches("[A-D][1-4]")?active.substring(0,1):"A";
+        JSONObject slots=values.optJSONObject("slots");
+        StringBuilder text=new StringBuilder();
+        for(int i=1;i<=4;i++) {
+            String id=bank+i;
+            JSONObject item=slots==null?null:slots.optJSONObject(id);
+            if(i>1) text.append(i==3?"\n":"    ");
+            text.append(id.equals(active)?"● ":"").append(id).append(" ");
+            if(item==null) text.append("—");
+            else {
+                text.append(item.optString("material","—"));
+                if(!item.isNull("remain")) text.append(" ").append(item.optInt("remain")).append("%");
+            }
+        }
+        return text.toString();
+    }
+
+    static RemoteViews render(Context c,Class<?> type,JSONObject report) {
+        RemoteViews ui=new RemoteViews(c.getPackageName(),R.layout.dashboard);
+        boolean printer=type==Printer.class, line=type==Line.class, ams=type==Feeds.class;
+        JSONObject v=report==null?null:report.optJSONObject("values");
+        boolean ok=v!=null && "receiving".equals(report.optString("status"));
+        long time=report==null?0:report.optLong("time",0);
+        String stamp=time==0?"":new SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(new Date(time));
+        String title=report==null?"Sparuj drukarkę":"Brak odczytu";
+        String detail=report==null?"Włącz udostępnianie stanu drukarki na serwerze.":"Sprawdź połączenie z serwerem i drukarką.";
+        int percent=ok?v.optInt("mc_percent",-1):-1;
+        if(ok) {
+            String active=v.optString("active","");
+            title=ams?"AMS · "+(active.isEmpty()?"Podajniki":active):phase(v.optString("state"))+
+                    (percent<0?"":" · "+percent+"%");
+            detail="Warstwa "+v.optString("layer_num","—")+"/"+v.optString("total_layer_num","—")+
+                    " · "+v.optString("mc_remaining_time","—")+" min";
+            if(printer) detail+="\nDysza "+v.optString("nozzle_temper","—")+" °C · Stół "+
+                    v.optString("bed_temper","—")+" °C"+(active.isEmpty()?"":" · "+active);
+            if(ams) detail=feeds(v);
+        }
+        ui.setTextViewText(R.id.headline,title);
+        ui.setTextViewText(R.id.time,stamp);
+        ui.setTextViewText(R.id.detail,detail);
+        ui.setViewVisibility(R.id.detail,line?View.GONE:View.VISIBLE);
+        ui.setViewVisibility(R.id.scan,printer?View.VISIBLE:View.GONE);
+        ui.setViewVisibility(R.id.progress,!line&&!ams&&percent>=0?View.VISIBLE:View.GONE);
+        ui.setProgressBar(R.id.progress,100,Math.max(0,percent),false);
+        ui.setOnClickPendingIntent(R.id.dashboard,PendingIntent.getActivity(c,0,new Intent(c,MainActivity.class),FLAGS));
+        ui.setOnClickPendingIntent(R.id.scan,PendingIntent.getActivity(c,1,new Intent(c,MainActivity.class).setAction(SCAN),FLAGS));
+        ui.setOnClickPendingIntent(R.id.reload,PendingIntent.getBroadcast(c,2,new Intent(c,type).setAction(REFRESH),FLAGS));
+        return ui;
+    }
+
+    private static synchronized void publish(Context context,int ticket,JSONObject data) {
+        if(ticket!=generation.get()) return;
+        AppWidgetManager manager=AppWidgetManager.getInstance(context);
+        for(Class<?> type:TYPES) {
+            int[] ids=manager.getAppWidgetIds(new ComponentName(context,type));
+            if(ids.length>0) manager.updateAppWidget(ids,render(context,type,data));
+        }
+    }
+
+    static void fromPhone(Context context,String value) {
+        try {
+            JSONObject data=new JSONObject(value);
+            if(!data.optBoolean("cached")) publish(context,generation.incrementAndGet(),data.optJSONObject("printer"));
+        } catch(org.json.JSONException ignored) {}
+    }
+
+    @Override public void onReceive(Context context,Intent intent) {
+        if(!REFRESH.equals(intent.getAction())&&!AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(intent.getAction())) {
+            super.onReceive(context,intent);
+            return;
+        }
+        PendingResult result=goAsync();
+        int ticket=generation.incrementAndGet();
+        Context app=context.getApplicationContext();
+        new Thread(()->{
+            JSONObject report=null;
+            try {
+                startPython(app);
+                String raw=Python.getInstance().getModule("phone").callAttr("widget",
+                        app.getFilesDir().getAbsolutePath()).toString();
+                if(!"null".equals(raw)) report=new JSONObject(raw);
+            } catch(Exception ignored) {
+                report=new JSONObject();
+            }
+            try { publish(app,ticket,report); }
+            finally { result.finish(); }
+        },"spoolpilot-widget").start();
+    }
+}

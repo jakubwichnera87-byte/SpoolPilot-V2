@@ -89,10 +89,11 @@ class Access:
         self.pending = None
         self.authorized = {}
 
-    def invite(self, writable=False, weighing=False):
+    def invite(self, writable=False, weighing=False, telemetry=False):
         with self.lock:
             ticket = secrets.token_urlsafe(32)
-            self.pending = (ticket,self.clock()+300,frozenset(k for k,v in (("shelf",writable),("weigh",weighing)) if v is True))
+            roles=(("shelf",writable),("weigh",weighing),("telemetry",telemetry))
+            self.pending = (ticket,self.clock()+300,frozenset(k for k,v in roles if v is True))
             return f"spoolpilot://{self.address}/{self.fingerprint}/{ticket}"
 
     def exchange(self, ticket):
@@ -149,6 +150,8 @@ class PhoneHandler(BaseHTTPRequestHandler):
             token = self.server.access.exchange(credential)
             if token:
                 return self.respond({"token":token})
+        elif self.path=="/telemetry" and self.server.access.can_edit(credential,"telemetry"):
+            return self.respond(self.server.readings())
         elif self.path=="/inventory" and self.server.access.valid(credential):
             with closing(connect(self.server.database)) as db:
                 weighing=self.server.access.can_edit(credential,"weigh")
@@ -158,6 +161,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 return self.respond({"reels":[dict(row) for row in rows],
                                      "database":self.server.identity,"weighing":weighing,
                                      "serverMs":time_ns()//1000000,
+                                     "printer":self.server.readings() if self.server.access.can_edit(credential,"telemetry") else None,
                                      "writable":self.server.access.can_edit(credential)})
         elif self.path in ("/shelf","/weigh") and self.server.access.can_edit(credential,self.path[1:]):
             try:
@@ -177,7 +181,8 @@ class PhoneHandler(BaseHTTPRequestHandler):
 
 
 class PhoneServer(ThreadingHTTPServer):
-    def __init__(self, ip, port, cert, key, database):
+    def __init__(self, ip, port, cert, key, database, monitor=None):
+        self.monitor=monitor
         address = ipaddress.IPv4Address(ip)
         if not (address.is_private and not address.is_unspecified and
                 not address.is_multicast and not address.is_reserved):
@@ -191,6 +196,13 @@ class PhoneServer(ThreadingHTTPServer):
             self.identity = prepare(db)
         super().__init__((str(address),port),PhoneHandler)
         self.access = Access(f"{address}:{self.server_port}",sha256(der).hexdigest())
+
+    def readings(self):
+        report=self.monitor.read() if self.monitor else dict(status="disabled",values={})
+        allowed=("state","mc_percent","layer_num","total_layer_num","mc_remaining_time",
+                 "nozzle_temper","bed_temper","chamber_temper","active","slots")
+        return dict(status=report["status"],time=time_ns()//1000000,
+                    values={k:v for k,v in report["values"].items() if k in allowed})
 
     def get_request(self):
         sock,peer = super().get_request()

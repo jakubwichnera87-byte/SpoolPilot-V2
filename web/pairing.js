@@ -31,6 +31,11 @@ if(mobile){
     }
     const parts=[data.host,data.cached?'Kopia lokalna':'Odczyt '+new Date().toLocaleTimeString('pl-PL'),
       [data.writable?'Edycja lokalizacji':'',data.weighing?'Ważenie':''].filter(Boolean).join(' + ')||'Tylko odczyt','W kolejce: '+pending]
+    if(data.printer){
+      const p=data.printer
+      const info=p.status==='receiving'?[p.values.state,p.values.mc_percent==null?'':p.values.mc_percent+'%',p.values.active].filter(Boolean).join(' · '):'brak aktualnych odczytów'
+      parts.push('Drukarka · '+info+' · '+new Date(p.time).toLocaleString('pl-PL'))
+    }
     if(data.error) parts.unshift(data.error)
     for(const [key,value] of Object.entries(data.summary??{}))
       parts.push(outcomes[key]+' '+value)
@@ -129,15 +134,16 @@ if(mobile){
   }
   async function share(action){
     clear()
-    for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing')]) b.disabled=true
+    for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing'),$('#shareTelemetry')]) b.disabled=true
     try{
-      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writable:$('#writable').checked,weighing:$('#weighing').checked})})
+      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writable:$('#writable').checked,weighing:$('#weighing').checked,telemetry:$('#shareTelemetry').checked})})
       if(!response.ok) throw Error()
       const data=await response.json()
       if(data.link&&box.open){
-        const permissions=[$('#writable').checked?'zmiana lokalizacji':'',$('#weighing').checked?'ważenie':''].filter(Boolean)
+        const permissions=[$('#writable').checked?'zmiana lokalizacji':'',$('#weighing').checked?'ważenie':'',$('#shareTelemetry').checked?'stan drukarki':''].filter(Boolean)
         status.textContent=permissions.length?'Link · '+permissions.join(' i ')+'.':'Link tylko do odczytu.'
         $('#weighing').checked=false
+        $('#shareTelemetry').checked=false
         $('#writable').checked=false
         $('#pairCode').replaceChildren(graphic(data.link))
         ticket.value=data.link
@@ -147,7 +153,7 @@ if(mobile){
         expiry=setTimeout(()=>{clear();status.textContent='Link wygasł.'},300000)
       }else if(data.ok) status.textContent='Dostępy cofnięte.'
     }catch{status.textContent='Nie można zmienić dostępu.'}
-    finally{for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing')]) b.disabled=false}
+    finally{for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing'),$('#shareTelemetry')]) b.disabled=false}
   }
   box.ontoggle=()=>{if(!box.open){clear();status.textContent=''}}
   $('#invite').onclick=()=>share('invite')

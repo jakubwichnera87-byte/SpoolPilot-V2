@@ -6,7 +6,7 @@ Minimalny poziom API to 26 (Android 8). Wersję samodzielną sprawdzono na emula
 
 Dodaj szpulę, oszacuj serię i rozlicz wydruk. Zamknij aplikację, uruchom ją ponownie i sprawdź stan oraz historię. Eksport CSV korzysta z systemowego okna zapisu. Plik CSV obejmuje wybrane wydruki. Nie zawiera pełnej kopii bazy.
 
-APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze pełnej synchronizacji, widżetów ani monitoringu LAN. W planerze wybierz G-code lub pocięty 3MF przez systemowy selektor. Android odczytuje plik do 64 MiB w osobnym wątku. Na czas analizy tworzy jego kopię w prywatnej pamięci podręcznej i usuwa ją po odczycie. Po ponownym otwarciu aplikacji wybierz plik ponownie.
+APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze pełnej synchronizacji ani bezpośredniego monitoringu LAN. W planerze wybierz G-code lub pocięty 3MF przez systemowy selektor. Android odczytuje plik do 64 MiB w osobnym wątku. Na czas analizy tworzy jego kopię w prywatnej pamięci podręcznej i usuwa ją po odczycie. Po ponownym otwarciu aplikacji wybierz plik ponownie.
 
 ## Kompilacja
 
@@ -48,3 +48,14 @@ Uprawnienie „Zezwól na zapisywanie ważeń szpul” działa niezależnie od e
 Zmiana wersji szpuli, także po edycji lokalizacji, blokuje zapis starego pomiaru. Sprawdź najnowszy stan, odrzuć konflikt i wykonaj nowe ważenie. Serwer odrzuca pomiary podczas suszenia i w archiwum. Po utracie odpowiedzi najpierw ponów synchronizację, aby odebrać potwierdzenie już wykonanego zapisu. Użycie „Zapomnij” usuwa także kolejkę po potwierdzeniu.
 
 Zamiast wklejać link możesz wybrać zdjęcie prywatnego kodu QR z panelu parowania. Sprawdź adres i naciśnij „Połącz”. Zdjęcie traktuj jak jednorazowe hasło. Nie publikuj go i usuń po użyciu. Zdjęcia etykiet szpul odczytuj w osobnej sekcji magazynu. Wybór zdjęcia korzysta z systemowego selektora plików.
+
+## Widżety ekranu głównego
+
+Na komputerze lub Pi uruchom monitor LAN oraz serwer parowania. Przed utworzeniem linku włącz „Udostępnij stan drukarki i AMS dla widżetów”. To osobna zgoda, którą możesz połączyć z wybranymi uprawnieniami magazynu. Sparuj telefon nowym linkiem. Na ekranie głównym wybierz jeden z czterech widżetów SpoolPilot.
+
+- **Drukarka** pokazuje postęp, warstwy, pozostały czas, temperatury i aktywny podajnik. Skrót z aparatem otwiera sekcję odczytu zdjęcia etykiety szpuli.
+- **Postęp** pokazuje pasek, warstwę i czas.
+- **Stan** zajmuje jeden wiersz.
+- **AMS** pokazuje cztery pozycje aktywnego modułu. Przy braku informacji o module wyświetla moduł A.
+
+Widżety pokazują ostatni odczyt serwera z datą i godziną. Użyj przycisku odświeżania, aby pobrać nowy odczyt. Android planuje aktualizację co 30 minut i może opóźniać ją w trybie oszczędzania baterii. Po odświeżeniu magazynu serwera w aplikacji widżety także dostają nowy odczyt. Poza stanem pracy, postępem, warstwami, czasem, temperaturami i podajnikami telefon może odczytywać dane magazynu w zakresie linku. Widżety nie pobierają tytułu wydruku, numeru seryjnego ani identyfikatorów RFID. Nie wysyłają poleceń do drukarki. Użyj „Zapomnij”, aby usunąć dostęp i wyczyścić informacje widżetów.

@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.webkit.*;
 import android.widget.Toast;
 import com.chaquo.python.Python;
-import com.chaquo.python.android.AndroidPlatform;
 import java.io.*;
 import java.util.Collections;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +50,7 @@ public class MainActivity extends Activity {
             worker.execute(() -> {
                 String value = Python.getInstance().getModule("phone").callAttr("remote",
                         getFilesDir().getAbsolutePath(),action,link).toString();
+                Widgets.fromPhone(getApplicationContext(),value);
                 runOnUiThread(() -> {
                     if (!isDestroyed() && !isFinishing()) {
                         view.evaluateJavascript("window.pairResult(" + org.json.JSONObject.quote(value) + ")",null);
@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
+        Widgets.startPython(this);
         view = new WebView(this);
         view.setOnApplyWindowInsetsListener((v,insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
@@ -182,6 +182,15 @@ public class MainActivity extends Activity {
             }
         });
         view.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView w,String url) {
+                if (HOME.equals(url) && Widgets.SCAN.equals(getIntent().getAction())) {
+                    getIntent().setAction(null);
+                    w.evaluateJavascript("document.querySelector('#stock').click();"+
+                        "document.querySelector('#labels').open=true;"+
+                        "document.querySelector('#labelPhoto').scrollIntoView();"+
+                        "document.querySelector('#labelPhoto').focus()",null);
+                }
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r) {
                 return true;
             }

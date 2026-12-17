@@ -85,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("Niepoprawne dane")
             if phone and self.path == "/invite":
-                return self.reply({"link":phone.access.invite(data.get("writable"),data.get("weighing"))})
+                return self.reply({"link":phone.access.invite(data.get("writable"),data.get("weighing"),data.get("telemetry"))})
             if phone and self.path == "/revoke":
                 phone.access.revoke()
                 return self.reply({"ok":True})
@@ -126,7 +126,7 @@ if __name__ == "__main__":
         try:
             if args.share:
                 from pairing import PhoneServer
-                phone = PhoneServer(args.share,8443,args.cert,args.key,DB)
+                phone = PhoneServer(args.share,8443,args.cert,args.key,DB,monitor)
                 phone.start()
             if args.browser:
                 import webbrowser

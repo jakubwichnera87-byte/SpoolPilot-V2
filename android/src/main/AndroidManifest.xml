@@ -10,5 +10,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <receiver android:name=".Widgets$Printer" android:exported="false" android:label="SpoolPilot · Drukarka">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_printer"/>
+        </receiver>
+        <receiver android:name=".Widgets$Compact" android:exported="false" android:label="SpoolPilot · Postęp">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_compact"/>
+        </receiver>
+        <receiver android:name=".Widgets$Line" android:exported="false" android:label="SpoolPilot · Stan">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_line"/>
+        </receiver>
+        <receiver android:name=".Widgets$Feeds" android:exported="false" android:label="SpoolPilot · AMS">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_feeds"/>
+        </receiver>
     </application>
 </manifest>

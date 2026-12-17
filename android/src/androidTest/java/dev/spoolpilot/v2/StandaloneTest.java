@@ -43,6 +43,36 @@ public class StandaloneTest {
         }
     }
 
+    @Test public void widgetLayouts() throws Exception {
+        org.json.JSONObject report=new org.json.JSONObject("{status:'receiving',time:1700000000000,"+
+            "values:{state:'RUNNING',mc_percent:42,active:'B2',nozzle_temper:220,"+
+            "slots:{B2:{material:'PLA',remain:67}}}}");
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            app.onActivity(activity -> {
+                android.appwidget.AppWidgetManager wm=android.appwidget.AppWidgetManager.getInstance(activity);
+                for(Class<?> type:new Class<?>[]{Widgets.Printer.class,Widgets.Compact.class,Widgets.Line.class,Widgets.Feeds.class}) {
+                    android.content.ComponentName name=new android.content.ComponentName(activity,type);
+                    assertTrue(wm.getInstalledProviders().stream().anyMatch(x->x.provider.equals(name)));
+                    android.view.View v=Widgets.render(activity,type,report).apply(activity,new android.widget.FrameLayout(activity));
+                    String title=((android.widget.TextView)v.findViewById(R.id.headline)).getText().toString();
+                    String detail=((android.widget.TextView)v.findViewById(R.id.detail)).getText().toString();
+                    if(type==Widgets.Feeds.class) assertTrue(detail.contains("B2 PLA 67%"));
+                    else assertTrue(title.contains("42%"));
+                    assertEquals(type==Widgets.Line.class?8:0,v.findViewById(R.id.detail).getVisibility());
+                    if(type==Widgets.Printer.class) assertTrue(detail.contains("220"));
+                }
+            });
+        }
+    }
+
+    @Test public void widgetScannerShortcut() throws Exception {
+        android.content.Context ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.Intent intent=new android.content.Intent(ctx,MainActivity.class).setAction(Widgets.SCAN);
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(intent)) {
+            waitUntil(app,"document.querySelector('#labels')?.open && !document.querySelector('#pairing').open");
+        }
+    }
+
     @Test public void remoteInventory() throws Exception {
         String link = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pairLink");
         org.junit.Assume.assumeNotNull(link);

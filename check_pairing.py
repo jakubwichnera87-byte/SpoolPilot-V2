@@ -7,6 +7,7 @@ from unittest import TestCase, main
 from unittest.mock import patch
 from android.src.main.python.phone import fetch
 
+from telemetry import Monitor
 from pairing import PhoneServer
 from inventory import connect, change
 from android.src.main.python.phone import remote
@@ -25,7 +26,10 @@ class ReadOnly(TestCase):
             subprocess.run(["openssl","req","-newkey","rsa:2048","-nodes","-x509","-days","1",
                             "-subj","/CN=test","-keyout","test.key","-out","test.pem"],
                            cwd=root,capture_output=True,check=True)
-            with PhoneServer("127.0.0.1",0,root/"test.pem",root/"test.key",db) as server:
+            monitor=Monitor()
+            monitor.update(dict(print=dict(gcode_state="RUNNING",subtask_id="secret-id",subtask_name="secret-title",
+                                mc_percent=57,ams=dict(tray_now="1"))))
+            with PhoneServer("127.0.0.1",0,root/"test.pem",root/"test.key",db,monitor) as server:
                 server.start()
                 try:
                     link = server.access.invite()
@@ -38,6 +42,10 @@ class ReadOnly(TestCase):
                     self.assertEqual(state,json.loads(remote(tmp,"refresh","")))
                     session = json.loads((root/"phone-session").read_text())["session"]
                     self.assertFalse(state["writable"])
+                    from android.src.main.python.phone import widget
+                    self.assertIsNone(json.loads(widget(tmp)))
+                    with self.assertRaises(ValueError):
+                        fetch(session,"telemetry")
                     with self.assertRaises(ValueError):
                         fetch(session,"shelf",dict(id=1,database=server.identity,
                                                    operation="test",before="",after="N"))
@@ -77,6 +85,10 @@ class ReadOnly(TestCase):
                     state=json.loads(remote(tmp,"pair",link))
                     self.assertTrue(state["weighing"])
                     self.assertFalse(state["writable"])
+                    from android.src.main.python.phone import widget
+                    self.assertIsNone(json.loads(widget(tmp)))
+                    with self.assertRaises(ValueError):
+                        fetch(session,"telemetry")
                     self.assertEqual(state["reels"][0]["tare"],10)
                     session=json.loads((root/"phone-session").read_text())["session"]
                     with self.assertRaises(ValueError):
@@ -104,7 +116,17 @@ class ReadOnly(TestCase):
                         recorded=conn.execute("SELECT created FROM measurements").fetchone()[0]
                         utc=datetime.fromisoformat(recorded).replace(tzinfo=timezone.utc)
                         self.assertEqual(round(utc.timestamp()*1000),stamp)
+                    link=server.access.invite(telemetry=True)
+                    state=json.loads(remote(tmp,"pair",link))
+                    self.assertEqual(state["printer"]["values"]["mc_percent"],57)
+                    self.assertFalse(state["writable"] or state["weighing"])
+                    contents=(root/"phone-session").read_bytes()
+                    report=widget(tmp)
+                    self.assertNotIn("secret",report)
+                    self.assertEqual(json.loads(report)["values"]["active"],"A2")
+                    self.assertEqual(contents,(root/"phone-session").read_bytes())
                     server.access.revoke()
+                    self.assertEqual(json.loads(widget(tmp))["status"],"offline")
                     self.assertIn("error",json.loads(remote(tmp,"refresh","")))
                     self.assertFalse(json.loads(remote(tmp,"forget",""))["paired"])
                     self.assertFalse((root/"phone-session").exists())
