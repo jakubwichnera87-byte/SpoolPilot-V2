@@ -7,9 +7,19 @@ const file=$('#backupFile')
 let preview=null
 const setBackup=repair(request)
 
-async function request(action,body='{}'){
+function summary(d){
+  const where=mobile?'lokalna baza telefonu':'lokalna baza serwera'
+  return ['Cel: '+where,'Aktywne szpule: '+d.active,
+    'Masa aktywnych szpul: '+d.grams.toLocaleString('pl-PL')+' g',
+    'Ulubione wydruki: '+d.favorites,'Otwarte zakupy: '+d.openOrders,
+    'Niezakończone zadania LAN: '+d.unfinished].join(' · ')
+}
+
+async function request(action,body='{}',ticket){
+  const headers={'Content-Type':'application/json'}
+  if(ticket) headers['X-Preview']=ticket
   const data=mobile?JSON.parse(mobile.request(action,body)):
-    await (await fetch(action,{method:'POST',headers:{'Content-Type':'application/json'},body})).json()
+    await (await fetch(action,{method:'POST',headers,body})).json()
   if(data.error) throw Error(data.error)
   return data
 }
@@ -42,28 +52,28 @@ file.onchange=async()=>{
     if(selected.size>16*1024*1024) throw Error('Limit kopii to 16 MiB.')
     file.disabled=true
     const text=await selected.text()
-    const {counts:c,created,empty,backup}=await request('/preview',text)
+    const {counts:c,created,empty,backup,details,blocked,ticket}=await request('/preview',text)
     setBackup(backup)
-    status.textContent=[new Date(created).toLocaleString('pl-PL'),
+    status.textContent=[new Date(created).toLocaleString('pl-PL'),summary(details),
       'Szpule: '+c.reels+' (archiwum: '+c.archive+')','Wydruki: '+c.jobs,'Cykle: '+c.drying,
       'Pozycje zakupowe z historią: '+c.shopping,'Zadania LAN: '+c.runs,'Odczyty zmian podajników: '+c.feed_events,
       'Drukarki w serwisie: '+c.equipment,'Zadania: '+c.schedules,'Wpisy serwisu: '+c.service_log,
-      empty?'Możesz odtworzyć tę kopię.':'Baza była już używana. Dostępny tylko podgląd.'].join(' · ')
-    if(empty){
-      preview=text
+      blocked||(empty?'Możesz odtworzyć tę kopię.':'Baza była już używana. Dostępny tylko podgląd.')].join(' · ')
+    if(empty&&!blocked){
+      preview={text,ticket}
       apply.hidden=false
     }
   }catch(e){status.textContent=e.message}
-  finally{file.disabled=false}
+  finally{file.disabled=false;file.value=''}
 }
 
 apply.onclick=async()=>{
   if(!preview||!confirm('Odtworzyć wybraną kopię w pustej bazie V2 na tym urządzeniu?')) return
   try{
     apply.disabled=file.disabled=true
-    const result=await request('/recover',preview)
+    const result=await request('/recover',preview.text,preview.ticket)
     if(result.restored) location.reload()
-  }catch(e){status.textContent=e.message}
+  }catch(e){status.textContent=e.message;apply.hidden=true;preview=null}
   finally{apply.disabled=file.disabled=false}
 }
 
@@ -106,8 +116,11 @@ legacyFile.onchange=async()=>{
       row.append(name,count)
       panel.append(row)
     }
-    staged=result.document
-    legacyStatus.textContent=staged?'Sprawdź raport przed importem.':'Baza była już używana. Dostępny tylko podgląd.'
+    const totals=document.createElement('p')
+    totals.textContent=summary(result.details)
+    panel.prepend(totals)
+    staged=result.document?result:null
+    legacyStatus.textContent=result.blocked||(staged?'Sprawdź raport przed importem.':'Baza była już używana. Dostępny tylko podgląd.')
     importButton.hidden=!staged
   }catch(e){legacyStatus.textContent=e.message}
   finally{legacyFile.disabled=false;legacyFile.value=''}
@@ -116,8 +129,8 @@ importButton.onclick=async()=>{
   if(!staged||!confirm('Zaimportować obsługiwane dane z raportu do pustej bazy V2?')) return
   try{
     importButton.disabled=legacyFile.disabled=true
-    const result=await request('/recover',staged)
+    const result=await request('/recover',staged.document,staged.ticket)
     if(result.restored) location.reload()
-  }catch(e){legacyStatus.textContent=e.message}
+  }catch(e){legacyStatus.textContent=e.message;importButton.hidden=true;staged=null}
   finally{importButton.disabled=legacyFile.disabled=false}
 }

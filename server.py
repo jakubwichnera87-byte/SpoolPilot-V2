@@ -82,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
             if restore or self.path in ("/backup","/repair-preview","/repair-apply"):
                 body = self.rfile.read(size).decode("utf-8-sig")
                 with closing(connect(DB)) as db:
-                    return self.reply(recovery.handle(db,self.path,body))
+                    return self.reply(recovery.handle(db,self.path,body,monitor,self.headers.get("X-Preview")))
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Niepoprawne dane")
@@ -110,7 +110,15 @@ if __name__ == "__main__":
     parser.add_argument("--share",metavar="PRIVATE_IP")
     parser.add_argument("--cert")
     parser.add_argument("--key")
+    parser.add_argument("--snapshot",metavar="FILE.sqlite",help="Save and verify a new SQLite backup, then exit")
     args = parser.parse_args()
+    if args.snapshot:
+        import sqlite3
+        try:
+            print(recovery.sqlite_snapshot(DB,args.snapshot))
+        except (sqlite3.Error,OSError,ValueError) as error:
+            parser.error(str(error))
+        raise SystemExit(0)
     if args.share and not (args.cert and args.key):
         parser.error("--share wymaga --cert i --key")
     if not 0 <= args.port <= 65535:

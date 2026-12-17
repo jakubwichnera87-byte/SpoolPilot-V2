@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sqlite3
+from contextlib import closing
 import sys
 import tarfile
 import tempfile
@@ -31,7 +33,7 @@ def exercise(command,work):
                 assert line.startswith("SpoolPilot V2 - http://127.0.0.1:"),line
                 url = line.split()[-1]
                 assert b"SpoolPilot V2" in request(url,"/")
-                for path in ("/app.js","/recovery.js","/workshop.js","/qr.mjs","/labels.js","/pairing.js","/live.js","/slices.js","/analysis.mjs","/planner.mjs","/style.css"):
+                for path in ("/app.js","/repair.js","/cloud.js","/path.js","/reconcile.js","/ledger.mjs","/maintenance.js","/recovery.js","/workshop.js","/qr.mjs","/labels.js","/pairing.js","/live.js","/slices.js","/analysis.mjs","/planner.mjs","/style.css"):
                     assert request(url,path)
                 if first:
                     assert not json.loads(request(url,"/state"))["reels"]
@@ -39,6 +41,12 @@ def exercise(command,work):
                                             color="#138cbc",price=66,tare=180))
                 reels = json.loads(request(url,"/state"))["reels"]
                 assert len(reels)==1 and reels[0]["grams"]==620.15
+                if first:
+                    target=work/"verified backup.sqlite"
+                    digest=subprocess.check_output([*command,"--snapshot",target],env=env,cwd=work,text=True,timeout=40)
+                    assert digest.strip()==sha256(target.read_bytes()).hexdigest()
+                    with closing(sqlite3.connect(target)) as backup:
+                        assert backup.execute("SELECT grams FROM reels").fetchone()[0]==620.15
             finally:
                 process.terminate()
                 process.wait(timeout=15)

@@ -47,3 +47,32 @@ class Storage(TestCase):
             self.assertEqual(snapshot(db), before)
             change(db, "job", self.job)
             self.assertEqual(len(snapshot(db)["jobs"]), 1)
+
+    def test_snapshot_with_wal_and_uncommitted_writes(self):
+        from recovery import sqlite_snapshot
+        from hashlib import sha256
+        import sqlite3
+        dest=self.path.with_name("kopia żółta #1.sqlite")
+        with closing(connect(self.path)) as writer:
+            writer.execute("PRAGMA journal_mode=WAL")
+            change(writer,"add",dict(self.reel,grams=425.25))
+            writer.execute("UPDATE reels SET grams=0")
+            checksum=sqlite_snapshot(self.path,dest)
+            self.assertEqual(checksum,sha256(dest.read_bytes()).hexdigest())
+            with closing(sqlite3.connect(dest.as_uri()+"?mode=ro&immutable=1",uri=True)) as copy:
+                self.assertEqual(copy.execute("SELECT grams FROM reels ORDER BY id").fetchall(),[(1000,),(425.25,)])
+                self.assertEqual(copy.execute("PRAGMA integrity_check").fetchone()[0],"ok")
+            with self.assertRaises(FileExistsError):
+                sqlite_snapshot(self.path,dest)
+            self.assertEqual(checksum,sha256(dest.read_bytes()).hexdigest())
+
+    def test_snapshot_rejects_bad_source(self):
+        from recovery import sqlite_snapshot
+        import sqlite3
+        dest=self.path.with_name("copy.sqlite")
+        with self.assertRaises(FileNotFoundError):
+            sqlite_snapshot(self.path.with_name("absent.db"),dest)
+        self.path.write_bytes(b"not sqlite")
+        with self.assertRaises(sqlite3.Error):
+            sqlite_snapshot(self.path,dest)
+        self.assertFalse(dest.exists())

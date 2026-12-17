@@ -165,6 +165,18 @@ Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje za
 3. Na komputerze uruchom serwer z nową ścieżką bazy, np. `SPOOL_DB="$HOME/proba-odzyskania.sqlite" python3 server.py` w Bash. Na Androidzie użyj czystej instalacji na urządzeniu testowym. Wskaż kopię i wybierz „Odtwórz w pustej bazie”. Program ponownie sprawdzi pustą bazę przed zapisem. Nie kasuj dotychczasowych danych w celu zwolnienia miejsca na import.
 4. Porównaj szpule, powiązania, ceny, historię i ostatnie pomiary z oryginałem. Sprawdź stan minutników na urządzeniu, ponieważ kopia zawiera też cykle będące w toku. Po odtworzeniu utwórz nowe powiązanie telefonu z nową bazą.
 
+Podgląd importu wskazuje bazę docelową, liczbę aktywnych szpul, ich łączną masę netto, ulubione wydruki, otwarte zakupy oraz niezakończone zadania LAN. Przy włączonym monitorze LAN odtworzenie i import z 20.0.3 wymagają świeżego raportu gotowości lub zakończenia. Rozłączenie w czasie druku nie usuwa blokady. Po ponownym połączeniu poczekaj na końcowy stan i ponownie wybierz plik. Zmiana stanu drukarki po otwarciu podglądu może wymagać powtórnej weryfikacji. Nadal obowiązuje wymóg pustej bazy docelowej.
+
+### Kopia całej bazy na komputerze lub Pi
+
+Uruchom w osobnym terminalu pod tym samym kontem i z takim samym ustawieniem `SPOOL_DB` jak dla serwera. Podaj nową nazwę pliku.
+
+```bash
+python3 server.py --snapshot "SpoolPilot-kopia.sqlite"
+```
+
+W instalacji Windows uruchom `SpoolPilot-V2.exe --snapshot "SpoolPilot-kopia.sqlite"` z katalogu programu i wskaż zapisywalny katalog docelowy. Polecenie nie uruchamia serwera. Kopia SQLite obejmuje zatwierdzone dane, w tym zapisane w WAL. Program weryfikuje integralność bazy i odwołania między tabelami, a po zapisaniu wypisuje SHA-256. Istniejący plik nie zostanie zastąpiony. Na Linuksie zapisz na systemie plików obsługującym dowiązania twarde, np. ext4, a następnie skopiuj plik na nośnik. To prywatna, niezaszyfrowana kopia, obejmująca również identyfikator bazy i rejestr operacji synchronizacji. Przed sprawdzeniem kopii wykonaj jej duplikat, ustaw `SPOOL_DB` na duplikat i uruchom osobną instancję bez drukarki i udostępniania telefonu. Formularz w aplikacji przyjmuje wyłącznie JSON.
+
 Format SpoolPilot-V2/9 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ## Ważenie seryjne

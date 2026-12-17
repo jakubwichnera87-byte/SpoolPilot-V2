@@ -1,5 +1,8 @@
 """One device's most recent measurements, independent of MQTT transport."""
 from feeders import fingerprint, variant
+from contextlib import contextmanager
+from hashlib import sha256
+import secrets
 import math
 import re
 from threading import Lock
@@ -83,9 +86,38 @@ class Monitor:
         self.feed_generation = 0
         self.job = None
         self.phase = None
+        self.restore_epoch = secrets.token_bytes(32)
+        self.print_open = False
+
+    @contextmanager
+    def restore_window(self,document,expected=None,apply=False):
+        """Keep the LAN state stable during the final SQLite commit."""
+        digest=sha256(document.encode()).digest()
+        with self.lock:
+            reason=None
+            if self.print_open:
+                reason="Druk w toku lub brak potwierdzenia zakończenia. Połącz drukarkę i ponów podgląd po zakończeniu."
+            elif self.status!="disabled":
+                state,seen=self.values.get("state",(None,0))
+                if (self.status!="receiving" or self.clock()-seen>=30
+                        or state not in ("IDLE","FINISH","FAILED")):
+                    reason="Brak aktualnego potwierdzenia stanu drukarki. Odśwież połączenie i ponów podgląd."
+            ticket=sha256(self.restore_epoch+digest).hexdigest() if not reason else None
+            if apply:
+                if reason:
+                    raise ValueError(reason)
+                if expected!=ticket:
+                    raise ValueError("Zmienił się stan drukarki lub plik. Ponów podgląd kopii.")
+            yield dict(blocked=reason,ticket=ticket)
+            if apply:
+                self.restore_epoch=secrets.token_bytes(32)
 
     def connection(self, status):
         with self.lock:
+            if status!=self.status:
+                self.restore_epoch=secrets.token_bytes(32)
+            if status=="disabled":
+                self.print_open=False
             self.status = status
             if status == "waiting":
                 self.last = self.job = self.phase = None
@@ -130,6 +162,13 @@ class Monitor:
                 for key in progress:
                     patch.setdefault(key,0)
                 self.job = None
+            if "state" in patch:
+                if state!=self.phase or changed:
+                    self.restore_epoch=secrets.token_bytes(32)
+                if state in ("PREPARE","RUNNING","PAUSE"):
+                    self.print_open=True
+                elif state in ("FINISH","FAILED","IDLE"):
+                    self.print_open=False
             self.job = task or self.job
             self.phase = state
             if state in ("IDLE","PREPARE"):

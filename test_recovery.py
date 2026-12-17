@@ -124,3 +124,52 @@ class Recovery(TestCase):
             self.assertEqual(reel["grams"],950)
             self.assertIsNone(reel["flow"])
             self.assertEqual(reel["memo"],"")
+
+    def test_disconnect_and_obsolete_preview(self):
+        from telemetry import Monitor
+        from recovery import handle
+        monitor=Monitor()
+        with closing(connect(":memory:")) as target:
+            def preview():
+                return handle(target,"/preview",self.backup,monitor)
+            first=preview()
+            self.assertEqual(first["details"],dict(active=1,grams=950,favorites=0,openOrders=1,unfinished=0))
+            monitor.connection("waiting")
+            monitor.update(dict(print=dict(gcode_state="RUNNING",subtask_id=0)))
+            monitor.connection("offline")
+            self.assertIsNone(preview()["ticket"])
+            with self.assertRaisesRegex(ValueError,"Druk w toku"):
+                handle(target,"/recover",self.backup,monitor,first["ticket"])
+            self.assertEqual(snapshot(target)["reels"],[])
+            monitor.connection("waiting")
+            monitor.update(dict(print=dict(mc_percent=60)))
+            self.assertTrue(preview()["blocked"])
+            monitor.update(dict(print=dict(gcode_state="FINISH")))
+            with self.assertRaisesRegex(ValueError,"Ponów podgląd"):
+                handle(target,"/recover",self.backup,monitor,first["ticket"])
+            current=preview()
+            with self.assertRaises(ValueError):
+                handle(target,"/recover",export(self.db),monitor,current["ticket"])
+            self.assertEqual(snapshot(target)["reels"],[])
+            handle(target,"/recover",self.backup,monitor,current["ticket"])
+            self.assertEqual(snapshot(target),snapshot(self.db))
+
+    def test_legacy_and_v2_require_current_idle_signal(self):
+        from telemetry import Monitor
+        from recovery import handle
+        now=[0]
+        monitor=Monitor(lambda:now[0])
+        sample=json.dumps(dict(spools=[dict(id=1,material="PLA",remaining_g=55)]))
+        with closing(connect(":memory:")) as db:
+            monitor.update(dict(print=dict(gcode_state="IDLE")))
+            view=handle(db,"/legacy-preview",sample,monitor)
+            self.assertTrue(view["document"])
+            now[0]=31
+            monitor.update(dict(print=dict(bed_temper=42)))
+            self.assertIsNone(handle(db,"/legacy-preview",sample,monitor)["document"])
+            with self.assertRaisesRegex(ValueError,"aktualnego"):
+                handle(db,"/recover",view["document"],monitor,view["ticket"])
+            monitor.update(dict(print=dict(gcode_state="PAUSE")))
+            monitor.connection("offline")
+            self.assertTrue(handle(db,"/legacy-preview",sample,monitor)["blocked"])
+            self.assertEqual(snapshot(db)["reels"],[])

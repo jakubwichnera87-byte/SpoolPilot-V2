@@ -1,5 +1,5 @@
 """Portable V2 inventory backup. No SQL or connection data in the interchange."""
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -117,13 +117,24 @@ def populate(db, data):
         raise ValueError("Błąd spójności danych")
 
 
-def recover(db, document, apply=False):
+def summary(db):
+    active,grams=db.execute("""SELECT count(*),coalesce(sum(round(grams*100)),0)
+                               FROM reels WHERE id NOT IN (SELECT reel_id FROM archive)""").fetchone()
+    return dict(active=active,grams=round(grams/100,2),
+                favorites=db.execute("SELECT count(*) FROM annotations WHERE favorite=1").fetchone()[0],
+                openOrders=db.execute("SELECT count(*) FROM shopping WHERE closed=0").fetchone()[0],
+                unfinished=db.execute("SELECT count(*) FROM runs WHERE finished IS NULL").fetchone()[0])
+
+
+def recover(db, document, apply=False,monitor=None,ticket=None):
     data = decode(document)
     try:
         with closing(connect(":memory:")) as test:
             with test:
                 populate(test,data)
                 backup=repair.fingerprint(test)
+                details=summary(test)
+        window=monitor.restore_window(document,ticket,apply) if monitor else nullcontext({})
         with db:
             db.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
             ready = empty(db)
@@ -131,14 +142,18 @@ def recover(db, document, apply=False):
                 if not ready:
                     raise ValueError("Odtwarzanie wymaga nowej, pustej bazy V2")
                 populate(db,data)
+            # If telemetry changed during validation or insertion, roll back.
+            with window as guard:
+                if apply:
+                    db.commit()
         tables = data["tables"]
-        return dict(backup=backup,created=data["created"],empty=ready,restored=apply,
+        return dict(**guard,details=details,backup=backup,created=data["created"],empty=ready,restored=apply,
                     counts={k:len(tables[k]) for k in ("reels","archive","jobs","drying","shopping",*maintenance.TABLES,*capture.TABLES)})
     except (sqlite3.Error,OverflowError,UnicodeError) as exc:
         raise ValueError("Nie można odtworzyć danych V2") from exc
 
 
-def preview_legacy(db, body):
+def preview_legacy(db, body,monitor=None):
     # Stage only supported fields. The original export can contain credentials.
     from decimal import Decimal
     from migrate import build
@@ -151,19 +166,68 @@ def preview_legacy(db, body):
             if not (report["active"] or report["archived"] or report["prints"] or report["service_tasks"] or report["service_logs"]):
                 raise ValueError("Brak szpul, wydruków i danych serwisowych.")
             document=export(staged)
-        ready=recover(db,document)["empty"]
-        return dict(report=report,document=document if ready else None)
+        preview=recover(db,document,monitor=monitor)
+        ready=preview["empty"] and not preview.get("blocked")
+        return dict(report=report,details=preview["details"],ticket=preview.get("ticket"),
+                    blocked=preview.get("blocked"),document=document if ready else None)
     except (sqlite3.Error,OverflowError,UnicodeError,TypeError,RecursionError,OSError) as exc:
         raise ValueError("Niepoprawne dane w eksporcie 20.0.3") from exc
 
 
-def handle(db, action, body):
+def handle(db, action, body,monitor=None,ticket=None):
     if action in ("/repair-preview","/repair-apply"):
         return repair.review(db,json.loads(body),action=="/repair-apply")
     if action=="/legacy-preview":
-        return preview_legacy(db,body)
+        return preview_legacy(db,body,monitor)
     if action=="/backup":
         return {"document":export(db)}
     if action in ("/preview","/recover"):
-        return recover(db,body,action=="/recover")
+        return recover(db,body,action=="/recover",monitor,ticket)
     raise ValueError("Nieznana operacja")
+
+
+def sqlite_snapshot(source,destination):
+    """Produce a standalone, verified file, including committed WAL pages."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from time import monotonic
+    import os
+    source=Path(source).resolve(strict=True)
+    target=Path(destination).absolute()
+    if target.suffix.lower() not in (".sqlite",".sqlite3",".db"):
+        raise ValueError("Użyj rozszerzenia .sqlite, .sqlite3 lub .db")
+    if any(os.path.lexists(str(target)+suffix) for suffix in ("","-wal","-shm","-journal")):
+        raise FileExistsError("Wybierz nową nazwę kopii")
+    with TemporaryDirectory(dir=target.parent,prefix=".spoolpilot-") as directory:
+        staged=Path(directory)/"snapshot.sqlite"
+        with closing(sqlite3.connect(source.as_uri()+"?mode=ro",uri=True)) as live:
+            deadline=monotonic()+120
+            def check_progress(status,remaining,total):
+                if remaining and monotonic()>deadline:
+                    raise ValueError("Baza jest zajęta. Ponów po zakończeniu zapisu.")
+            with closing(sqlite3.connect(staged)) as copy:
+                live.backup(copy,pages=512,progress=check_progress,sleep=.1)
+                copy.execute("PRAGMA journal_mode=DELETE")
+        with closing(sqlite3.connect(staged.as_uri()+"?mode=ro&immutable=1",uri=True)) as check:
+            tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"reels","jobs","usage","measurements"}.issubset(tables):
+                raise ValueError("Nie rozpoznano bazy SpoolPilot V2")
+            if check.execute("PRAGMA integrity_check").fetchall()!=[("ok",)] or check.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("Niespójna kopia SQLite")
+        def digest(path):
+            h=sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda:stream.read(1024*1024),b""):
+                    h.update(chunk)
+            return h.hexdigest()
+        expected=digest(staged)
+        # Publish only a complete file. os.rename on Windows and link on
+        # POSIX both fail if another writer claimed the destination.
+        if os.name=="nt":
+            os.rename(staged,target)
+        else:
+            staged.chmod(0o600)
+            os.link(staged,target)
+        if digest(target)!=expected:
+            raise ValueError("Błąd weryfikacji zapisanej kopii")
+        return expected
