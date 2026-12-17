@@ -136,7 +136,7 @@ if(mobile){
     clear()
     for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing'),$('#shareTelemetry')]) b.disabled=true
     try{
-      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writable:$('#writable').checked,weighing:$('#weighing').checked,telemetry:$('#shareTelemetry').checked})})
+      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Database':window.databaseEpoch??''},body:JSON.stringify({writable:$('#writable').checked,weighing:$('#weighing').checked,telemetry:$('#shareTelemetry').checked})})
       if(!response.ok) throw Error()
       const data=await response.json()
       if(data.link&&box.open){

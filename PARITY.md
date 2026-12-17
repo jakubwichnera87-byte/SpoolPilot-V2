@@ -10,7 +10,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Synchronizacja | Kontrola wersji, ochrona przed ponownym rozliczeniem i kolejka lokalizacji i ważeń z synchronizacją TLS, odrębne uprawnienia telefonu i obsługa konfliktów lokalizacji | Kolejka pozostałych operacji, scalanie pól, konflikty i odzyskiwanie |
 | Drukarki | Eksperymentalny odczyt MQTT/TLS, status, temperatura, ETA, warstwy i AMS na symulatorze, cztery widżety Androida przez sparowany serwer | Konfiguracja wielu drukarek, FTPS, Cloud, kontrole zależne od uprawnień, weryfikacja sprzętowa |
 | Pliki | Odczyt metadanych G-code i 3MF, wybór płyty, podgląd ścieżek XY warstwy i przejazdów, zmiany narzędzi, rozliczenie warstw i wymian szpul, szacunek strat AMS, przekazanie masy do planera | Obsługa pominiętych obiektów, weryfikacja rozszerzeń G-code, edycja, integracja slicera, transfer do drukarki |
-| Dane | SQLite, częściowa migracja 20.0.3 z podglądem w ustawieniach i weryfikacją kosztów i powiązań szpul, kopia JSON V2 i odtwarzanie z podglądem | Pełna migracja i weryfikacja rzeczywistych kopii, ochrona sekretów |
+| Dane | SQLite, częściowa migracja 20.0.3 z podglądem w ustawieniach i weryfikacją kosztów i powiązań szpul, kopia JSON V2 i odtwarzanie z podglądem i kontrolą kopii obecnej bazy przed zastąpieniem | Pełna migracja i weryfikacja rzeczywistych kopii, ochrona sekretów |
 | Dystrybucja | Kod Python i interfejs PL, motyw systemowy, jasny i ciemny, kompilacja pakietów testowych Windows i Pi w CI | EN, weryfikacja pozostałych motywów, instalacja i aktualizacja Windows 10/11 x64 WebView2, Android 8+ samodzielny i sparowany, widżety na urządzeniu, Pi OS arm64, dokumentacja offline i SHA-256 |
 
 ## Testy przenośności

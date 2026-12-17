@@ -173,3 +173,60 @@ class Recovery(TestCase):
             monitor.connection("offline")
             self.assertTrue(handle(db,"/legacy-preview",sample,monitor)["blocked"])
             self.assertEqual(snapshot(db)["reels"],[])
+
+    def test_replace_checks_entire_target_and_rotates_mobile_identity(self):
+        from telemetry import Monitor
+        from recovery import handle, epoch
+        monitor=Monitor()
+        with closing(connect(":memory:")) as db:
+            identity=prepare(db)
+            change(db,"add",self.reel)
+            with db:
+                db.execute("INSERT INTO mobile_operations VALUES('sample','hash')")
+            view=handle(db,"/preview",self.backup,monitor)
+            safety=handle(db,"/preview",export(db),monitor)
+            request=dict(document=self.backup,target=view["target"],proof=safety["proof"],confirm="ZASTĄP")
+            def apply(**kwargs):
+                return handle(db,"/replace",encode(dict(request,**kwargs)),monitor,view["ticket"])
+            for invalid in [dict(confirm=""),dict(proof=view["proof"]),dict(document=export(db))]:
+                with self.assertRaises(ValueError):
+                    apply(**invalid)
+            with db:
+                db.execute("UPDATE material_details SET memo='edit'")
+            with self.assertRaisesRegex(ValueError,"zmiana danych"):
+                apply()
+            with db:
+                db.execute("UPDATE material_details SET memo='private'")
+                db.execute("""CREATE TEMP TRIGGER fail BEFORE INSERT ON jobs
+                              BEGIN SELECT RAISE(ABORT,'test'); END""")
+            with self.assertRaisesRegex(ValueError,"Nie można"):
+                apply()
+            self.assertEqual(prepare(db),identity)
+            self.assertEqual(epoch(db),"")
+            self.assertEqual(handle(db,"/preview",export(db),monitor)["source"],view["target"])
+            db.execute("DROP TRIGGER fail")
+            self.assertTrue(apply()["restored"])
+            self.assertTrue(epoch(db))
+            self.assertNotEqual(prepare(db),identity)
+            self.assertIsNone(db.execute("SELECT * FROM mobile_operations").fetchone())
+            self.assertEqual(snapshot(db),snapshot(self.db))
+            with self.assertRaises(ValueError):
+                apply()
+
+    def test_active_work_blocks_replacement(self):
+        from telemetry import Monitor
+        from recovery import handle
+        monitor=Monitor()
+        with closing(connect(":memory:")) as source:
+            change(source,"add",self.reel)
+            document=export(source)
+        for expected in ["suszenie","druku LAN"]:
+            view=handle(self.db,"/preview",document,monitor)
+            safety=handle(self.db,"/preview",export(self.db),monitor)
+            request=dict(document=document,target=view["target"],proof=safety["proof"],confirm="ZASTĄP")
+            with self.assertRaisesRegex(ValueError,expected):
+                handle(self.db,"/replace",encode(request),monitor,view["ticket"])
+            if expected=="suszenie":
+                with self.db:
+                    self.db.execute("""INSERT INTO runs(identity,title,phase,layer,layers,percent)
+                                       VALUES('id','task','RUNNING',10,20,50)""")

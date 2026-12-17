@@ -1,4 +1,5 @@
-from contextlib import closing
+from contextlib import closing, nullcontext
+from threading import Lock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -11,6 +12,7 @@ from telemetry import Monitor
 from slices import LIMIT, inspect_file
 from inventory import connect, change, snapshot
 
+admin_lock = Lock()
 monitor = Monitor()
 recorder = None
 phone = None
@@ -60,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/state":
             with closing(connect(DB)) as db:
                 db.execute("BEGIN")
-                return self.reply(snapshot(db))
+                return self.reply(dict(snapshot(db),epoch=recovery.epoch(db)))
         self.send_error(404)
 
     def do_POST(self):
@@ -72,34 +74,46 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length", 0))
             restore = self.path in ("/preview","/recover","/legacy-preview")
-            if not 0 < size <= (LIMIT if upload else recovery.LIMIT if restore else 16384):
+            if not 0 < size <= (LIMIT if upload else 2*recovery.LIMIT+1024 if self.path=="/replace" else recovery.LIMIT if restore else 16384):
                 return self.send_error(413)
             if upload:
                 selected = self.headers.get("X-Plate")
                 plate = int(selected) if selected is not None else None
                 target=int(self.headers.get("X-Layer","1"))
                 return self.reply(inspect_file(self.rfile.read(size),plate,target))
-            if restore or self.path in ("/backup","/repair-preview","/repair-apply"):
-                body = self.rfile.read(size).decode("utf-8-sig")
-                with closing(connect(DB)) as db:
-                    return self.reply(recovery.handle(db,self.path,body,monitor,self.headers.get("X-Preview")))
-            data = json.loads(self.rfile.read(size))
-            if not isinstance(data, dict):
-                raise ValueError("Niepoprawne dane")
-            if phone and self.path == "/invite":
-                return self.reply({"link":phone.access.invite(data.get("writable"),data.get("weighing"),data.get("telemetry"))})
-            if phone and self.path == "/revoke":
-                phone.access.revoke()
-                return self.reply({"ok":True})
-            with closing(connect(DB)) as db:
-                if self.path in ("/ams-preview","/ams-apply"):
-                    return self.reply(feeders.sync(db,monitor,data if self.path=="/ams-apply" else None))
-                if self.path=="/cloud-preview":
-                    return self.reply(cloud.parse(db,data))
-                change(db, self.path[1:], data)
-                self.reply({"ok": True})
+            body = self.rfile.read(size).decode("utf-8-sig")
+            with admin_lock, closing(connect(DB)) as db:
+                if self.headers.get("X-Database","")!=recovery.epoch(db):
+                    raise ValueError("Baza została zastąpiona. Odśwież stronę.")
+                result=self.execute_action(db,body,restore)
+            self.reply(result)
         except (ValueError, RecursionError) as error:
             self.reply({"error": str(error)}, status=400)
+
+
+    def execute_action(self,db,body,restore):
+        if restore or self.path in ("/backup","/repair-preview","/repair-apply","/replace"):
+            rotate=phone is not None and self.path=="/replace"
+            with phone.access.lock if rotate else nullcontext():
+                result=recovery.handle(db,self.path,body,monitor,self.headers.get("X-Preview"))
+                if rotate:
+                    phone.access.revoke()
+                    phone.identity=db.execute("SELECT uuid FROM share_identity").fetchone()[0]
+                return result
+        data=json.loads(body)
+        if not isinstance(data,dict):
+            raise ValueError("Niepoprawne dane")
+        if phone and self.path == "/invite":
+            return {"link":phone.access.invite(data.get("writable"),data.get("weighing"),data.get("telemetry"))}
+        if phone and self.path == "/revoke":
+            phone.access.revoke()
+        elif self.path in ("/ams-preview","/ams-apply"):
+            return feeders.sync(db,monitor,data if self.path=="/ams-apply" else None)
+        elif self.path=="/cloud-preview":
+            return cloud.parse(db,data)
+        else:
+            change(db,self.path[1:],data)
+        return {"ok":True}
 
 
 if __name__ == "__main__":

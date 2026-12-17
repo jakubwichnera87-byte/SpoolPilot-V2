@@ -169,6 +169,15 @@
 <label>Sprawdź własną kopię V2 (do 16 MiB)<input type="file" id="backupFile" accept="application/json"></label>
 <p role="status" id="backupStatus"></p>
 <button class="accent" id="restoreBackup" hidden>Odtwórz w pustej bazie</button>
+<fieldset id="replacePanel" hidden>
+<legend>Zastąp całą bazę lokalną</legend>
+<p id="replaceCurrent"></p>
+<p>Znikną wszystkie obecne wpisy lokalne. Przy odtwarzaniu na serwerze najpierw zsynchronizuj telefony, a po zapisie sparuj je ponownie. Pobierz i zachowaj kopię obecnej bazy.</p>
+<label>Sprawdź kopię obecnej bazy<input type="file" id="safetyFile" accept="application/json"></label>
+<p role="status" id="safetyStatus"></p>
+<label>Wpisz ZASTĄP<input id="replaceConfirm" autocomplete="off"></label>
+<button type="button" disabled id="replaceBackup">Zastąp dane lokalne</button>
+</fieldset>
 </details>
 <details id="repair">
 <summary>Napraw zawyżone zużycie</summary>

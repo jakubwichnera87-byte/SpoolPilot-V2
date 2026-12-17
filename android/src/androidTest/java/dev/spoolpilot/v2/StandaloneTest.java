@@ -151,6 +151,9 @@ public class StandaloneTest {
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
             app.recreate();
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
+            String export="JSON.parse(SpoolPilotMobile.request('/backup','{}',window.databaseEpoch)).document";
+            String original=evaluate(app,export);
+            assertTrue(original.startsWith("\""));
             evaluate(app,"document.querySelector('#batch').click();"+
                 "document.querySelector('#reading').value='466.25';"+
                 "document.querySelector('#confirmScale').click()");
@@ -159,6 +162,18 @@ public class StandaloneTest {
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('466.25 g')");
             evaluate(app,"document.querySelector('#log').click()");
             waitUntil(app,"document.querySelector('#jobs')?.innerText.includes('Pierwszy wydruk')");
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#recovery').open=true;"+
+                "window.loadCopy=(id,text)=>{const t=new DataTransfer();"+
+                "t.items.add(new File([text],'test.json',{type:'application/json'}));"+
+                "const el=document.querySelector(id);el.files=t.files;el.dispatchEvent(new Event('change'))};"+
+                "window.loadCopy('#backupFile',"+original+")");
+            waitUntil(app,"document.querySelector('#replacePanel')?.hidden===false");
+            evaluate(app,"window.loadCopy('#safetyFile',"+export+")");
+            waitUntil(app,"document.querySelector('#safetyStatus')?.innerText.includes('zgodna')");
+            evaluate(app,"window.confirm=()=>true;const word=document.querySelector('#replaceConfirm');"+
+                "word.value='ZASTĄP';word.dispatchEvent(new Event('input'));"+
+                "document.querySelector('#replaceBackup').click()");
+            waitUntil(app,"window.databaseEpoch?.length===32 && document.querySelector('#items')?.innerText.includes('875 g')");
         }
     }
 }

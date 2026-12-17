@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import secrets
 import ssl
-from threading import Lock, Thread
+from threading import RLock, Thread
 from time import monotonic, time_ns
 from datetime import datetime, timezone, timedelta
 
@@ -85,7 +85,7 @@ class Access:
         self.address = address
         self.fingerprint = fingerprint
         self.clock = clock
-        self.lock = Lock()
+        self.lock = RLock()
         self.pending = None
         self.authorized = {}
 
@@ -153,16 +153,21 @@ class PhoneHandler(BaseHTTPRequestHandler):
         elif self.path=="/telemetry" and self.server.access.can_edit(credential,"telemetry"):
             return self.respond(self.server.readings())
         elif self.path=="/inventory" and self.server.access.valid(credential):
-            with closing(connect(self.server.database)) as db:
+            with self.server.access.lock, closing(connect(self.server.database)) as db:
+                db.execute("BEGIN")
+                if (not self.server.access.valid(credential) or
+                        db.execute("SELECT uuid FROM share_identity").fetchone()[0]!=self.server.identity):
+                    return self.respond({},403)
                 weighing=self.server.access.can_edit(credential,"weigh")
                 columns="id,name,material,color,grams,slot,shelf"+(",tare,version" if weighing else "")
                 rows = db.execute(f"""SELECT {columns} FROM reels
                                      WHERE id NOT IN (SELECT reel_id FROM archive) ORDER BY id""")
-                return self.respond({"reels":[dict(row) for row in rows],
+                payload={"reels":[dict(row) for row in rows],
                                      "database":self.server.identity,"weighing":weighing,
                                      "serverMs":time_ns()//1000000,
                                      "printer":self.server.readings() if self.server.access.can_edit(credential,"telemetry") else None,
-                                     "writable":self.server.access.can_edit(credential)})
+                                     "writable":self.server.access.can_edit(credential)}
+            return self.respond(payload)
         elif self.path in ("/shelf","/weigh") and self.server.access.can_edit(credential,self.path[1:]):
             try:
                 length = int(self.headers.get("Content-Length",0))

@@ -165,7 +165,16 @@ Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje za
 3. Na komputerze uruchom serwer z nową ścieżką bazy, np. `SPOOL_DB="$HOME/proba-odzyskania.sqlite" python3 server.py` w Bash. Na Androidzie użyj czystej instalacji na urządzeniu testowym. Wskaż kopię i wybierz „Odtwórz w pustej bazie”. Program ponownie sprawdzi pustą bazę przed zapisem. Nie kasuj dotychczasowych danych w celu zwolnienia miejsca na import.
 4. Porównaj szpule, powiązania, ceny, historię i ostatnie pomiary z oryginałem. Sprawdź stan minutników na urządzeniu, ponieważ kopia zawiera też cykle będące w toku. Po odtworzeniu utwórz nowe powiązanie telefonu z nową bazą.
 
-Podgląd importu wskazuje bazę docelową, liczbę aktywnych szpul, ich łączną masę netto, ulubione wydruki, otwarte zakupy oraz niezakończone zadania LAN. Przy włączonym monitorze LAN odtworzenie i import z 20.0.3 wymagają świeżego raportu gotowości lub zakończenia. Rozłączenie w czasie druku nie usuwa blokady. Po ponownym połączeniu poczekaj na końcowy stan i ponownie wybierz plik. Zmiana stanu drukarki po otwarciu podglądu może wymagać powtórnej weryfikacji. Nadal obowiązuje wymóg pustej bazy docelowej.
+Podgląd importu wskazuje bazę docelową, liczbę aktywnych szpul, ich łączną masę netto, ulubione wydruki, otwarte zakupy oraz niezakończone zadania LAN. Przy włączonym monitorze LAN odtworzenie i import z 20.0.3 wymagają świeżego raportu gotowości lub zakończenia. Rozłączenie w czasie druku nie usuwa blokady. Po ponownym połączeniu poczekaj na końcowy stan i ponownie wybierz plik. Zmiana stanu drukarki po otwarciu podglądu może wymagać powtórnej weryfikacji. Import 20.0.3 wymaga pustej bazy docelowej.
+
+### Zastąpienie używanej bazy kopią V2
+
+Zakończ suszenie i rozlicz zadania. Używaj jednej instancji serwera dla danego pliku. Zsynchronizuj wszystkie telefony. Serwer nie widzi oczekujących zmian na odłączonym urządzeniu. Zapisz kopię JSON bieżących danych i zachowaj ją osobno.
+
+1. Wskaż kopię V2, którą chcesz odtworzyć. Sprawdź cel i porównaj podsumowania. Na Androidzie operacja dotyczy lokalnej bazy telefonu. Kolejka zdalna pozostaje oddzielna.
+2. W sekcji „Zastąp całą bazę lokalną” wskaż zapisaną kopię obecnej bazy. Aplikacja porównuje zawartość tabel i numerację z bieżącym stanem.
+3. Wpisz „ZASTĄP” i potwierdź. Cała dotychczasowa zawartość zostanie zastąpiona w jednej transakcji. Po zmianie danych powtórz podgląd i zachowaj aktualną kopię.
+4. Odśwież inne otwarte karty i sprawdź znaną masę, najnowszy wydruk i przypisania. Serwer odwołuje zaproszenia i sesje oraz zmienia identyfikator bazy. Sparuj telefony ponownie. Nie usuwaj kopii zabezpieczającej do końca weryfikacji.
 
 ### Kopia całej bazy na komputerze lub Pi
 

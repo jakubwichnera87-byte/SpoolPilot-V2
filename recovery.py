@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import math
+import hmac
+import secrets
 import sqlite3
 import maintenance
 import feeders
@@ -38,15 +40,35 @@ def encode(value):
     return json.dumps(value,ensure_ascii=True,allow_nan=False,separators=(",",":"))
 
 
+_proof_key = secrets.token_bytes(32)
+
+
+def contents(db):
+    tables = {name:[list(row) for row in db.execute(f"SELECT * FROM {name} ORDER BY rowid")]
+              for name in TABLES}
+    seq = {key:value for key,value in db.execute("SELECT name,seq FROM sqlite_sequence ORDER BY name")
+           if key in SEQUENCES and value}
+    return dict(tables=tables,sequence=seq)
+
+
+def fingerprint(db):
+    return sha256(encode(contents(db)).encode()).hexdigest()
+
+
+def epoch(db):
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='restore_epoch'").fetchone():
+        return db.execute("SELECT token FROM restore_epoch").fetchone()[0]
+    return ""
+
+
+def proof(digest):
+    return hmac.digest(_proof_key,digest.encode(),"sha256").hex()
+
+
 def export(db):
     with db:
         db.execute("BEGIN")
-        tables = {name:[list(row) for row in db.execute(f"SELECT * FROM {name} ORDER BY rowid")]
-                  for name in TABLES}
-        seq = {key:value for key,value in db.execute("SELECT name,seq FROM sqlite_sequence")
-               if key in SEQUENCES}
-        content = encode(dict(created=datetime.now(timezone.utc).isoformat(),
-                              tables=tables,sequence=seq))
+        content = encode(dict(created=datetime.now(timezone.utc).isoformat(),**contents(db)))
     document = encode(dict(format=FORMAT,sha256=sha256(content.encode()).hexdigest(),content=content))
     if len(document)>LIMIT:
         raise ValueError("Kopia przekracza 16 MiB. Zachowaj plik SQLite po zamknięciu serwera.")
@@ -126,7 +148,26 @@ def summary(db):
                 unfinished=db.execute("SELECT count(*) FROM runs WHERE finished IS NULL").fetchone()[0])
 
 
-def recover(db, document, apply=False,monitor=None,ticket=None):
+def obstacle(db):
+    if db.execute("SELECT 1 FROM runs WHERE finished IS NULL").fetchone():
+        return "Poczekaj na zapis zakończenia druku LAN."
+    if db.execute("SELECT 1 FROM drying WHERE status='running'").fetchone():
+        return "Zakończ aktywne suszenie przed zastąpieniem danych."
+
+
+def replace_contents(db,data):
+    for table in reversed(TABLES):
+        db.execute(f"DELETE FROM {table}")
+    populate(db,data)
+    db.execute("CREATE TABLE IF NOT EXISTS restore_epoch(token TEXT NOT NULL)")
+    db.execute("DELETE FROM restore_epoch")
+    db.execute("INSERT INTO restore_epoch VALUES(lower(hex(randomblob(16))))")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='share_identity'").fetchone():
+        db.execute("UPDATE share_identity SET uuid=lower(hex(randomblob(16)))")
+        db.execute("DELETE FROM mobile_operations")
+
+
+def recover(db, document, apply=False,monitor=None,ticket=None,replacement=None):
     data = decode(document)
     try:
         with closing(connect(":memory:")) as test:
@@ -134,11 +175,26 @@ def recover(db, document, apply=False,monitor=None,ticket=None):
                 populate(test,data)
                 backup=repair.fingerprint(test)
                 details=summary(test)
+                source=fingerprint(test)
+                blank=empty(test)
         window=monitor.restore_window(document,ticket,apply) if monitor else nullcontext({})
         with db:
             db.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
             ready = empty(db)
-            if apply:
+            target=fingerprint(db)
+            current=summary(db)
+            reason=obstacle(db)
+            if blank or source==target:
+                reason="Pusta lub identyczna kopia. Dostępny tylko podgląd."
+            if apply and replacement is not None:
+                if ready or reason:
+                    raise ValueError(reason or "Baza jest pusta")
+                if replacement.get("confirm")!="ZASTĄP" or replacement.get("target")!=target:
+                    raise ValueError("Brak potwierdzenia lub zmiana danych. Ponów podgląd.")
+                if replacement.get("proof")!=proof(target):
+                    raise ValueError("Sprawdź zapisaną kopię obecnej bazy.")
+                replace_contents(db,data)
+            elif apply:
                 if not ready:
                     raise ValueError("Odtwarzanie wymaga nowej, pustej bazy V2")
                 populate(db,data)
@@ -147,7 +203,8 @@ def recover(db, document, apply=False,monitor=None,ticket=None):
                 if apply:
                     db.commit()
         tables = data["tables"]
-        return dict(**guard,details=details,backup=backup,created=data["created"],empty=ready,restored=apply,
+        return dict(**guard,target=target,source=source,proof=proof(source),current=current,
+                    obstacle=reason,details=details,backup=backup,created=data["created"],empty=ready,restored=apply,
                     counts={k:len(tables[k]) for k in ("reels","archive","jobs","drying","shopping",*maintenance.TABLES,*capture.TABLES)})
     except (sqlite3.Error,OverflowError,UnicodeError) as exc:
         raise ValueError("Nie można odtworzyć danych V2") from exc
@@ -181,8 +238,20 @@ def handle(db, action, body,monitor=None,ticket=None):
         return preview_legacy(db,body,monitor)
     if action=="/backup":
         return {"document":export(db)}
+    if action=="/replace":
+        request=json.loads(body)
+        if not isinstance(request,dict):
+            raise ValueError("Brak danych odtwarzania")
+        document=request.get("document")
+        if monitor is None and (not isinstance(document,str) or
+                request.get("ticket")!=proof("local:"+document)):
+            raise ValueError("Ponów podgląd wybranej kopii.")
+        return recover(db,document,True,monitor,ticket,request)
     if action in ("/preview","/recover"):
-        return recover(db,body,action=="/recover",monitor,ticket)
+        result=recover(db,body,action=="/recover",monitor,ticket)
+        if monitor is None and action=="/preview":
+            result["ticket"]=proof("local:"+body)
+        return result
     raise ValueError("Nieznana operacja")
 
 

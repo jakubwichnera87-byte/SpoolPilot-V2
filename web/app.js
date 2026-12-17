@@ -7,8 +7,11 @@ import {calibrateCore,repeatBatch,estimate,gramsPerMeter,plan,refill} from './pl
 import {analyze, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
 async function api(path,options){
-  if(!mobile) return fetch(path,options)
-  const data=JSON.parse(mobile.request(path,options?.body??'{}'))
+  if(!mobile){
+    if(options?.method==='POST') options.headers['X-Database']=window.databaseEpoch??''
+    return fetch(path,options)
+  }
+  const data=JSON.parse(mobile.request(path,options?.body??'{}',window.databaseEpoch??''))
   return {ok:!data.error,json:async()=>data}
 }
 const $ = s => document.querySelector(s)
@@ -378,6 +381,8 @@ async function refresh(){
     const response = await api('/state')
     if(!response.ok) throw Error()
     const state=await response.json()
+    window.databaseEpoch??=state.epoch
+    if(window.databaseEpoch!==state.epoch) return location.reload()
     ;({reels,jobs} = state)
     dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
     supply.draw(state)

@@ -24,7 +24,7 @@ export function repair(request){
     const ticket=revision
     editor.hidden=true
     try{
-      const data=window.SpoolPilotMobile?JSON.parse(window.SpoolPilotMobile.request('/state','{}')):
+      const data=window.SpoolPilotMobile?JSON.parse(window.SpoolPilotMobile.request('/state','{}',window.databaseEpoch??'')):
         await (await fetch('/state')).json()
       if(ticket!==revision) return
       if(data.error) throw Error(data.error)

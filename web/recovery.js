@@ -16,9 +16,9 @@ function summary(d){
 }
 
 async function request(action,body='{}',ticket){
-  const headers={'Content-Type':'application/json'}
+  const headers={'Content-Type':'application/json','X-Database':window.databaseEpoch??''}
   if(ticket) headers['X-Preview']=ticket
-  const data=mobile?JSON.parse(mobile.request(action,body)):
+  const data=mobile?JSON.parse(mobile.request(action,body,window.databaseEpoch??'')):
     await (await fetch(action,{method:'POST',headers,body})).json()
   if(data.error) throw Error(data.error)
   return data
@@ -36,14 +36,51 @@ $('#backup').onclick=async()=>{
       a.click()
       setTimeout(()=>URL.revokeObjectURL(a.href),1000)
     }
-    status.textContent='Sprawdź zapisany plik w podglądzie poniżej.'
+    if(!preview?.target) status.textContent='Sprawdź zapisany plik w podglądzie poniżej.'
   }catch(e){status.textContent=e.message}
   finally{$('#backup').disabled=false}
+}
+
+const panel=$('#replacePanel'), safety=$('#safetyFile'), safetyStatus=$('#safetyStatus')
+const word=$('#replaceConfirm'), replace=$('#replaceBackup')
+word.oninput=()=>{replace.disabled=!preview?.proof||word.value!=='ZASTĄP'}
+safety.onchange=async()=>{
+  const selected=safety.files[0], candidate=preview
+  if(!candidate?.target) return
+  candidate.proof=null
+  word.value=safetyStatus.textContent=''
+  replace.disabled=true
+  if(!selected) return
+  try{
+    safety.disabled=true
+    if(selected.size>16*1024*1024) throw Error('Limit kopii to 16 MiB.')
+    const verified=await request('/preview',await selected.text())
+    if(candidate!==preview) return
+    if(verified.target!==candidate.target||verified.ticket===null)
+      throw Error('Zmieniły się dane lub stan drukarki. Ponów podgląd.')
+    if(verified.source!==candidate.target) throw Error('Plik nie odpowiada obecnej bazie.')
+    candidate.proof=verified.proof
+    safetyStatus.textContent='Kopia obecnej bazy zgodna.'
+    word.oninput()
+  }catch(e){if(candidate===preview) safetyStatus.textContent=e.message}
+  finally{safety.disabled=false;safety.value=''}
+}
+replace.onclick=async()=>{
+  if(!preview?.proof||word.value!=='ZASTĄP'||!confirm(mobile?'Zastąpić całą lokalną bazę telefonu wybraną kopią?':'Zastąpić wszystkie dane serwera wybraną kopią i odłączyć telefony?')) return
+  try{
+    replace.disabled=safety.disabled=file.disabled=true
+    const {text:document,target,proof,ticket}=preview
+    const result=await request('/replace',JSON.stringify({document,target,proof,ticket,confirm:word.value}),ticket)
+    if(result.restored) location.reload()
+  }catch(e){status.textContent=e.message;panel.hidden=true;preview=null}
+  finally{safety.disabled=file.disabled=false}
 }
 
 file.onchange=async()=>{
   const selected=file.files[0]
   preview=null
+  panel.hidden=replace.disabled=true
+  word.value=safetyStatus.textContent=''
   setBackup(null)
   apply.hidden=true
   status.textContent=''
@@ -52,16 +89,20 @@ file.onchange=async()=>{
     if(selected.size>16*1024*1024) throw Error('Limit kopii to 16 MiB.')
     file.disabled=true
     const text=await selected.text()
-    const {counts:c,created,empty,backup,details,blocked,ticket}=await request('/preview',text)
+    const {counts:c,created,empty,backup,details,blocked,ticket,target,current,obstacle}=await request('/preview',text)
     setBackup(backup)
     status.textContent=[new Date(created).toLocaleString('pl-PL'),summary(details),
       'Szpule: '+c.reels+' (archiwum: '+c.archive+')','Wydruki: '+c.jobs,'Cykle: '+c.drying,
       'Pozycje zakupowe z historią: '+c.shopping,'Zadania LAN: '+c.runs,'Odczyty zmian podajników: '+c.feed_events,
       'Drukarki w serwisie: '+c.equipment,'Zadania: '+c.schedules,'Wpisy serwisu: '+c.service_log,
-      blocked||(empty?'Możesz odtworzyć tę kopię.':'Baza była już używana. Dostępny tylko podgląd.')].join(' · ')
+      blocked||(empty?'Możesz odtworzyć tę kopię.':obstacle||'Kopia różni się od bieżących danych.')].join(' · ')
     if(empty&&!blocked){
       preview={text,ticket}
       apply.hidden=false
+    }else if(!blocked&&!obstacle){
+      preview={text,ticket,target}
+      $('#replaceCurrent').textContent='Przed zmianą · '+summary(current)
+      panel.hidden=false
     }
   }catch(e){status.textContent=e.message}
   finally{file.disabled=false;file.value=''}

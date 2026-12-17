@@ -99,3 +99,19 @@ class MobileStore(TestCase):
         self.assertEqual(json.loads(read_model(file,-1))["plates"],[1,2])
         self.assertEqual(json.loads(read_model(file,2))["grams"],45.55)
         self.assertIn("error",json.loads(read_model(file,3)))
+
+    def test_local_replacement_needs_preview_and_refresh(self):
+        self.call("/add",name="Rolka",material="PLA",grams=1000,color="#112233",price="65",tare=170)
+        doc=self.call("/backup")["document"]
+        self.call("/job",id=1,version=1,title="Uchwyt",grams=125,wh=0,rate=1,request_id="mobile")
+        safety=self.call("/backup")["document"]
+        preview=json.loads(request(self.path,"/preview",doc))
+        verified=json.loads(request(self.path,"/preview",safety))
+        args=dict(document=doc,confirm="ZASTĄP",target=preview["target"],proof=verified["proof"])
+        self.assertIn("error",self.call("/replace",ticket=verified["ticket"],**args))
+        self.assertTrue(self.call("/replace",ticket=preview["ticket"],**args)["restored"])
+        state=self.call("/state")
+        self.assertEqual(state["reels"][0]["grams"],1000)
+        self.assertEqual(state["jobs"],[])
+        self.assertIn("error",self.call("/archive",id=1,version=1))
+        self.assertTrue(json.loads(request(self.path,"/archive",'{"id":1,"version":1}',state["epoch"]))["ok"])

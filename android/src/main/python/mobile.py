@@ -2,6 +2,7 @@
 from contextlib import closing
 import json
 import sqlite3
+from threading import Lock
 import recovery
 import cloud
 from workshop import ACTIONS
@@ -10,19 +11,25 @@ import maintenance
 from inventory import connect, change, snapshot
 
 
-def request(path, action, body):
+_local_lock=Lock()
+
+
+def request(path, action, body, epoch=""):
     try:
-        if action in ("/backup","/preview","/recover","/legacy-preview"):
-            with closing(connect(path)) as db:
+        with _local_lock, closing(connect(path)) as db:
+            if action!="/state" and epoch!=recovery.epoch(db):
+                raise ValueError("Baza została zastąpiona. Odśwież stronę.")
+            if action in ("/backup","/preview","/recover","/legacy-preview","/replace"):
+                if len(body)>2*recovery.LIMIT+1024:
+                    raise ValueError("Za duże zapytanie")
                 return json.dumps(recovery.handle(db,action,body))
-        if len(body)>16384:
-            raise ValueError("Za duże zapytanie")
-        with closing(connect(path)) as db:
+            if len(body)>16384:
+                raise ValueError("Za duże zapytanie")
             if action in ("/repair-preview","/repair-apply"):
                 return json.dumps(recovery.handle(db,action,body))
             if action=="/state":
                 db.execute("BEGIN")
-                return json.dumps(snapshot(db))
+                return json.dumps(dict(snapshot(db),epoch=recovery.epoch(db)))
             if action=="/cloud-preview":
                 return json.dumps(cloud.parse(db,json.loads(body)))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/add","/edit","/archive","/restore","/delete",

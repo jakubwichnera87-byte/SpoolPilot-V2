@@ -504,6 +504,50 @@ G1 E400"""
     p.locator("#repairStatus").filter(has_text="Zapisano naprawę").wait_for()
     p.click("#log")
     p.locator("#jobs article").filter(has_text="Druk LAN").filter(has_text="46.9 g").wait_for()
+    from contextlib import closing
+    from types import SimpleNamespace
+    from pairing import Access, prepare
+    server.monitor=server.Monitor()
+    server.DB=tmp+'/replace.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        identity=prepare(db)
+        server.change(db,'add',dict(name='Temporary',material='PLA',grams=100,price=60,
+                                    color='#123456',tare=100,density=1.24,diameter=1.75))
+    access=Access('127.0.0.1:8443','a'*64)
+    old=access.exchange(access.invite().split('/')[-1])
+    pending=access.invite().split('/')[-1]
+    server.phone=SimpleNamespace(identity=identity,access=access)
+    p.reload()
+    p.locator('#items article').filter(has_text='Temporary').first.wait_for()
+    p.click('#settings')
+    p.click('#recovery summary')
+    p.set_input_files('#backupFile',backup)
+    p.locator('#replacePanel').wait_for()
+    p.set_input_files('#safetyFile',backup)
+    p.locator('#safetyStatus').filter(has_text='nie odpowiada').wait_for()
+    p.fill('#replaceConfirm','ZASTĄP')
+    assert p.is_disabled('#replaceBackup')
+    with p.expect_download() as downloaded:
+        p.click('#backup')
+    p.set_input_files('#safetyFile',dict(name="safe.json",mimeType="application/json",
+                                        buffer=downloaded.value.path().read_bytes()))
+    p.locator('#safetyStatus').filter(has_text='zgodna').wait_for()
+    assert p.is_disabled('#replaceBackup')
+    p.fill('#replaceConfirm','ZASTĄP')
+    p.once('dialog',lambda dialog:dialog.accept())
+    with p.expect_navigation():
+        p.click('#replaceBackup')
+    p.locator('#items article').first.wait_for()
+    assert p.locator('#items article').count()==4
+    assert not access.valid(old) and not access.exchange(pending)
+    assert server.phone.identity!=identity
+    stale=p.evaluate("""async()=>await (await fetch('/archive',{method:'POST',
+        headers:{'Content-Type':'application/json'},body:'{"id":1,"version":1}'})).json()""")
+    assert 'Odśwież' in stale['error']
+    p.click('#settings')
+    p.click('#recovery summary')
+    with p.expect_download():
+        p.click('#backup')
     assert not errors, errors
     browser.close()
     http.shutdown()

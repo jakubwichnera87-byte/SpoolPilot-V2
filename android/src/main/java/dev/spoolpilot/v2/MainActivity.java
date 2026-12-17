@@ -41,9 +41,9 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String request(String action, String body) {
+        public String request(String action, String body, String epoch) {
             String db = new File(getFilesDir(),"inventory.sqlite").getAbsolutePath();
-            return Python.getInstance().getModule("mobile").callAttr("request",db,action,body).toString();
+            return Python.getInstance().getModule("mobile").callAttr("request",db,action,body,epoch).toString();
         }
 
         @JavascriptInterface
