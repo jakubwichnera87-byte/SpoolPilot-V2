@@ -77,6 +77,12 @@ if __name__=="__main__":
         command = install(package,work)
         try:
             exercise(command,work)
+            if os.name=="nt":
+                launcher=command[0].parent/"SpoolPilotDesktop.exe"
+                env=dict(os.environ,SPOOL_DB=str(work/"test.sqlite"))
+                env.pop("SPOOL_HOST",None)
+                subprocess.run([launcher,"--verify"],env=env,cwd=work,timeout=80,check=True)
+                print("Verified installed WebView2 inventory and history")
         finally:
             if os.name=="nt":
                 uninstall = command[0].parent/"unins000.exe"

@@ -23,6 +23,8 @@ def windows(work):
         "--specpath",work,"--workpath",work/"build","--distpath",OUT,
         "--name","SpoolPilot-V2","--add-data",str(ROOT/"web")+":web",
         "--copy-metadata","paho-mqtt",ROOT/"server.py")
+    run("dotnet","build",ROOT/"desktop/SpoolPilotDesktop.csproj","-c","Release",
+        "-o",OUT/"SpoolPilot-V2")
     compiler = shutil.which("iscc") or Path(os.environ["ProgramFiles(x86)"])/"Inno Setup 6"/"ISCC.exe"
     run(compiler,"/Qp",ROOT/"packaging_tools/windows.iss")
     return OUT/"SpoolPilot-V2-Dev-Windows-x64.exe"

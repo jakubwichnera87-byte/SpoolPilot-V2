@@ -119,6 +119,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="SpoolPilot V2")
+    parser.add_argument("--desktop",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("--browser",action="store_true",help="Open the local dashboard")
     parser.add_argument("--port",type=int,default=8090)
     parser.add_argument("--share",metavar="PRIVATE_IP")
@@ -155,6 +156,15 @@ if __name__ == "__main__":
             if args.browser:
                 import webbrowser
                 webbrowser.open(url)
+            if args.desktop:
+                import sys
+                from threading import Thread
+                def parent_lifetime():
+                    try:
+                        sys.stdin.buffer.read(1)
+                    finally:
+                        server.shutdown()
+                Thread(target=parent_lifetime,daemon=True).start()
             server.serve_forever()
         finally:
             if phone:

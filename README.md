@@ -122,7 +122,7 @@ GitHub Actions przechowuje artefakty rozwojowe przez siedem dni. Pobierz archiwu
 
 ### Windows x64
 
-Sprawdź plik przez `Get-FileHash .\SpoolPilot-V2-Dev-Windows-x64.exe`. Instalator działa na koncie użytkownika. Skrót w menu Start otwiera okno konsoli i domyślną przeglądarkę. Zakończ serwer przez Ctrl+C przed aktualizacją lub odinstalowaniem. Ta wersja wymaga przeglądarki. Dane są w profilu użytkownika poza katalogiem instalacji.
+Sprawdź plik przez `Get-FileHash .\SpoolPilot-V2-Dev-Windows-x64.exe`. Instalator działa na koncie użytkownika. Skrót w menu Start uruchamia SpoolPilotDesktop.exe. Okno wymaga .NET Framework 4.8 i Microsoft Edge WebView2 Runtime. Serwer lokalny używa portu 8090 i kończy pracę przy zamknięciu okna. Przed aktualizacją lub odinstalowaniem zamknij aplikację. Do pracy z monitorem LAN, udostępnianiem telefonu lub bez WebView2 użyj w terminalu `SpoolPilot-V2.exe --browser` z odpowiednimi opcjami. Zakończ ten serwer przez Ctrl+C. Dane są w profilu użytkownika poza katalogiem instalacji.
 
 ### Raspberry Pi OS 64-bit
 

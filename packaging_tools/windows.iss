@@ -11,7 +11,7 @@ OutputDir=..\dist
 OutputBaseFilename=SpoolPilot-V2-Dev-Windows-x64
 Compression=lzma2
 SolidCompression=yes
-UninstallDisplayIcon={app}\SpoolPilot-V2.exe
+UninstallDisplayIcon={app}\SpoolPilotDesktop.exe
 DisableProgramGroupPage=yes
 CloseApplications=no
 
@@ -21,7 +21,7 @@ Source: "..\README.md"; DestDir: "{app}"
 Source: "..\PARITY.md"; DestDir: "{app}"
 
 [Icons]
-Name: "{group}\SpoolPilot V2 Development"; Filename: "{app}\SpoolPilot-V2.exe"; Parameters: "--browser"
+Name: "{group}\SpoolPilot V2 Development"; Filename: "{app}\SpoolPilotDesktop.exe"
 
 [Run]
-Filename: "{app}\SpoolPilot-V2.exe"; Parameters: "--browser"; Description: "Open SpoolPilot V2"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SpoolPilotDesktop.exe"; Description: "Open SpoolPilot V2"; Flags: nowait postinstall skipifsilent
