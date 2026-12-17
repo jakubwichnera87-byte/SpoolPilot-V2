@@ -11,7 +11,8 @@ monitor = Monitor()
 phone = None
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
-FILES = {"/labels.js": ("labels.js","text/javascript"), "/qr.mjs": ("qr.mjs","text/javascript"),
+FILES = {"/workshop.js": ("workshop.js","text/javascript"),
+         "/labels.js": ("labels.js","text/javascript"), "/qr.mjs": ("qr.mjs","text/javascript"),
          "/pairing.js": ("pairing.js","text/javascript"),"/slices.js": ("slices.js","text/javascript"),
          "/live.js": ("live.js","text/javascript"), "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/planner.mjs": ("planner.mjs", "text/javascript"),

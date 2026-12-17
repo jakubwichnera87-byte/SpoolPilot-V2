@@ -42,10 +42,10 @@ def date(value):
 def build(db, data):
     if not isinstance(data, dict) or not ("spools" in data or "prints" in data):
         raise ValueError("Brak sekcji spools lub prints")
-    report = dict(active=0, archived=0, prints=0, slots=0, missing_price=0,
+    report = dict(drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
-                      "slots","printers_list","app_name","version","exported_at"}))
+                      "slots","printers_list","shopping_items","drying_logs","app_name","version","exported_at"}))
     slots = {}
     for slot in rows(data, "slots"):
         if slot.get("spool_id") is None:
@@ -60,6 +60,7 @@ def build(db, data):
         slots[key] = title
     labels = {}
     originals = {}
+    reel_ids = {}
     for section in ("spools", "archived_spools"):
         for reel in rows(data,section):
             key = identity(reel.get("id"))
@@ -88,6 +89,7 @@ def build(db, data):
                            tare=reel.get("core_weight",0))
             change(db,"add",payload)
             rid = db.execute("SELECT MAX(id) FROM reels").fetchone()[0]
+            reel_ids[key] = rid
             labels[key] = f"SP-{rid} · {name} · {payload['material']}"
             if inactive:
                 change(db,"archive",dict(id=rid,version=1))
@@ -97,6 +99,29 @@ def build(db, data):
     printers = {identity(p.get("id")):p.get("name") for p in rows(data,"printers_list")}
     seen = set()
     with db:
+        for log in rows(data,"drying_logs"):
+            key = log.get("spool_id")
+            end = date(log.get("dried_at"))
+            if key not in reel_ids or not end:
+                report["skipped_supply"] += 1
+                continue
+            minutes = number(log,"duration_hours",60,1,10080)
+            temp = number(log,"temp_c",10,1,3000)/10
+            ended = int(datetime.fromisoformat(end).timestamp())
+            db.execute("""INSERT INTO drying(reel_id,label,started,minutes,temperature,status,ended)
+                       VALUES(?,?,?,?,?,'finished',?)""",
+                       (reel_ids[key],labels[key].split(" · ",1)[1],ended-minutes*60,minutes,temp,ended))
+            report["drying"] += 1
+        for order in rows(data,"shopping_items"):
+            source = reel_ids.get(order.get("source_spool_id"))
+            if not source:
+                report["skipped_supply"] += 1
+                continue
+            qty = number(order,"qty",1,1,1000)
+            db.execute("""INSERT INTO shopping(source,name,material,color,price,tare,grams,quantity,refill)
+                       SELECT id,name,material,color,price,tare,NULL,?,? FROM reels WHERE id=?""",
+                       (qty,int(order.get("refill") is True),source))
+            report["shopping"] += 1
         for job in rows(data,"prints"):
             key = identity(job.get("id"))
             if key in seen:

@@ -54,7 +54,7 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 - `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
 - `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
 - `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
-- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS, historia suszenia, zakupy, ustawienia i serwis.
+- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS, ustawienia i serwis.
 
 Archiwizacja zwalnia podajnik. Zaznacz „Pokaż archiwum”, aby przywrócić szpulę. Po przywróceniu wybierz podajnik ponownie.
 
@@ -115,3 +115,13 @@ Przefiltruj magazyn do 100 szpul i rozwiń „Etykiety i odczyt QR”. Wybierz A
 Kod zawiera identyfikator szpuli w bieżącej bazie, np. `SP-1`. Odczyt zdjęcia lub wpisanie pełnego identyfikatora w wyszukiwarkę ustawia dokładny filtr. Po imporcie z innej wersji lub przełączeniu magazynu sprawdź zgodność identyfikatorów. Numer lokalny może odnosić się do innej szpuli w innej bazie.
 
 Grafika i dekodowanie działają lokalnie. Plik `web/qr.mjs` zawiera qrcode-generator 2.0.4 (MIT) i jsQR 1.4.0 (Apache 2.0) wraz z licencjami. Odtworzenie pakietu wymaga `npm ci` oraz `node build.mjs` w katalogu `packaging_tools/qr`. Skrypt `python3 check_labels.py` używa Playwright i PyMuPDF do sprawdzenia wymiarów i liczby stron wydruku.
+
+## Zakupy i suszenie
+
+Rozwiń „Zakupy i suszenie” na karcie szpuli. Wpisz masę netto pojedynczego opakowania i liczbę sztuk. Zaznacz, czy kupujesz wkład. W panelu nad magazynem sprawdzisz łączny zapas aktywnych szpul każdego materiału względem wpisanego progu. Lista zakupów jest lokalna. Żadne zamówienie nie trafia do sklepu.
+
+Przy odbiorze podaj rzeczywistą liczbę opakowań, masę jednej sztuki, cenę za kg, tarę i lokalizację. Każde odebrane opakowanie tworzy oddzielną szpulę bez przypisania do podajnika. Reszta pozostaje na liście. Przy wkładach uzupełnij tarę użytej szpuli. Jednorazowo przyjmiesz maksymalnie 100 sztuk.
+
+Minutnik przechowuje godzinę rozpoczęcia, planowany czas i wpisaną temperaturę. Przed włączeniem suszarki sprawdź instrukcje producentów urządzenia, filamentu i szpuli. Minutnik służy wyłącznie do ewidencji. Po upływie czasu sprawdź urządzenie i potwierdź zakończenie lub anuluj cykl. Aplikacja nie wysyła powiadomień w tle.
+
+Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje zakupowe z rozpoznanym źródłem. Dla cykli pole `dried_at` traktowane jest jako czas zakończenia. Pozycje bez powiązania i cykle bez daty trafiają do licznika `skipped_supply`. Sprawdź rodzaj opakowania i podaj masę netto przy odbiorze importowanej pozycji.

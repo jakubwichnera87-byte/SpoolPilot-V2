@@ -50,3 +50,16 @@ class Migration(TestCase):
         with self.assertRaises(ValueError):
             migrate(self.source,self.target)
         self.assertFalse(self.target.exists())
+
+    def test_supply_links(self):
+        self.data["drying_logs"] = [dict(spool_id=-5,dried_at="2025-01-03T00:00:00Z",
+                                         duration_hours=2.5,temp_c=45)]
+        self.data["shopping_items"] = [dict(source_spool_id=-5,qty=3),dict(source_spool_id=456,qty=4)]
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["drying"],report["shopping"],report["skipped_supply"]),(1,1,1))
+        with closing(connect(self.target)) as db:
+            state=snapshot(db)
+            self.assertEqual(state["drying"][0]["minutes"],150)
+            self.assertEqual(state["shopping"][0]["quantity"],3)
+            self.assertEqual(state["shopping"][0]["source"],state["drying"][0]["reel_id"])

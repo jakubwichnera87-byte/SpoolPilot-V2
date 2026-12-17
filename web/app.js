@@ -1,3 +1,4 @@
+import {workshop} from './workshop.js'
 import {labels} from './labels.js'
 import {estimate,gramsPerMeter,plan} from './planner.mjs'
 import {analyze, cost, timestamp, exportCSV} from './analysis.mjs'
@@ -8,7 +9,7 @@ async function api(path,options){
   return {ok:!data.error,json:async()=>data}
 }
 const $ = s => document.querySelector(s)
-const form = $('form'), modal = $('dialog'), fields = form.elements
+const form = $('dialog form'), modal = $('dialog'), fields = form.elements
 let reels = [], jobs = [], action, current
 const money = cents => (cents / 100).toLocaleString('pl-PL', {style:'currency',currency:'PLN'})
 const sum = (rows, fn) => rows.reduce((a,r) => a+fn(r),0)
@@ -21,6 +22,7 @@ function node(tag, value) {
   return el
 }
 
+const supply=workshop(api,refresh)
 const selectedReels=new Set()
 function options(){
   return {need:$('#need').valueAsNumber, unit:$('#unit').value,
@@ -90,6 +92,7 @@ function draw() {
     }
     if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',r.material+' · '+r.name),node('p',r.grams+' g'))
     card.append(toggle)
+    supply.tools(card,r)
     $('#items').append(card)
   }
   drawHistory()
@@ -149,7 +152,9 @@ async function refresh(){
   try {
     const response = await api('/state')
     if(!response.ok) throw Error()
-    ;({reels,jobs} = await response.json())
+    const state=await response.json()
+    ;({reels,jobs} = state)
+    supply.draw(state)
     const machine=$('#machine'), selected=machine.value
     const names=[...new Set(jobs.map(j=>j.printer).filter(Boolean))].sort()
     machine.replaceChildren(new Option('Wszystkie',''),...names.map(n=>new Option(n,n)))

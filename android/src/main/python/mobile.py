@@ -2,6 +2,7 @@
 from contextlib import closing
 import json
 import sqlite3
+from workshop import ACTIONS
 
 from inventory import connect, change, snapshot
 
@@ -14,7 +15,7 @@ def request(path, action, body):
             if action=="/state":
                 db.execute("BEGIN")
                 return json.dumps(snapshot(db))
-            if action not in ("/add","/edit","/archive","/restore","/delete",
+            if action[1:] not in ACTIONS and action not in ("/add","/edit","/archive","/restore","/delete",
                               "/job","/correct","/annotate"):
                 raise ValueError("Nieznane działanie")
             data = json.loads(body)

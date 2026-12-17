@@ -1,4 +1,5 @@
 import sqlite3
+import workshop
 from decimal import Decimal, DecimalException
 import re
 
@@ -7,7 +8,7 @@ def connect(path):
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
-    db.executescript("""
+    db.executescript(workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS reels(
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
@@ -59,9 +60,10 @@ def mass(data, key="grams", minimum=0):
 
 def snapshot(db):
     state = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id DESC")]
-            for table in ("reels", "jobs")}
+            for table in ("reels", "jobs", "drying", "shopping")}
 
 
+    state["shopping"] = [s for s in state["shopping"] if not s["closed"]]
     archived = {r[0] for r in db.execute("SELECT reel_id FROM archive")}
     profiles = {r["reel_id"]:r for r in db.execute("SELECT * FROM profiles")}
     for reel in state["reels"]:
@@ -181,6 +183,8 @@ def correct_job(db, data):
 def change(db, action, data):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        if action in workshop.ACTIONS:
+            return workshop.change_workshop(db,action,data)
         if action == "job":
             return record_job(db, data)
         if action == "annotate":
@@ -189,6 +193,9 @@ def change(db, action, data):
             return correct_job(db, data)
         if action != "add":
             item = get_reel(db, data)
+        if action in ("archive","delete") and db.execute(
+                "SELECT 1 FROM drying WHERE reel_id=? AND status='running'",(item["id"],)).fetchone():
+            raise ValueError("Najpierw zakończ lub anuluj suszenie")
         if action in ("archive","restore"):
             if action == "archive":
                 db.execute("INSERT OR IGNORE INTO archive VALUES(?)",(item["id"],))

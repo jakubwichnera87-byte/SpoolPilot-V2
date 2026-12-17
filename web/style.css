@@ -71,3 +71,9 @@ article label{margin:12px 0;cursor:pointer}
 #sample article{display:flex;align-items:center;gap:12px;margin:12px 0;padding:10px;width:min(100%,320px);color:black}
 #sample svg{width:110px;flex:none}
 #pairCode svg{width:min(100%,300px);display:block}
+#work{background:white;border-radius:14px;padding:16px 20px}
+#work label{margin-top:12px}
+#orders,#sessions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px}
+article form{margin-top:10px}
+article form p:empty{display:none}
+article form button{margin-top:8px}

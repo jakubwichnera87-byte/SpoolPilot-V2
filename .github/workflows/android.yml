@@ -5,6 +5,7 @@ on:
     paths:
       - 'android/**'
       - 'inventory.py'
+      - 'workshop.py'
       - 'pairing.py'
       - 'emulator_test.py'
       - 'web/**'
