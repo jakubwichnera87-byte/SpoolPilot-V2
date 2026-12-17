@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist"
-MODULES = ["printer_profile.py","studio.py","stations.py","printer_files.py","bambu.py","capture.py","repair.py","combine.py","cloud.py","feeders.py","maintenance.py","inventory.py","recovery.py","workshop.py","pairing.py","lan.py","migrate.py","server.py","slices.py","telemetry.py"]
+MODULES = ["diagnostics.py","printer_profile.py","studio.py","stations.py","printer_files.py","bambu.py","capture.py","repair.py","combine.py","cloud.py","feeders.py","maintenance.py","inventory.py","recovery.py","workshop.py","pairing.py","lan.py","migrate.py","server.py","slices.py","telemetry.py"]
 DOCS = ["README.md","PARITY.md","DESIGN.md","requirements-lan.txt","requirements-pi.txt"]
 
 

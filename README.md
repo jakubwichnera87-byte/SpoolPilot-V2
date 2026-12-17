@@ -433,3 +433,21 @@ Pojedynczy plik ma limit 1 MiB. Ograniczony zestaw pól trafia do lokalnego serw
 2. Rozwiń „Napraw zawyżone zużycie”, wybierz aktywną szpulę i od 1 do 100 różnych wydruków z edytowalnym rozliczeniem. Dla każdej pozycji podaj masę z pliku slicera przypadającą na tę szpulę i faktycznie wydrukowane warstwy. Wpisz dodatkowy zapas 0–25% oraz nieuwzględnione straty 0–50 g. Jeśli podział jest niepewny, sprawdź najpierw wydruk w planerze.
 3. Wybierz „Pokaż zmiany”. Dla masy 300 g, zapasu 2% i startu 1,5 g wynik wynosi 307,5 g. Porównaj stan przed i po, ostatnie ważenie i koszt materiału całego wydruku. Program przelicza wprowadzone dane i akceptuje tylko obniżenie zużycia. Nie rozpoznaje samodzielnie błędów slicera.
 4. Zatwierdź wyłącznie po sprawdzeniu podglądu. V2 porównuje zawartość kopii z aktualnymi danymi szpul, historii, rozliczeń i pomiarów. Zmiana tych danych wymaga ponownego sprawdzenia aktualnej kopii. Zapis obejmuje wszystkie wybrane wydruki w jednej transakcji. Po późniejszym ważeniu korekta aktualizuje tylko historię. Czas, energia i zużycie pozostałych szpul pozostają bez zmian.
+
+## Lokalny raport dla Codex
+
+Na komputerze z V2 uruchom w PowerShell poniższe polecenie, aby zobaczyć raport przed udostępnieniem.
+
+```powershell
+$program = Join-Path $env:LOCALAPPDATA 'Programs\SpoolPilot-V2-Dev\SpoolPilot-V2.exe'
+& $program --diagnostics
+```
+
+Jeśli chcesz używać narzędzia w lokalnym Codex, w tej samej sesji PowerShell wykonaj `codex mcp add spoolpilot-v2 -- "$program" --mcp`. Dla instalacji ze źródeł użyj `codex mcp add spoolpilot-v2 -- python3 "/pełna/ścieżka/SpoolPilot-V2/server.py" --mcp`. Aby usunąć konfigurację, wykonaj `codex mcp remove spoolpilot-v2`.
+
+Narzędzie `spoolpilot_diagnostics` korzysta ze standardowych strumieni procesu według [protokołu MCP](https://modelcontextprotocol.io/specification/2025-11-25). Nie otwiera portu ani nie łączy się z drukarką. Czyta bazę lokalnego użytkownika w trybie tylko do odczytu. Nie przyjmuje parametrów ani zapytań SQL. Raport zawiera status, wersję formatu i liczniki. Pomija tytuły, ścieżki, adresy, identyfikatory, dane logowania i zawartość plików. Narzędzie nie wysyła raportu do innej rozmowy.
+
+- `openRuns` oznacza zadania bez zarejestrowanego wyniku. `pendingReview` liczy zakończone zadania czekające na rozliczenie.
+- `massMismatch` porównuje masę wpisu z sumą przypisanych pozycji zużycia. `missingUsage` liczy wpisy z dodatnią masą bez przypisania. Oba wyniki wymagają oceny, szczególnie po migracji.
+- `feederConflicts` i `materialConflicts` liczą konflikty zapisane przy zmianach podajników. `unassignedFeedEvents` wskazuje zmiany bez rozpoznanej szpuli.
+- `unavailable` oznacza brak dostępnej, zgodnej bazy. Diagnostyka nie tworzy ani nie aktualizuje schematu.

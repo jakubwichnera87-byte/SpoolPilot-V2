@@ -52,6 +52,8 @@ def exercise(command,work):
                     request(url,"/combine-apply",dict(pair,confirmed=True,token=preview["token"]))
                 reels = json.loads(request(url,"/state"))["reels"]
                 assert len(reels)==1 and reels[0]["grams"]==620.15
+                diagnostic=json.loads(subprocess.check_output([*command,"--diagnostics"],env=env,cwd=work,timeout=40))
+                assert diagnostic["status"]=="ok" and diagnostic["activeReels"]==1
                 if first:
                     target=work/"verified backup.sqlite"
                     digest=subprocess.check_output([*command,"--snapshot",target],env=env,cwd=work,text=True,timeout=40)

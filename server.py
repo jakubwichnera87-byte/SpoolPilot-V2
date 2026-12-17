@@ -151,6 +151,8 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="SpoolPilot V2")
     parser.add_argument("--desktop",action="store_true",help=argparse.SUPPRESS)
+    parser.add_argument("--diagnostics",action="store_true",help="Print a read-only aggregate report and exit")
+    parser.add_argument("--mcp",action="store_true",help="Serve one read-only diagnostic tool over stdio")
     parser.add_argument("--browser",action="store_true",help="Open the local dashboard")
     parser.add_argument("--port",type=int,default=8090)
     parser.add_argument("--share",metavar="PRIVATE_IP")
@@ -161,6 +163,15 @@ if __name__ == "__main__":
     parser.add_argument("--name",help="Final slicer output name")
     parser.add_argument("--plate",type=int,help="Plate number for a multi-plate project")
     args = parser.parse_args()
+    if args.mcp or args.diagnostics:
+        if len(sys.argv)!=2:
+            parser.error("Diagnostykę uruchom jako osobne polecenie.")
+        import diagnostics
+        if args.mcp:
+            diagnostics.serve(DB)
+        else:
+            print(json.dumps(diagnostics.report(DB)))
+        raise SystemExit(0)
     if args.sliced:
         import sqlite3
         from studio import submit
