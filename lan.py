@@ -80,7 +80,7 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None):
 
     def refresh():
         while not stop.wait(30):
-            if client.is_connected() and monitor.read()["status"] in ("waiting","stale"):
+            if client.is_connected() and monitor.needs_full_report():
                 request()
 
     client.on_connect = connected
@@ -88,7 +88,7 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None):
     client.on_message = message
     client.on_disconnect = disconnected
     client.on_connect_fail = disconnected
-    monitor.connection("connecting")
+    monitor.connection("connecting",serial=serial)
     client.connect_async(host,port,keepalive=30)
     client.loop_start()
     Thread(target=refresh,daemon=True).start()

@@ -1,7 +1,7 @@
 const panel=document.querySelector('#live')
 const readings=document.querySelector('#readings')
 const link=document.querySelector('#link')
-const statuses={offline:'Brak połączenia',connecting:'Łączenie…',denied:'Odmowa dostępu',
+const statuses={disabled:'Monitor wyłączony',offline:'Brak połączenia',connecting:'Łączenie…',denied:'Odmowa dostępu',
   stale:'Brak aktualnych danych',receiving:'Odbieram dane',waiting:'Czekam na pomiar'}
 const phases={IDLE:'Gotowa',RUNNING:'Drukowanie',PAUSE:'Pauza',FINISH:'Ukończono',
   PREPARE:'Przygotowanie',FAILED:'Błąd'}
@@ -11,8 +11,10 @@ function line(tag,text){
   readings.append(element)
   return element
 }
-function render({status,age,values:v,captureError}){
-  panel.hidden=status==='disabled'
+function render({status,age,values:v,captureError,unconfirmedPrint}){
+  const alert=document.querySelector('#printUnknown')
+  if(unconfirmedPrint!=null) alert.hidden=!unconfirmedPrint
+  panel.hidden=status==='disabled'&&alert.hidden
   link.textContent=(statuses[status]??'')+(age==null?'':' · ostatni raport '+age+' s temu')
   readings.replaceChildren()
   if(captureError) line('b','Błąd zapisu przebiegu LAN. Sprawdź bazę i kolejność szpul.')

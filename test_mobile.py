@@ -46,7 +46,9 @@ class MobileStore(TestCase):
             self.assertNotIn("secret",error)
         doc=self.call("/backup")["document"]
         preview=json.loads(request(self.path,"/preview",doc))
-        self.addCleanup(mobile._monitor.connection,"disabled")
+        from unittest.mock import patch
+        from telemetry import Monitor
+        self.enterContext(patch.object(mobile,"_monitor",Monitor()))
         mobile._monitor.connection("waiting")
         mobile._monitor.update({"print":{"gcode_state":"RUNNING","layer_num":2}})
         mobile._monitor.update({"print":{"subtask_name":"confidential","subtask_id":"private-123"}})
@@ -56,6 +58,9 @@ class MobileStore(TestCase):
         self.assertTrue(json.loads(request(self.path,"/preview",doc))["blocked"])
         self.assertIn("error",json.loads(request(self.path,"/recover",doc,ticket=preview["ticket"])))
         self.assertIn("error",self.call("/ams-preview"))
+        mobile._monitor.connection("disabled")
+        self.assertTrue(json.loads(mobile.readings())["unconfirmedPrint"])
+        self.assertTrue(json.loads(request(self.path,"/preview",doc))["blocked"])
 
     def test_defaults_conflict_and_round_trip(self):
         data=dict(rate="1.2059",watts=150,price="69.95",revision=0)

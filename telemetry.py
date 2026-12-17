@@ -87,7 +87,10 @@ class Monitor:
         self.job = None
         self.phase = None
         self.restore_epoch = secrets.token_bytes(32)
-        self.print_open = False
+        # A manual disconnect or reconnect to a different device is not a
+        # terminal print report. Never send these session identities to clients.
+        self.device = None
+        self.open_devices = set()
 
     @contextmanager
     def restore_window(self,document,expected=None,apply=False):
@@ -95,7 +98,7 @@ class Monitor:
         digest=sha256(document.encode()).digest()
         with self.lock:
             reason=None
-            if self.print_open:
+            if self.open_devices:
                 reason="Druk w toku lub brak potwierdzenia zakończenia. Połącz drukarkę i ponów podgląd po zakończeniu."
             elif self.status!="disabled":
                 state,seen=self.values.get("state",(None,0))
@@ -112,14 +115,23 @@ class Monitor:
             if apply:
                 self.restore_epoch=secrets.token_bytes(32)
 
-    def connection(self, status):
+    def needs_full_report(self):
         with self.lock:
-            if status!=self.status:
+            if self.status=="waiting":
+                return True
+            if self.status!="receiving":
+                return False
+            state=self.values.get("state")
+            return not state or self.clock()-state[1]>=30
+
+    def connection(self, status, serial=None):
+        with self.lock:
+            if serial is not None:
+                self.device=sha256(serial.encode()).digest()
+            if status!=self.status or serial is not None:
                 self.restore_epoch=secrets.token_bytes(32)
-            if status=="disabled":
-                self.print_open=False
             self.status = status
-            if status == "waiting":
+            if status in ("waiting","disabled","connecting"):
                 self.last = self.job = self.phase = None
                 self.values.clear()
 
@@ -166,9 +178,9 @@ class Monitor:
                 if state!=self.phase or changed:
                     self.restore_epoch=secrets.token_bytes(32)
                 if state in ("PREPARE","RUNNING","PAUSE"):
-                    self.print_open=True
+                    self.open_devices.add(self.device)
                 elif state in ("FINISH","FAILED","IDLE"):
-                    self.print_open=False
+                    self.open_devices.discard(self.device)
             self.job = task or self.job
             self.phase = state
             if state in ("IDLE","PREPARE"):
@@ -220,4 +232,7 @@ class Monitor:
                     values["slots"]={s:public(t) for s,t in values["slots"].items()}
                 if values.get("external"):
                     values["external"]=public(values["external"])
-            return dict(status=state,age=age,values=values if state=="receiving" else {})
+            unknown = bool(self.open_devices - {self.device}) or (
+                self.device in self.open_devices and (state!="receiving" or "state" not in values))
+            return dict(status=state,age=age,unconfirmedPrint=unknown,
+                        values=values if state=="receiving" else {})

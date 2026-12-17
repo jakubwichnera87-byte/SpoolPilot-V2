@@ -47,3 +47,43 @@ class Reports(TestCase):
         self.assertEqual(self.monitor.read()["values"],{})
         self.monitor.connection("waiting")
         self.assertIsNone(self.monitor.read()["age"])
+
+    def test_disconnect_cannot_confirm_other_devices_print(self):
+        self.monitor.connection("connecting",serial="DEVICE123")
+        self.monitor.connection("waiting")
+        self.send(gcode_state="RUNNING",subtask_id="0",subtask_name="Test")
+        self.assertFalse(self.monitor.read()["unconfirmedPrint"])
+        for status in ("offline","disabled"):
+            self.monitor.connection(status)
+            self.assertTrue(self.monitor.read()["unconfirmedPrint"])
+            self.assertFalse(self.monitor.read()["values"])
+        self.monitor.connection("connecting",serial="OTHER123")
+        self.monitor.connection("waiting")
+        self.send(gcode_state="IDLE")
+        self.assertNotIn("DEVICE123",str(self.monitor.read()))
+        self.assertTrue(self.monitor.read()["unconfirmedPrint"])
+        with self.monitor.restore_window("test") as result:
+            self.assertIsNone(result["ticket"])
+        self.monitor.connection("connecting",serial="DEVICE123")
+        self.monitor.connection("waiting")
+        self.send(nozzle_temper=45)
+        self.assertTrue(self.monitor.needs_full_report())
+        self.send(gcode_state="FINISH")
+        self.assertFalse(self.monitor.read()["unconfirmedPrint"])
+        with self.monitor.restore_window("test") as result:
+            self.assertTrue(result["ticket"])
+
+    def test_sensor_only_refresh_does_not_confirm_active_job(self):
+        self.assertTrue(self.monitor.needs_full_report())
+        self.send(gcode_state="PAUSE")
+        self.assertFalse(self.monitor.needs_full_report())
+        self.now=30
+        self.send(bed_temper=56)
+        report=self.monitor.read()
+        self.assertEqual(report["status"],"receiving")
+        self.assertTrue(report["unconfirmedPrint"])
+        self.assertTrue(self.monitor.needs_full_report())
+        self.send(gcode_state="IDLE")
+        self.assertFalse(self.monitor.read()["unconfirmedPrint"])
+        self.monitor.connection("disabled")
+        self.assertFalse(self.monitor.needs_full_report())
