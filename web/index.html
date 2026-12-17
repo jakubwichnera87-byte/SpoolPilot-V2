@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpoolPilot V2</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+<header><b>◉ SpoolPilot <small>V2</small></b><nav><button id="stock">Magazyn</button><button id="log">Historia</button></nav></header>
+<main>
+<section id="inventory">
+<div class="line"><h1>Szpule</h1><button class="accent" id="add">＋ Dodaj szpulę</button></div>
+<p id="summary"></p>
+<div class="filters">
+<label>Wyszukaj<input id="search" type="search" placeholder="Marka, materiał, lokalizacja…"></label>
+<label>Na kopię (g)<input id="need" type="number" min="1" value="125"></label>
+<label>Rezerwa (g)<input id="reserve" type="number" min="0" value="45"></label>
+</div>
+<div id="items"></div>
+</section>
+<section hidden id="history"><div class="line"><h1>Wydruki</h1><button id="csv">Pobierz CSV</button></div>
+<p id="cost"></p><div id="jobs"></div></section>
+<p id="error" role="alert"></p>
+</main>
+<dialog><form>
+<div class="line"><h2></h2><button type="button" id="cancel" aria-label="Zamknij">×</button></div>
+<fieldset id="reel">
+<label>Marka i wariant<input name="name" maxlength="80" required></label>
+<label>Materiał<input name="material" value="PLA" maxlength="80" required></label>
+<label>Kolor<input name="color" type="color" value="#eb6540"></label>
+<label>Lokalizacja<input name="shelf" maxlength="80"></label>
+<label>Podajnik<select name="slot"><option value="">Bez przypisania</option><option>EXT</option></select></label>
+<label>Cena za kg (zł)<input type="number" min="0" step=".01" name="price" value="80" required></label>
+<label>Masa brutto (g)<input type="number" min="0" id="gross"></label>
+<label>Tara (g)<input type="number" min="0" name="tare" value="0" required></label>
+</fieldset>
+<fieldset id="job">
+<label>Nazwa wydruku<input name="title" maxlength="80" required></label>
+<label>Energia (Wh)<input name="wh" type="number" min="0" value="0" required></label>
+<label>Stawka (zł/kWh)<input name="rate" type="number" step=".01" min="0" value="1" required></label>
+<label><input name="failed" type="checkbox"> Nieudany</label>
+</fieldset>
+<label><span id="mass"></span><input type="number" min="0" name="grams" required></label>
+<p role="alert" id="warning"></p>
+<div class="line"><button class="accent">Zapisz</button><button type="button" id="remove">Usuń szpulę</button></div>
+</form></dialog>
+</html>

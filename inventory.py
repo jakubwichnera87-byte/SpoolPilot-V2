@@ -1,5 +1,5 @@
 import sqlite3
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 import re
 
 
@@ -11,7 +11,7 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS reels(
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
-      version INTEGER DEFAULT 1);
+      tare INTEGER, version INTEGER DEFAULT 1);
     CREATE TABLE IF NOT EXISTS jobs(
       id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
       title TEXT, reel TEXT, grams INTEGER, material_cost INTEGER,
@@ -32,7 +32,7 @@ def number(data, key, scale=1, minimum=0):
         n = Decimal(str(data[key])) * scale
         if n.is_finite() and minimum <= n <= 10000000 and n == int(n):
             return int(n)
-    except (InvalidOperation, KeyError, OverflowError):
+    except (DecimalException, KeyError, OverflowError):
         pass
     raise ValueError(f"Sprawdź wartość {key}")
 
@@ -63,13 +63,13 @@ def change(db, action, data):
                 raise ValueError("Nieprawidłowy kolor")
             fields = (field(data, "name"), field(data, "material"), color,
                       field(data, "shelf", False), slot, number(data, "grams"),
-                      number(data, "price", 100))
+                      number(data, "price", 100), number(data, "tare"))
             try:
                 if action == "add":
-                    db.execute("INSERT INTO reels(name,material,color,shelf,slot,grams,price) VALUES(?,?,?,?,?,?,?)", fields)
+                    db.execute("INSERT INTO reels(name,material,color,shelf,slot,grams,price,tare) VALUES(?,?,?,?,?,?,?,?)", fields)
                 else:
                     db.execute("""UPDATE reels SET name=?,material=?,color=?,shelf=?,slot=?,
-                               grams=?,price=?,version=version+1 WHERE id=?""", (*fields, item["id"]))
+                               grams=?,price=?,tare=?,version=version+1 WHERE id=?""", (*fields, item["id"]))
             except sqlite3.IntegrityError:
                 raise ValueError("Slot jest zajęty. Zwolnij go na poprzedniej szpuli.")
         elif action == "delete":

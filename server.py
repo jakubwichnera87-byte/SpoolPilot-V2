@@ -1,0 +1,63 @@
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+from inventory import connect, change, snapshot
+
+ROOT = Path(__file__).parent / "web"
+DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
+FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+         "/style.css": ("style.css", "text/css")}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, body, mime="application/json", status=200):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def valid_host(self):
+        return self.headers.get("Host") in [f"{host}:{self.server.server_port}"
+                                            for host in ("127.0.0.1", "localhost")]
+
+    def do_GET(self):
+        if not self.valid_host():
+            return self.send_error(403)
+        if self.path in FILES:
+            name, mime = FILES[self.path]
+            return self.reply((ROOT / name).read_bytes(), mime)
+        if self.path == "/state":
+            with closing(connect(DB)) as db:
+                db.execute("BEGIN")
+                return self.reply(snapshot(db))
+        self.send_error(404)
+
+    def do_POST(self):
+        if (not self.valid_host() or self.headers.get("Origin") != "http://" + self.headers["Host"]
+                or self.headers.get_content_type() != "application/json"):
+            return self.send_error(403)
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 16384:
+                return self.send_error(413)
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError("Niepoprawne dane")
+            with closing(connect(DB)) as db:
+                change(db, self.path[1:], data)
+                self.reply({"ok": True})
+        except (ValueError, RecursionError) as error:
+            self.reply({"error": str(error)}, status=400)
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 8090), Handler) as server:
+        print("SpoolPilot V2 · http://127.0.0.1:8090", flush=True)
+        server.serve_forever()
