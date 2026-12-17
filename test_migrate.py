@@ -83,6 +83,38 @@ class Migration(TestCase):
             with self.assertRaisesRegex(ValueError,"koszt"):
                 reconcile(db,self.data,{-5:1,14:2})
 
+    def test_foreign_keys_never_alias_boolean_or_float_to_integer(self):
+        for invalid in [True, 1.0, "1"]:
+            for section, key in [("drying_logs", "spool_id"), ("shopping_items", "source_spool_id"),
+                                 ("prints", "printer_id"), ("maintenance_logs", "maintenance_item_id")]:
+                with self.subTest(section=section, invalid=invalid):
+                    row = dict(self.data["prints"][0], printer_id=1)
+                    row[key] = invalid
+                    sample = {"spools":[dict(id=1,material="PLA",remaining_g=55)],section:[row]}
+                    self.source.write_text(json.dumps(sample))
+                    with self.assertRaisesRegex(ValueError,"Identyfikator"):
+                        migrate(self.source,self.target)
+                    self.assertFalse(self.target.exists())
+
+    def test_printer_name_from_config_only_and_missing_link(self):
+        self.data["printer_config"]=dict(id=7,name="Studio",access_code="omit-secret")
+        self.data["prints"][0]["printer_id"]=7
+        self.data["prints"].append(dict(id=101,title="Brak",status="finished",filament_grams=1,printer_id=8))
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual(report["missing_links"],1)
+        self.assertNotIn(b"omit-secret",self.target.read_bytes())
+        with closing(connect(self.target)) as db:
+            jobs=snapshot(db)["jobs"]
+            self.assertEqual({j["title"]:j["printer"] for j in jobs},{"Projekt":"Studio","Brak":""})
+
+    def test_duplicate_printer_prevents_ambiguous_import(self):
+        self.data["printers_list"]=[dict(id=1,name="A"),dict(id=1,name="B")]
+        self.write()
+        with self.assertRaisesRegex(ValueError,"identyfikator drukarki"):
+            migrate(self.source,self.target)
+        self.assertFalse(self.target.exists())
+
     def test_archive_only_export_and_long_offline_id(self):
         key = -9007199254740993
         self.data = {"archived_spools": [dict(id=key, brand="Fil", material="PLA", remaining_g=5)]}

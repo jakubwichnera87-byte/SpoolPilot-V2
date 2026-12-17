@@ -30,6 +30,25 @@ def identity(value):
     return value
 
 
+def reference(record, key):
+    value = record.get(key)
+    return None if value is None else identity(value)
+
+
+def printer_profiles(data):
+    profiles = {}
+    for profile in rows(data, "printers_list"):
+        key = identity(profile.get("id"))
+        if key in profiles:
+            raise ValueError("Powtórzony identyfikator drukarki")
+        profiles[key] = profile
+    current = data.get("printer_config")
+    if isinstance(current, dict) and type(current.get("id")) is int:
+        key = current["id"]
+        profiles[key] = {**profiles.get(key, {}), **current}
+    return profiles
+
+
 def date(value):
     if not value:
         return None
@@ -293,11 +312,11 @@ def build(db, data):
                 continue
             db.execute("INSERT INTO reel_tags VALUES(?,?)",(reel_ids[key],digest))
             report["linked_tags"]+=1
-    printers = {identity(p.get("id")):p.get("name") for p in rows(data,"printers_list")}
+    printers = printer_profiles(data)
     seen = set()
     with db:
         for log in rows(data,"drying_logs"):
-            key = log.get("spool_id")
+            key = reference(log, "spool_id")
             end = date(log.get("dried_at"))
             if key not in reel_ids or not end:
                 report["skipped_supply"] += 1
@@ -310,7 +329,7 @@ def build(db, data):
                        (reel_ids[key],labels[key].split(" · ",1)[1],ended-minutes*60,minutes,temp,ended))
             report["drying"] += 1
         for order in rows(data,"shopping_items"):
-            source = reel_ids.get(order.get("source_spool_id"))
+            source = reel_ids.get(reference(order, "source_spool_id"))
             if not source and (order.get("source_spool_id") is not None or not order.get("material")):
                 report["skipped_supply"] += 1
                 continue
@@ -389,11 +408,15 @@ def build(db, data):
                 db.execute("INSERT INTO energy(job_id,mwh,seconds) VALUES(?,?,?)",
                            (result.lastrowid,mwh,seconds))
             import_usage(db,result.lastrowid,job,parts,originals,reel_ids,labels,report)
+            printer_id = reference(job, "printer_id")
+            printer = printers.get(printer_id, {}).get("name")
+            if printer_id is not None and not printer:
+                report["missing_links"] += 1
             annotate(db,result.lastrowid,dict(note=job.get("notes") or "",
-                     printer=printers.get(job.get("printer_id")) or "",
+                     printer=printer or "",
                      favorite="on" if job.get("is_favorite") else ""),0)
             report["prints"] += 1
-        report.update(maintenance.import_records(db,data))
+        report.update(maintenance.import_records(db,data,printers))
         report["verified"]=reconcile(db,data,reel_ids)
     return report
 

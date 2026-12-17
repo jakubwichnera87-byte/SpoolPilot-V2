@@ -103,15 +103,11 @@ def record(db,action,data):
     db.execute("UPDATE equipment SET meter=?,revision=revision+1 WHERE id=?",(meter,machine))
 
 
-def import_records(db,data):
-    from migrate import rows,identity,date
+def import_records(db,data,sources):
+    from migrate import rows,identity,date,reference
     from inventory import field
     items=rows(data,"maintenance_items")
     logs=rows(data,"maintenance_logs")
-    sources={p["id"]:p for p in rows(data,"printers_list") if type(p.get("id")) is int}
-    config=data.get("printer_config")
-    if isinstance(config,dict) and type(config.get("id")) is int:
-        sources[config["id"]]={**sources.get(config["id"],{}),**config}
     devices={}
     tasks={}
     readings={}
@@ -143,7 +139,7 @@ def import_records(db,data):
     detached=0
     for log in logs:
         machine=devices[log["printer_id"]]
-        task=tasks.get((machine,log.get("maintenance_item_id")))
+        task=tasks.get((machine,reference(log, "maintenance_item_id")))
         detached+=int(task is None)
         db.execute("""INSERT INTO service_log(machine,task,title,performed,reading,notes)
                    VALUES(?,?,?,?,?,?)""",(machine,task,field(log,"item_name"),date(log.get("performed_at")),
