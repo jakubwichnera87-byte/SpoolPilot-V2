@@ -209,6 +209,8 @@ def recover(db, document, apply=False,monitor=None,ticket=None,replacement=None)
                 if not ready:
                     raise ValueError("Odtwarzanie wymaga nowej, pustej bazy V2")
                 populate(db,data)
+            if apply and fingerprint(db)!=source:
+                raise ValueError("Zapisane dane różnią się od sprawdzonej kopii. Wycofano zmiany.")
             # If telemetry changed during validation or insertion, roll back.
             with window as guard:
                 if apply:

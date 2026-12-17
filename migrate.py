@@ -101,6 +101,55 @@ def import_usage(db, job_id, job, parts, originals, reel_ids, labels, report):
         report["history_only_lines"] += int(history_only)
 
 
+def reconcile(db,data,reel_ids):
+    """Check individual amounts, so offsetting mistakes cannot cancel out."""
+    source={r["id"]:r for section in ("spools","archived_spools") for r in rows(data,section)}
+    archived={r["id"] for r in rows(data,"archived_spools")}
+    actual={rid:(grams,price,inactive) for rid,grams,price,inactive in db.execute(
+        """SELECT id,grams,price,EXISTS(SELECT 1 FROM archive WHERE reel_id=reels.id) FROM reels""")}
+    if set(source)!=set(reel_ids) or set(actual)!=set(reel_ids.values()) or len(source)!=len(actual):
+        raise ValueError("Niezgodna liczba szpul po imporcie.")
+    totals=dict(active_g=0,archived_g=0,printed_g=0,material_pln=0,energy_pln=0,
+                missing_material=0,missing_energy=0)
+    for key,reel in source.items():
+        grams,price,inactive=actual[reel_ids[key]]
+        expected=reel.get("remaining_g")
+        if expected is None:
+            expected=Decimal(str(reel["label_weight"]))-Decimal(str(reel["weight_used"]))
+        cost=reel.get("cost_per_kg")
+        if (Decimal(str(grams))!=Decimal(str(expected))
+                or price!=Decimal(str(cost if cost is not None else 0))*100
+                or inactive!=bool(key in archived or reel.get("archived"))):
+            raise ValueError(f"Niezgodna masa, cena lub archiwum szpuli {key}.")
+        totals["archived_g" if inactive else "active_g"]+=round(grams*100)
+    jobs={token:(grams,material,energy,failed) for token,grams,material,energy,failed in db.execute(
+        "SELECT request_id,grams,material_cost,power_cost,failed FROM jobs")}
+    for job in rows(data,"prints"):
+        key=job["id"]
+        result=jobs.pop(f"legacy-{key}",None)
+        if result is None:
+            result=jobs.pop(f"legacy-created-{key}",None)
+        if result is None:
+            raise ValueError(f"Brak wydruku {key} po imporcie.")
+        grams,material,energy,failed=result
+        if Decimal(str(grams))!=Decimal(str(job["filament_grams"])) or failed!=(job["status"] in INCOMPLETE):
+            raise ValueError(f"Niezgodna masa lub wynik wydruku {key}.")
+        totals["printed_g"]+=round(grams*100)
+        power=job.get("energy_cost_pln")
+        if power is None:
+            power=job.get("energy_pln")
+        for name,value,stored in (("material",job.get("cost_pln"),material),("energy",power,energy)):
+            if (value is None)!=(stored is None) or (value is not None and Decimal(str(value))*100!=stored):
+                raise ValueError(f"Niezgodny koszt wydruku {key}.")
+            if stored is None:
+                totals["missing_"+name]+=1
+            else:
+                totals[name+"_pln"]+=stored
+    if jobs:
+        raise ValueError("Nadmiarowe wydruki po imporcie.")
+    return {k:v if k.startswith("missing_") else v/100 for k,v in totals.items()}
+
+
 def build(db, data):
     if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data or "shopping_items" in data):
         raise ValueError("Brak sekcji szpul, historii, zakupów lub serwisu")
@@ -341,6 +390,7 @@ def build(db, data):
                      favorite="on" if job.get("is_favorite") else ""),0)
             report["prints"] += 1
         report.update(maintenance.import_records(db,data))
+        report["verified"]=reconcile(db,data,reel_ids)
     return report
 
 
@@ -354,6 +404,9 @@ def migrate(source, target=None):
             try:
                 with closing(sqlite3.connect(target)) as output:
                     db.backup(output)
+                    from recovery import fingerprint
+                    if fingerprint(output)!=fingerprint(db):
+                        raise ValueError("Zapisana baza różni się od sprawdzonego importu.")
                     if output.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                         raise ValueError("Błąd integralności bazy")
             except BaseException:

@@ -66,6 +66,23 @@ class Migration(TestCase):
             self.assertEqual(snapshot(db)["defaults"],dict(rate=0,watts=None,price=None,revision=1))
         self.assertNotIn(b"private",self.target.read_bytes())
 
+    def test_reconciliation_separates_archived_stock_and_missing_costs(self):
+        from migrate import reconcile
+        self.data["prints"].append(dict(id=105,title="Test",status="cancelled",filament_grams=0.01,
+                                        energy_cost_pln=0))
+        self.write()
+        totals=migrate(self.source,self.target)["verified"]
+        self.assertEqual(totals,dict(active_g=934.15,archived_g=5,printed_g=65.86,
+                                    material_pln=4.77,energy_pln=0.25,missing_material=1,missing_energy=0))
+        with closing(connect(self.target)) as db:
+            db.execute("UPDATE reels SET grams=grams+CASE id WHEN 1 THEN 1 ELSE -1 END")
+            with self.assertRaisesRegex(ValueError,"szpuli"):
+                reconcile(db,self.data,{-5:1,14:2})
+            db.rollback()
+            db.execute("UPDATE jobs SET material_cost=0 WHERE material_cost IS NULL")
+            with self.assertRaisesRegex(ValueError,"koszt"):
+                reconcile(db,self.data,{-5:1,14:2})
+
     def test_conflict_never_creates_database(self):
         self.data["archived_spools"]=[dict(self.data["archived_spools"][0],remaining_g=4)]
         self.write()

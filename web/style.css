@@ -193,3 +193,5 @@ body:not([data-view=plan]) #split{display:none}
 #cloudAccount button{margin:8px 4px 0 0;max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
 #cloudTasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
 #cloudTasks button{text-align:left}
+
+#legacyReport>p{grid-column:1/-1;margin:4px 0}

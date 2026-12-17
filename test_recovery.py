@@ -43,6 +43,15 @@ class Recovery(TestCase):
             change(target,"add",self.reel)
             self.assertEqual(snapshot(target)["reels"][0]["id"],4)
 
+    def test_mismatch_rolls_back_before_commit(self):
+        with closing(connect(":memory:")) as target:
+            target.execute("""CREATE TRIGGER mismatch AFTER INSERT ON jobs
+                              BEGIN UPDATE jobs SET grams=grams+1 WHERE id=NEW.id; END""")
+            with self.assertRaisesRegex(ValueError,"Wycofano"):
+                recover(target,self.backup,True)
+            self.assertEqual(snapshot(target)["jobs"],[])
+            self.assertEqual(snapshot(target)["reels"],[])
+
     def test_no_overwrite(self):
         with closing(connect(":memory:")) as target:
             self.assertTrue(recover(target,self.backup)["empty"])

@@ -166,7 +166,17 @@ legacyFile.onchange=async()=>{
     }
     const totals=document.createElement('p')
     totals.textContent=summary(result.details)
-    panel.prepend(totals)
+    const verified=document.createElement('p')
+    verified.id='verifiedImport'
+    const v=result.report.verified
+    const grams=x=>x.toLocaleString('pl-PL')+' g'
+    const cost=(amount,missing)=>amount.toLocaleString('pl-PL',{minimumFractionDigits:2})+' zł'+
+      (missing?' (brak danych dla '+missing+' wydr.)':'')
+    verified.textContent=['Sprawdzono masy i koszty z eksportem','Aktywne '+grams(v.active_g),
+      'Archiwum '+grams(v.archived_g),'Wydruki '+grams(v.printed_g),
+      'Znane koszty materiału '+cost(v.material_pln,v.missing_material),
+      'Znane koszty energii '+cost(v.energy_pln,v.missing_energy)].join(' · ')
+    panel.prepend(totals,verified)
     staged=result.document?result:null
     legacyStatus.textContent=result.blocked||(staged?'Sprawdź raport przed importem.':'Baza była już używana. Dostępny tylko podgląd.')
     importButton.hidden=!staged

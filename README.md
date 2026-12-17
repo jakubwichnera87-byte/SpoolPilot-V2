@@ -64,6 +64,10 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 
 Przy braku podziału na podajniki importer przypisuje pełną masę do pojedynczego `spool_id` i zlicza taki wpis w `single_spool`. Pole `history_spool_id` przy pustym `spool_id` oznacza przypisanie wyłącznie historyczne. Przy mieszanym przypisaniu jednej szpuli w tym samym wydruku ochrona obejmuje całą tę szpulę. Wynik `success` jest traktowany jako udany, a `unfinished` i `cancelled` jako nieudane.
 
+Podgląd oraz pole `verified` raportu wiersza poleceń pokazują masę szpul aktywnych i archiwalnych, sumę zużycia wydruków oraz osobne sumy znanych kosztów materiału i energii. Braki są liczone oddzielnie od wartości zerowych. Importer porównuje z eksportem każdą masę netto, cenę szpuli i przypisanie do archiwum, a dla wydruków sprawdza masę, wynik i oba koszty. Gdy cena szpuli jest nieznana, kontrola uwzględnia wartość zastępczą 0. Zgodność tych pól nie oznacza przeniesienia wszystkich sekcji. Sprawdź również pominięcia i ostrzeżenia.
+
+Przy odtwarzaniu lub zastępowaniu bazy V2 aplikacja porównuje skrót danych zapisanych w transakcji ze skrótem danych sprawdzonych w podglądzie. W razie różnicy wycofuje zapis. Importer z wiersza poleceń weryfikuje zawartość nowej bazy po skopiowaniu.
+
 Raport importu rozdziela wydruki na trzy grupy.
 
 - `editable_jobs` pozwala skorygować zużycie poszczególnych szpul. Suma mas w `slot_breakdown` musi odpowiadać masie wydruku. Koszt materiału obliczony z cen za kg musi zgadzać się z `cost_pln` do grosza. Importer najpierw sprawdza cenę pozycji, a następnie cenę szpuli. Powtarzające się wpisy tej samej szpuli sumuje.

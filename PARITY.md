@@ -13,6 +13,16 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Dane | SQLite, ochrona przed ponownym rozliczeniem identyfikatorów Cloud z importu przez LAN, częściowa migracja 20.0.3 z ceną filamentu, stawką za kWh i mocą drukarki, z podglądem w ustawieniach i weryfikacją kosztów i powiązań szpul, kopia JSON V2 i odtwarzanie z podglądem i kontrolą kopii obecnej bazy przed zastąpieniem | Pełna migracja i weryfikacja rzeczywistych kopii, ochrona sekretów |
 | Dystrybucja | Kod Python i interfejs PL, motyw systemowy, jasny i ciemny, okno WebView2 na Windows Server 2022 i kompilacja pakietów testowych Windows i Pi w CI | EN, weryfikacja pozostałych motywów, instalacja i aktualizacja Windows 10/11 x64 WebView2, Android 8+ samodzielny i sparowany, widżety na urządzeniu, Pi OS arm64, dokumentacja offline i SHA-256 |
 
+## Kontrola migracji
+
+Na danych przykładowych z 20.0.3 sprawdzono import do pustej bazy, eksport kopii V2 i odtworzenie w drugiej bazie. Porównanie skrótów danych obu baz V2 zakończyło się zgodnością. Wyniki dotyczą pól obsługiwanych przez importer.
+
+| Zestaw | Aktywne (g) | Archiwum (g) | Wydruki (g) | Braki kosztu materiału / energii |
+|---|---:|---:|---:|---:|
+| [Historia](https://github.com/jakubwichnera87-byte/SpoolPilot/blob/v20.0.3/tests/fixtures/history_range.json) | 0 | 0 | 97,03 | 1 / 3 |
+| [Podgląd kopii](https://github.com/jakubwichnera87-byte/SpoolPilot/blob/v20.0.3/tests/fixtures/backup_preview.json) | 876,55 | 6 | 12,5 | 1 / 1 |
+| [Uzupełnianie zapasów](https://github.com/jakubwichnera87-byte/SpoolPilot/blob/v20.0.3/tests/fixtures/restock.json) | 309 | 750 | 0 | 0 / 0 |
+
 ## Testy przenośności
 
 [Test instalatora i WebView2](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/runs/50093883225) uruchomił okno na Windows Server 2022 x64. W zainstalowanym pakiecie potwierdzono odczyt masy po ponownym uruchomieniu i przejście do historii. Windows 10 i 11, aktualizacja między wersjami, interaktywne logowanie LAN i rzeczywista drukarka wymagają osobnego sprawdzenia.
