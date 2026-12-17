@@ -892,6 +892,11 @@ G1 E400"""
     p.fill('#search','')
     p.click('#labels summary')
     p.fill('#search','SP-1')
+    assert p.evaluate("""() => {
+        const qr=document.querySelector('#sample svg')
+        document.querySelector('#labels').dispatchEvent(new Event('toggle'))
+        return qr && qr===document.querySelector('#sample svg')
+    }""")
     code=p.locator('#sample svg').screenshot()
     p.fill('#search','')
     p.get_by_text('Bez lokalizacji',exact=True).click()

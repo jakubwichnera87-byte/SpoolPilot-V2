@@ -84,7 +84,7 @@ function sheet(reels,roll){
   return '<!doctype html>'+doc.documentElement.outerHTML
 }
 
-let chosen=[]
+let chosen=[],previewKey
 export function labels(list){
   chosen=list.slice(0,100)
   $('#labelsCount').textContent=list.length>100?'Zawęź wybór do 100 szpul.':'Etykiety dla wyników: '+list.length
@@ -93,8 +93,14 @@ export function labels(list){
 }
 function preview(){
   const target=$('#sample')
+  const first=chosen[0]
+  const key=first?JSON.stringify([first.id,first.material,first.name,first.color]):null
+  // The queued details toggle can follow a search input event. Preserve
+  // the existing QR when both render the same reel.
+  if(key===previewKey) return
   target.replaceChildren()
-  if(chosen.length) target.append(makeLabel(chosen[0]))
+  if(first) target.append(makeLabel(first))
+  previewKey=key
 }
 $('#labels').ontoggle=()=>{preview();if(!$('#labels').open) stopCamera()}
 $('#downloadLabels').onclick=()=>{
