@@ -10,3 +10,7 @@ dist/
 *.crt
 *.key
 /verified/
+android/.gradle/
+android/build/
+android/local.properties
+android/generated/

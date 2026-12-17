@@ -1,5 +1,11 @@
 import {estimate,gramsPerMeter,plan} from './planner.mjs'
 import {analyze, cost, timestamp, exportCSV} from './analysis.mjs'
+const mobile=window.SpoolPilotMobile
+async function api(path,options){
+  if(!mobile) return fetch(path,options)
+  const data=JSON.parse(mobile.request(path,options?.body??'{}'))
+  return {ok:!data.error,json:async()=>data}
+}
 const $ = s => document.querySelector(s)
 const form = $('form'), modal = $('dialog'), fields = form.elements
 let reels = [], jobs = [], action, current
@@ -73,7 +79,7 @@ function draw() {
     toggle.onclick=async()=>{
       if(!r.archived&&!confirm('Przenieść SP-'+r.id+' do archiwum i zwolnić podajnik?')) return
       try{
-        const response=await fetch(r.archived?'/restore':'/archive',{method:'POST',
+        const response=await api(r.archived?'/restore':'/archive',{method:'POST',
           headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id,version:r.version})})
         if(!response.ok) throw Error((await response.json()).error)
         selectedReels.delete(r.id)
@@ -139,7 +145,7 @@ function drawHistory(){
 }
 async function refresh(){
   try {
-    const response = await fetch('/state')
+    const response = await api('/state')
     if(!response.ok) throw Error()
     ;({reels,jobs} = await response.json())
     const machine=$('#machine'), selected=machine.value
@@ -216,7 +222,7 @@ async function save(mode){
           data.usage.push({id:input.dataset.id,grams:input.value,[mode==='correct'?'revision':'version']:input.dataset.version})
       }
     }
-    const response=await fetch('/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+    const response=await api('/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
     if(!response.ok) throw Error((await response.json()).error)
     modal.close()
     await refresh()
@@ -243,6 +249,7 @@ $('#clear').onclick=()=>{
   drawHistory()
 }
 $('#csv').onclick=()=>{
+  if(mobile) return mobile.saveCsv(exportCSV(visible))
   const a=node('a','')
   a.href=URL.createObjectURL(new Blob([exportCSV(visible)],{type:'text/csv'}))
   a.download='wydruki.csv'

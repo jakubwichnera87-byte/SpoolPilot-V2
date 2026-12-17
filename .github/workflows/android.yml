@@ -1,0 +1,62 @@
+name: Android standalone
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'inventory.py'
+      - 'web/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - run: gradle -p android syncCore
+      - run: gradle -p android assembleDebug assembleDebugAndroidTest
+      - name: Enable the hosted runner emulator
+        run: |
+          sudo chown "$USER" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: gradle -p android connectedDebugAndroidTest
+      - name: Verify debug APK
+        run: |
+          mkdir -p dist
+          cp android/build/outputs/apk/debug/*.apk dist/SpoolPilot-V2-Dev.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/SpoolPilot-V2-Dev.apk
+          cd dist
+          sha256sum SpoolPilot-V2-Dev.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SpoolPilot-V2-Android-dev
+          path: dist/
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: Android-test-reports
+          path: android/build/reports/androidTests/
+          retention-days: 3

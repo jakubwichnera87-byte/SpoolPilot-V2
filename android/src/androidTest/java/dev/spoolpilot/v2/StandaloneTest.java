@@ -1,0 +1,49 @@
+package dev.spoolpilot.v2;
+
+import android.view.ViewGroup;
+import android.webkit.WebView;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class StandaloneTest {
+    private String evaluate(ActivityScenario<MainActivity> app, String script) throws Exception {
+        LinkedBlockingQueue<String> result = new LinkedBlockingQueue<>();
+        app.onActivity(activity -> {
+            ViewGroup content = activity.findViewById(android.R.id.content);
+            ((WebView)content.getChildAt(0)).evaluateJavascript(script,result::offer);
+        });
+        return result.poll(5,TimeUnit.SECONDS);
+    }
+
+    private void waitUntil(ActivityScenario<MainActivity> app,String script) throws Exception {
+        for(int i=0;i<100;i++) {
+            if ("true".equals(evaluate(app,script))) return;
+            Thread.sleep(150);
+        }
+        fail(script+" failed, visible text: "+evaluate(app,"document.body?.innerText"));
+    }
+
+    @Test public void inventorySurvivesRecreation() throws Exception {
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"!!document.querySelector('#add')?.onclick");
+            evaluate(app,"document.querySelector('#add').click();"+
+                "document.querySelector('[name=name]').value='Android test';"+
+                "document.querySelector('form .accent').click()");
+            waitUntil(app,"document.querySelector('#items')?.innerText.includes('Android test')");
+            evaluate(app,"document.querySelector('#items button').click();"+
+                "document.querySelector('[name=title]').value='Pierwszy wydruk';"+
+                "document.querySelector('form .accent').click()");
+            waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
+            app.recreate();
+            waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
+            evaluate(app,"document.querySelector('#log').click()");
+            waitUntil(app,"document.querySelector('#jobs')?.innerText.includes('Pierwszy wydruk')");
+        }
+    }
+}

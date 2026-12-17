@@ -79,3 +79,5 @@ async function inspect(plate){
   }
 }
 file.onchange=()=>{plates.replaceChildren();inspect()}
+
+if(window.SpoolPilotMobile) document.querySelector('#slice').hidden=true

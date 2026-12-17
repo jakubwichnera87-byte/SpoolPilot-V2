@@ -50,4 +50,4 @@ async function poll(){
     setTimeout(poll,panel.hidden?15000:3000)
   }
 }
-poll()
+if(!window.SpoolPilotMobile) poll()
