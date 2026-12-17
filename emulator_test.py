@@ -26,9 +26,11 @@ if __name__=="__main__":
             run("adb","reverse",channel,channel)
             server.start()
             try:
-                link = server.access.invite()
+                link = server.access.invite(writable=True)
                 run("gradle","-p","android","connectedDebugAndroidTest",
                     "-Pandroid.testInstrumentationRunnerArguments.pairLink="+link)
+                with closing(connect(db)) as conn:
+                    assert conn.execute("SELECT shelf FROM reels WHERE id=1").fetchone()[0]=="Półka 7"
                 assert server.access.pending is None, "Emulator did not claim pairing link"
             finally:
                 server.shutdown()

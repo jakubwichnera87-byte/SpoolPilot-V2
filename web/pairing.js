@@ -4,35 +4,73 @@ const mobile=window.SpoolPilotMobile
 const box=$('#pairing')
 if(mobile){
   box.hidden=$('#mobilePair').hidden=false
-  $('#pairSummary').textContent='Magazyn serwera · tylko odczyt'
+  $('#pairSummary').textContent='Magazyn serwera'
   const controls=document.querySelectorAll('#mobilePair button')
   const rows=$('#remoteItems')
+  let pending=0
+  let busy=false
+  const outcomes={applied:'zapisano',duplicate:'już zapisano',conflict:'konflikty',rejected:'odrzucono'}
+  function button(text,action){
+    const b=document.createElement('button')
+    b.textContent=text
+    b.onclick=action
+    return b
+  }
   window.pairResult=raw=>{
     const data=JSON.parse(raw)
-    for(const button of controls) button.disabled=false
+    busy=false
+    for(const b of controls) b.disabled=false
     rows.replaceChildren()
-    if(data.error) status.textContent=data.error
-    else if(!data.paired) status.textContent='Brak sparowanego serwera'
-    else{
-      status.textContent=data.host+' · '+data.reels.length+' szpul · '+new Date().toLocaleTimeString('pl-PL')
-      for(const reel of data.reels){
-        const row=document.createElement('p')
-        row.textContent=['SP-'+reel.id,reel.material,reel.name,reel.grams+' g',reel.shelf,reel.slot].filter(Boolean).join(' · ')
-        rows.append(row)
+    const queue=data.pending??[]
+    pending=queue.length
+    $('#sync').hidden=!pending||!data.writable
+    if(!data.paired){
+      status.textContent=data.error??'Brak sparowanego serwera'
+      return
+    }
+    const parts=[data.host,data.cached?'Kopia lokalna':'Odczyt '+new Date().toLocaleTimeString('pl-PL'),
+      data.writable?'Edycja lokalizacji':'Tylko odczyt','W kolejce: '+pending]
+    if(data.error) parts.unshift(data.error)
+    for(const [key,value] of Object.entries(data.summary??{}))
+      parts.push(outcomes[key]+' '+value)
+    status.textContent=parts.join(' · ')
+    for(const entry of queue){
+      const row=document.createElement('p')
+      const reel=data.reels.find(r=>r.id===entry.id)
+      row.textContent='SP-'+entry.id+' · '+(entry.before||'—')+' → '+(entry.after||'—')+
+        (reel?' · ostatni odczyt: '+(reel.shelf||'—'):' · brak aktywnej szpuli')
+      row.append(button('Odrzuć zmianę',()=>remote('discard',{id:entry.id})))
+      rows.append(row)
+    }
+    for(const reel of data.reels){
+      const row=document.createElement('div')
+      row.textContent=['SP-'+reel.id,reel.material,reel.name,reel.grams+' g',reel.shelf,reel.slot].filter(Boolean).join(' · ')
+      if(data.writable&&!queue.some(x=>x.id===reel.id)){
+        const input=document.createElement('input')
+        input.setAttribute('aria-label','Lokalizacja SP-'+reel.id)
+        input.value=reel.shelf
+        input.maxLength=80
+        row.append(input,button('Do kolejki',()=>remote('queue',{id:reel.id,after:input.value})))
       }
+      rows.append(row)
     }
   }
-  function remote(action){
-    for(const button of controls) button.disabled=true
+  function remote(action,data){
+    if(busy) return
+    busy=true
+    for(const b of controls) b.disabled=true
     const link=$('#secret').value
     $('#secret').value=''
     rows.replaceChildren()
-    status.textContent='Sprawdzam połączenie…'
-    mobile.remote(action,link)
+    status.textContent='Przetwarzanie…'
+    mobile.remote(action,data?JSON.stringify(data):link)
   }
   $('#join').onclick=()=>remote('pair')
   $('#pull').onclick=()=>remote('refresh')
-  $('#forget').onclick=()=>remote('forget')
+  $('#sync').onclick=()=>remote('sync')
+  $('#forget').onclick=()=>{
+    if(!pending||confirm('Usunąć dostęp i wszystkie niewysłane zmiany?')) remote('forget')
+  }
   box.ontoggle=()=>{
     if(box.open) remote('refresh')
     else rows.replaceChildren()
@@ -47,20 +85,22 @@ if(mobile){
   }
   async function share(action){
     clear()
-    for(const b of [$('#invite'),$('#revoke')]) b.disabled=true
+    for(const b of [$('#invite'),$('#revoke'),$('#writable')]) b.disabled=true
     try{
-      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writable:$('#writable').checked})})
       if(!response.ok) throw Error()
       const data=await response.json()
       if(data.link&&box.open){
+        status.textContent=$('#writable').checked?'Link umożliwia edycję lokalizacji.':'Link tylko do odczytu.'
+        $('#writable').checked=false
         ticket.value=data.link
         ticket.hidden=false
         ticket.select()
-        status.textContent='Skopiuj zaznaczony link.'
+        status.textContent+=' Skopiuj zaznaczony link.'
         expiry=setTimeout(()=>{clear();status.textContent='Link wygasł.'},300000)
       }else if(data.ok) status.textContent='Dostępy cofnięte.'
     }catch{status.textContent='Nie można zmienić dostępu.'}
-    finally{for(const b of [$('#invite'),$('#revoke')]) b.disabled=false}
+    finally{for(const b of [$('#invite'),$('#revoke'),$('#writable')]) b.disabled=false}
   }
   box.ontoggle=()=>{if(!box.open){clear();status.textContent=''}}
   $('#invite').onclick=()=>share('invite')

@@ -40,6 +40,15 @@ public class StandaloneTest {
                 ";document.querySelector('#join').click()");
             waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('Serwer testowy')");
             assertEquals("false",evaluate(app,"document.querySelector('#items').innerText.includes('Serwer testowy')"));
+            evaluate(app,"document.querySelector('#remoteItems input').value='Półka 7';"+
+                    "document.querySelector('#remoteItems button').click()");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 1')");
+            app.recreate();
+            waitUntil(app,"!!document.querySelector('#join')?.onclick");
+            evaluate(app,"document.querySelector('#pairing').open=true");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 1')");
+            evaluate(app,"document.querySelector('#sync').click()");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('zapisano 1')");
             evaluate(app,"document.querySelector('#forget').click()");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
         }

@@ -30,3 +30,36 @@ class Tickets(TestCase):
         self.access.revoke()
         self.assertFalse(self.access.valid(tokens[0]))
         self.assertIsNone(self.access.exchange(pending))
+
+
+class MobileChanges(TestCase):
+    def setUp(self):
+        from pairing import prepare
+        from inventory import connect, change
+        self.db = connect(":memory:")
+        self.addCleanup(self.db.close)
+        database = prepare(self.db)
+        self.op = dict(database=database,operation="new",id=1,before="A",after="B")
+        change(self.db,"add",dict(name="PLA",material="PLA",color="#abcdef",shelf="A",
+                                  price=99,grams=755,tare=100))
+
+    def test_edit_other_field_and_retry(self):
+        from pairing import apply_shelf
+        with self.db:
+            self.db.execute("UPDATE reels SET grams=500,version=2")
+        self.assertEqual(apply_shelf(self.db,self.op),"applied")
+        self.assertEqual(apply_shelf(self.db,self.op),"duplicate")
+        self.assertEqual(apply_shelf(self.db,dict(self.op,after="C")),"rejected")
+        self.assertEqual(tuple(self.db.execute("SELECT grams,shelf,version FROM reels").fetchone()),
+                         (500,"B",3))
+
+    def test_conflict_and_rejected(self):
+        from pairing import apply_shelf
+        self.assertEqual(apply_shelf(self.db,dict(self.op,before="X")),"conflict")
+        for patch in (dict(database="other"),dict(id=77)):
+            self.assertEqual(apply_shelf(self.db,dict(self.op,**patch)),"rejected")
+        with self.assertRaises(ValueError):
+            apply_shelf(self.db,dict(self.op,grams=9))
+        with self.db:
+            self.db.execute("INSERT INTO archive VALUES(1)")
+        self.assertEqual(apply_shelf(self.db,self.op),"rejected")

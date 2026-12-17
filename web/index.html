@@ -14,13 +14,14 @@
 <summary id="pairSummary">Parowanie telefonu</summary>
 <div id="desktopPair" hidden>
 <p>Telefon uzyska podgląd aktywnych szpul. Link działa raz przez pięć minut. Przekaż go prywatnie.</p>
+<label><input type="checkbox" id="writable"> Zezwól na zmianę lokalizacji szpul</label>
 <button id="invite">Utwórz link</button><button id="revoke">Cofnij wszystkie dostępy</button>
 <textarea id="ticket" aria-label="Prywatny link" readonly hidden></textarea>
 </div>
 <div id="mobilePair" hidden>
 <p>Podgląd serwera jest oddzielony od magazynu telefonu. Wklej link z własnego komputera lub Pi.</p>
 <label>Link parowania<input type="password" id="secret" autocomplete="off"></label>
-<button id="join">Połącz</button><button id="pull">Odśwież</button><button id="forget">Zapomnij</button>
+<button id="join">Połącz</button><button id="pull">Odśwież</button><button id="sync" hidden>Synchronizuj</button><button id="forget">Zapomnij</button>
 </div>
 <p role="status" id="pairStatus"></p>
 <div id="remoteItems"></div>

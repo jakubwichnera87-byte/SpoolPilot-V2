@@ -6,7 +6,7 @@ Minimalny poziom API to 26 (Android 8). Wersję samodzielną sprawdzono na emula
 
 Dodaj szpulę, oszacuj serię i rozlicz wydruk. Zamknij aplikację, uruchom ją ponownie i sprawdź stan oraz historię. Eksport CSV korzysta z systemowego okna zapisu. Plik CSV obejmuje wybrane wydruki. Nie zawiera pełnej kopii bazy.
 
-APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze synchronizacji zmian, widżetów ani monitoringu LAN. Analiza plików działa na komputerze.
+APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze pełnej synchronizacji, widżetów ani monitoringu LAN. Analiza plików działa na komputerze.
 
 ## Kompilacja
 
@@ -32,4 +32,15 @@ python3 server.py --share 192.168.1.50 --cert "$HOME/spoolpilot-tls/server.pem" 
 
 Użyj prywatnego IPv4 komputera lub Pi. Nie udostępniaj portu 8443 w internecie. Przeglądarkę administracyjną otwórz lokalnie. W sekcji „Parowanie telefonu” wybierz „Utwórz link”. Przekaż go prywatnie na telefon. W aplikacji rozwiń „Magazyn serwera”, wklej link i wybierz „Połącz”. Link zawiera odcisk certyfikatu i jednorazowy sekret, wygasa po pięciu minutach. Każdy nowy link unieważnia poprzedni niewykorzystany link.
 
-„Odśwież” pobiera aktualny stan aktywnych szpul. Zmiany lokalne telefonu pozostają w oddzielnej bazie. „Zapomnij” usuwa zapisany dostęp na telefonie. „Cofnij wszystkie dostępy” w panelu komputera lub restart serwera unieważnia sesje po stronie serwera. Dane już wyświetlone na telefonie pozostają widoczne do odświeżenia lub zamknięcia panelu.
+„Odśwież” pobiera aktualny stan aktywnych szpul. Zmiany lokalne telefonu pozostają w oddzielnej bazie. „Zapomnij” usuwa zapisany dostęp na telefonie. „Cofnij wszystkie dostępy” w panelu komputera lub restart serwera unieważnia sesje po stronie serwera. Na telefonie pozostaje prywatna kopia ostatnio odebranych danych do pracy bez połączenia. Cofnięcie dostępu nie usuwa tej kopii. Użyj „Zapomnij”, aby usunąć ją z telefonu.
+
+## Zmiana lokalizacji bez połączenia
+
+Domyślnie link pozwala tylko przeglądać stan magazynu. Aby upoważnić telefon do zmian lokalizacji, przed utworzeniem nowego linku zaznacz „Zezwól na zmianę lokalizacji szpul”. Telefon zapisuje ostatni odczyt i kolejkę w prywatnym katalogu aplikacji.
+
+1. W sekcji „Magazyn serwera” wpisz nową lokalizację przy wybranej szpuli i naciśnij „Do kolejki”. Jedna szpula może mieć jedną oczekującą zmianę.
+2. Po odzyskaniu połączenia wybierz „Synchronizuj”. Po restarcie serwera wygeneruj nowy link z uprawnieniami i sparuj ten sam serwer. Adres, certyfikat i identyfikator bazy muszą się zgadzać, gdy kolejka zawiera wpisy.
+3. Po utracie odpowiedzi ponów synchronizację. Serwer zapamiętuje wykonane operacje. Edycja innego pola na komputerze nie powoduje nadpisania tego pola.
+4. Przy konflikcie porównaj planowaną lokalizację z ostatnim odczytem. Odrzuć oczekującą zmianę i w razie potrzeby wpisz nową po odświeżeniu. Wpisy dotyczące usuniętych lub zarchiwizowanych szpul zostają w kolejce z informacją o odrzuceniu.
+
+Synchronizacja obejmuje obecnie wyłącznie lokalizację aktywnych szpul. Użycie „Zapomnij” usuwa także kolejkę po potwierdzeniu.

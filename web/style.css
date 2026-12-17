@@ -64,3 +64,4 @@ article label{margin:12px 0;cursor:pointer}
 #pairing button{margin:8px 4px 8px 0}
 #ticket{min-height:110px}
 #remoteItems{max-height:45vh;overflow:auto}
+#remoteItems>div{padding:10px 0;border-top:1px solid #cad6d1}
