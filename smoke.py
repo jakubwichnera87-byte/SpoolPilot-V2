@@ -565,13 +565,16 @@ G1 E400"""
     p.click("#log")
     p.get_by_text("Wspornik",exact=True).wait_for()
     assert p.locator("#reviewRuns").is_hidden()
-    record(dict(state="RUNNING", task="job-1",name="Druk LAN",layer_num=1,total_layer_num=4,active="A2"))
+    record(dict(state="RUNNING", task="job-1",name="Druk LAN",layer_num=1,total_layer_num=4,active="A2",
+                platePlan=dict(plate=1,layers=4,grams=50,single=True)))
     record(dict(state="RUNNING", task="job-1",layer_num=3,active="A3"))
     p.reload()
     p.click("#log")
     p.click("#reviewRuns")
     p.select_option("#runChoice","1")
     assert p.locator("#segments select").evaluate_all("els=>els.map(e=>e.value)")==["2","3"]
+    p.locator("#runLog").get_by_text("Plan FTPS · płyta 1 · 50 g",exact=False).wait_for()
+    assert p.input_value("#fullMass")==""
     p.fill("#fullMass","870")
     p.locator("#estimateResult .stockWarning").filter(has_text="SP-2 · Ryzyko wyczerpania").wait_for()
     p.fill("#fullMass","885")
@@ -599,6 +602,7 @@ G1 E400"""
     p.get_by_text("Druk LAN",exact=True).wait_for()
     assert p.locator("#reviewRuns").is_hidden()
     card=p.locator("#jobs article").filter(has_text="Druk LAN")
+    card.get_by_text("Plan FTPS · płyta 1 · 50 g",exact=True).wait_for()
     card.get_by_text("Zaplanuj powtórkę").click()
     card.get_by_label("Liczba kopii").fill("3")
     card.get_by_text("150 g",exact=False).first.wait_for()
@@ -962,9 +966,9 @@ G1 E400"""
     assert not errors, errors
     server.DB=tmp+'/depletion.sqlite'
     with closing(server.connect(server.DB)) as db:
-        for _ in range(2):
+        for index in range(2):
             server.change(db,'add',dict(name='Test',material='PLA',grams=1000,
-                                        price=60,tare=160,color='#004444',weighed=True))
+                                        price=60,tare=160,color='#004444',weighed=True,slot='A2' if index else ''))
         server.change(db,'job',dict(id=1,version=1,title='Test',grams=970,wh=68,rate=1,request_id='sim'))
     p.reload()
     depletion=p.locator("#items details").filter(has_text="Od ważenia 1000 g odliczono 970 g")
@@ -980,5 +984,16 @@ G1 E400"""
     p.check("#useCalibration")
     p.locator("#estimateResult").get_by_text("Warstwy 1/1 · 103,09 g").wait_for()
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors,errors
+    record=Recorder(server.DB,"sim-2")
+    record(dict(state="RUNNING",task="11",active="A2",layer_num=1,total_layer_num=4,
+                platePlan=dict(plate=2,layers=4,grams=41.25,single=True)))
+    record(dict(state="FINISH",task="11",layer_num=4,total_layer_num=4))
+    p.reload()
+    p.click("#log")
+    p.click("#reviewRuns")
+    p.select_option("#runChoice","1")
+    assert p.input_value("#fullMass")=="41.25"
+    assert p.input_value("#segments select")=="2"
     assert not errors,errors
     browser.close()

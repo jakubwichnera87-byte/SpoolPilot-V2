@@ -16,6 +16,14 @@ CREATE TABLE IF NOT EXISTS runs(
   percent INTEGER NOT NULL, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished TEXT, measurement INTEGER, job_id INTEGER UNIQUE REFERENCES jobs(id),
   revision INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS run_plans(
+  run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+  mass INTEGER NOT NULL CHECK(typeof(mass)='integer' AND mass BETWEEN 1 AND 10000000),
+  plate INTEGER CHECK(plate IS NULL OR (typeof(plate)='integer' AND plate BETWEEN 1 AND 9999)),
+  layers INTEGER NOT NULL CHECK(typeof(layers)='integer' AND layers BETWEEN 1 AND 1000000),
+  single_tool INTEGER NOT NULL CHECK(single_tool IN (0,1)),
+  skipped INTEGER NOT NULL CHECK(skipped IN (0,1)),
+  conflict INTEGER NOT NULL CHECK(conflict IN (0,1)));
 CREATE TABLE IF NOT EXISTS feed_events(
   id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id),
   layer INTEGER NOT NULL, slot TEXT NOT NULL, reel_id INTEGER,
@@ -69,6 +77,37 @@ def resolve_mount(db,run_id,slot,report):
     return mounted["id"],None
 
 
+def keep_plan(db,rid,report,layers):
+    # Keep the original plan as evidence. A later disagreement must never
+    # silently replace a plate that has already been seen by the operator.
+    plan=report.get("platePlan") or {}
+    previous=db.execute("SELECT * FROM run_plans WHERE run_id=?",(rid,)).fetchone()
+    omitted=bool(report.get("omitted") or plan.get("skipped"))
+    grams=plan.get("grams")
+    plate=plan.get("plate")
+    valid=(type(grams) in (float,int) and .005<=grams<=100000 and round(grams*100)>0
+           and (plate is None or type(plate) is int and 1<=plate<=9999)
+           and type(layers) is int and 0<layers<=1000000 and layers==plan.get("layers"))
+    if previous:
+        conflict=bool(layers and layers!=previous["layers"]) or (valid and
+            (round(grams*100)!=previous["mass"] or plate!=previous["plate"]
+             or bool(plan.get("single"))!=previous["single_tool"]))
+        if (conflict and not previous["conflict"]) or (omitted and not previous["skipped"]):
+            db.execute("UPDATE run_plans SET skipped=max(skipped,?), conflict=max(conflict,?) WHERE run_id=?",
+                       (omitted,conflict,rid))
+            return True
+    elif valid:
+        db.execute("INSERT INTO run_plans VALUES(?,?,?,?,?,?,0)",
+                   (rid,round(grams*100),plate,layers,plan.get("single") is True,omitted))
+        return True
+    return False
+
+
+def describe_plan(row):
+    return dict(grams=row["mass"]/100,plate=row["plate"],layers=row["layers"],
+                skipped=bool(row["skipped"]),conflict=bool(row["conflict"]),single=bool(row["single_tool"]))
+
+
 def observe(db,device,report):
     task=report.get("task")
     phase=report.get("state")
@@ -109,7 +148,7 @@ def observe(db,device,report):
             db.execute("""UPDATE runs SET finished=strftime('%Y-%m-%d %H:%M:%f','now'),
                        measurement=(SELECT COALESCE(MAX(id),0) FROM measurements)
                        WHERE id=?""",(row["id"],))
-        changed=False
+        changed=keep_plan(db,row['id'],report,layers or row['layers'])
         if phase in ACTIVE and layer and re.fullmatch(r"[A-D][1-4]|EXT",slot):
             rid,issue=resolve_mount(db,row["id"],slot,report)
             previous=db.execute("""SELECT e.slot,e.reel_id,i.issue FROM feed_events e
@@ -202,6 +241,9 @@ def _timeline(db):
         runs[row["id"]]=dict(row,events=[],protected=[])
         if row["id"] in labels:
             runs[row["id"]]["printer"]=labels[row["id"]]
+    for row in db.execute("SELECT * FROM run_plans JOIN runs ON runs.id=run_plans.run_id WHERE job_id IS NULL"):
+        if row["run_id"] in runs:
+            runs[row["run_id"]]["platePlan"]=describe_plan(row)
     for run_id,ids in protected(db).items():
         runs[run_id]["protected"]=ids
     for row in db.execute("""SELECT e.run_id,e.layer,e.slot,e.reel_id,i.issue FROM feed_events e

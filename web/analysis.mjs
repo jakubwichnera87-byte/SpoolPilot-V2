@@ -61,7 +61,7 @@ export function analyze(jobs,{from='',to='',query='',result='',review='',star=fa
   const q=query.trim().toLocaleLowerCase('pl')
   const selected=[], earlier=[]
   for(const job of jobs){
-    if (review==='below'&&!job.legacyPlan?.below || review==='conflict'&&!job.materialConflict ||
+    if (review==='below'&&!job.legacyPlan?.below&&!job.platePlan?.below || review==='conflict'&&!job.materialConflict ||
         review==='file'&&(!job.legacyPlan?.file||job.legacyPlan.grams!=null)) continue
     if (star&&!job.favorite || printer&&printer!==job.printer) continue
     if (result && result!==(job.failed?'failed':'success')) continue

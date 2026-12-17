@@ -77,6 +77,17 @@ export function reconcile(openDraft,refresh){
       if(!source?.extrusion.length) $('#progressPct').value=linked.percent
     }else $('#stopAt').value=layers||1
     log.append(node('b',linked.started+' UTC · '+linked.percent+'% · warstwa '+linked.layer+'/'+(linked.layers||'—')))
+    if(linked.platePlan){
+      const {plate,grams,layers:total,conflict,single,skipped}=linked.platePlan
+      const event=linked.events[0]
+      const usable=!source&&linked.phase==='FINISH'&&single&&total===linked.layers&&
+        !conflict&&!skipped&&linked.events.length===1&&event.layer===1&&event.reel_id&&
+        !event.issue&&!linked.protected.includes(event.reel_id)
+      const note=conflict?'Sprzeczne odczyty. Sprawdź płytę.':skipped?'Plan przed pominięciami.':
+        usable?'Sprawdź szpulę i potwierdź rozliczenie.':'Sprawdź podział i faktyczne zużycie.'
+      log.append(node('p','Plan FTPS'+(plate?' · płyta '+plate:'')+' · '+fmt(grams)+' g. '+note))
+      if(usable&&!$('#fullMass').value) $('#fullMass').value=grams
+    }
     const reason={ambiguous:'niejednoznaczny odczyt',rfid:'inny identyfikator RFID',
       material:'inny materiał',color:'inny kolor',variant:'inna odmiana filamentu'}
     const starts=new Map()

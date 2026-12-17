@@ -106,6 +106,7 @@ class Monitor:
         self.file_next=0
         self.file_labels={}
         self.skipped=False
+        self.final_plan=None
 
     def track_file(self,source):
         from printer_files import inspect_job,locate_job
@@ -279,7 +280,16 @@ class Monitor:
             elif "mc_remaining_time" in patch:
                 self.eta=self.stamp+patch["mc_remaining_time"]*60000
             if state not in ("RUNNING","PAUSE","PREPARE"):
+                # FINISH may arrive immediately after a background FTPS read.
+                last=None
+                omitted=False
+                if state in ("FINISH","FAILED") and self.job and not changed:
+                    omitted=self.skipped or skip
+                    if self.file_info and self.file_info.get("grams"):
+                        last={k:v for k,v in self.file_info.items() if k in ("plate","grams","layers","single")}
                 self.reset_file()
+                self.final_plan=last
+                self.skipped=omitted
             elif self.job:
                 for field in ("subtask_name","gcode_file","plate_idx"):
                     if field in data and self.file_labels.get(field)!=data[field]:
@@ -323,6 +333,12 @@ class Monitor:
                     plan["endGrams"]=curve[layer]/100
                 values["platePlan"]=plan
             if private:
+                if self.skipped:
+                    values["omitted"]=True
+                if self.final_plan and values.get("state") in ("FINISH","FAILED"):
+                    values["platePlan"]=dict(self.final_plan)
+                elif "platePlan" in values and self.file_info:
+                    values["platePlan"]["single"]=self.file_info.get("single",False)
                 values["feed_generation"]=self.feed_generation
                 if self.job:
                     values["task"]=self.job

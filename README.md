@@ -134,6 +134,8 @@ Gdy drukarka podaje identyfikator zadania i liczbę warstw, monitor LAN szuka po
 
 W widoku drukarki zobaczysz masę całej płyty po sprawdzeniu liczby warstw i numeru płyty w projekcie wielopłytowym. Masa jest prognozą z pliku. Nie wywołuje odliczenia. Po zmianie zadania wyniki poprzedniego odczytu wygasają. Brak identyfikatora, niepełny raport, inna liczba warstw lub brak dostępu do pliku mogą uniemożliwić odczyt.
 
+Po kolejnym raporcie o wydruku z trwałym ID dziennik LAN zachowuje masę, liczbę warstw i numer płyty. Dane przetrwają restart oraz odtworzenie kopii. Odczyt przechodzi także z ostatnim raportem zakończenia, jeśli aplikacja zdążyła pobrać plik. Dziennik nie przechowuje jego treści. Otwórz w planerze zadanie LAN. Po udanym wydruku z jednym potwierdzonym narzędziem i jedną szpulą od pierwszej warstwy planer podpowie masę. Konflikt odczytów, późniejsze ważenie lub pominięcie obiektu blokują podpowiedź. Sprawdź podział, zanim zatwierdzisz rozliczenie. Historia zachowuje plan i końcowe rozliczenie osobno.
+
 Dla pliku z kompletnym zapisem ekstruzji V2 pokazuje szacunkowe zużycie na początku i na końcu bieżącej warstwy. Dla każdego materiału dzieli masę z planu proporcjonalnie do ruchu filamentu w kolejnych warstwach po uwzględnieniu retrakcji. Nie przelicza procentu czasu na gramy. Startowe płukanie i zmiana przepływu mogą zmienić wynik. Po otrzymaniu informacji o pominięciu obiektu monitor ukrywa wyliczenie warstw i zostawia pierwotny plan.
 
 Przy pracy z Raspberry Pi włącz udostępnianie stanu drukarki podczas parowania telefonu. Android może wtedy wyświetlić plan odebrany z Pi, także po wyłączeniu PC. Bez tej zgody dane o wydruku pozostają lokalne. Widżet nie otrzymuje ścieżki pliku, tytułu ani identyfikatora zadania.
@@ -250,7 +252,7 @@ W ustawieniach dodasz profile drukarek. Każdy zachowuje własne przypisania i b
 
 Przy podawaniu z suszarki przez AMS ustaw materiał w drukarce i przypisz do używanego wejścia szpulę z suszarki. Przy rozliczaniu sprawdź każdy odcinek. Sprzeczny odczyt materiału, koloru, odmiany lub identyfikatora RFID wymaga ręcznego wskazania szpuli.
 
-Format SpoolPilot-V2/16 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia przechowuje nazwy profili i przypisania podajników. Nie zawiera adresów ani numerów seryjnych z konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+Format SpoolPilot-V2/17 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia przechowuje nazwy profili i przypisania podajników. Nie zawiera adresów ani numerów seryjnych z konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ### Porównanie planu z historią po imporcie
 

@@ -86,7 +86,7 @@ class Transfer(TestCase):
             client=PrinterFiles("127.0.0.1","test-code",lan.printer_tls(self.root/"device.pem"),server.getsockname()[1])
             self.addCleanup(client.close)
             choices=locate_job("part","Metadata/plate_2.gcode",2)
-            self.assertEqual(inspect_job(client,choices,4),dict(grams=45.12,plate=2,layers=4))
+            self.assertEqual(inspect_job(client,choices,4),dict(grams=45.12,plate=2,layers=4,single=True))
             self.assertIsNone(client.token)
             job.result()
         self.assertEqual(commands[-1],"RETR part.3mf")

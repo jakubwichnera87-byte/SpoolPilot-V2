@@ -458,6 +458,11 @@ function drawHistory(){
     row.append(node('small',(j.favorite?'★ ':'')+(j.creationOnly?'Utworzono ':'')+date(j)+' · '+(j.failed?'Nieudany':'Udany')),node('h2',j.title),
       node('p',j.reel+' · '+j.grams+' g'),node('b',cost(j)===null?'Brak kosztu':money(cost(j))),
       node('p',cost(j)===null?'Niepełne dane':'Filament '+money(j.material_cost)+' · Energia '+money(j.power_cost)))
+    if(j.platePlan){
+      const {grams,plate,skipped,conflict,below}=j.platePlan
+      row.append(node('p','Plan FTPS'+(plate?' · płyta '+plate:'')+' · '+grams.toLocaleString('pl-PL')+' g'+
+        (conflict?' · sprzeczne odczyty':skipped?' · przed pominięciami':below?' · sprawdź niższe zużycie':'')))
+    }
     if(j.legacyPlan){
       const {grams,file,below}=j.legacyPlan
       const plan=grams==null?'Brak masy planu':'Plan '+grams.toLocaleString('pl-PL')+' g'

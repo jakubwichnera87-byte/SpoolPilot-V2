@@ -245,6 +245,12 @@ def _snapshot(db):
     jobs = {j["id"]: j for j in state["jobs"]}
     for job in jobs.values():
         job.update(materialConflict=disputed_material(job),creationOnly=(job["request_id"] or "").startswith("legacy-created-"),usage=[],energy=None,note="",printer="",favorite=0,revision=0)
+    for row in db.execute("SELECT p.*,r.job_id FROM run_plans p JOIN runs r ON p.run_id=r.id WHERE r.job_id IS NOT NULL"):
+        job=jobs[row["job_id"]]
+        plan=capture.describe_plan(row)
+        plan["below"]=bool(not job["failed"] and not plan["skipped"] and not plan["conflict"]
+                           and row["mass"]-round(job["grams"]*100)>2)
+        job["platePlan"]=plan
     for row in db.execute("SELECT * FROM imported_plans"):
         job=jobs[row["job_id"]]
         plan=row["planned"]

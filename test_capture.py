@@ -180,3 +180,55 @@ class Resumption(TestCase):
         self.recorder(dict(state="IDLE"))
         self.assertFalse(self.recorder.error)
         self.assertIsNone(unconfirmed(self.db))
+
+    def test_live_plan_survives_restart_restore_and_settlement(self):
+        plan=dict(grams=41.98,layers=10,plate=2,single=True)
+        self.send(platePlan=plan)
+        first,=pending(self.db)
+        self.send(platePlan=plan)
+        self.assertEqual(pending(self.db),[first])
+        self.recorder=Recorder(self.path,"private-serial")
+        self.send(layer_num=9)
+        self.send(state="FINISH",layer_num=10)
+        run,=pending(self.db)
+        self.assertEqual(run["platePlan"],dict(plan,skipped=False,conflict=False))
+        self.assertEqual([r["grams"] for r in snapshot(self.db)["reels"]],[900]*3)
+        with closing(connect(":memory:")) as target:
+            recover(target,export(self.db),True)
+            self.assertEqual(pending(target),[run])
+            for _ in range(2):
+                change(target,"job",self.settle())
+            job,=snapshot(target)["jobs"]
+            self.assertEqual(job["platePlan"],dict(run["platePlan"],below=True))
+            self.assertEqual(job["grams"],40.81)
+
+    def test_plan_conflict_omission_and_incomplete_read(self):
+        for plan in (dict(grams=1,layers=9),dict(grams=float('nan'),layers=10),
+                     dict(reason="transfer"),dict(grams=1,layers=10,plate=0)):
+            self.send(platePlan=plan)
+            self.assertNotIn("platePlan",pending(self.db)[0])
+        self.send(platePlan=dict(grams=45,layers=10))
+        self.send(platePlan=dict(grams=20,layers=10))
+        self.send(state="FINISH",omitted=True)
+        self.assertEqual(pending(self.db)[0]["platePlan"],
+                         dict(grams=45,plate=None,layers=10,single=False,conflict=True,skipped=True))
+        change(self.db,"job",self.settle())
+        self.assertFalse(snapshot(self.db)["jobs"][0]["platePlan"]["below"])
+
+    def test_finish_immediately_after_read_does_not_share_old_task(self):
+        view=Monitor()
+        view.connection("waiting","private-serial")
+        for key in ("a","b"):
+            view.update({"print":dict(subtask_id=key,gcode_state="RUNNING",layer_num=1,total_layer_num=10)})
+            self.recorder(view.read(private=True)["values"])
+            if key=="a":
+                with view.lock:
+                    view.file_key=(key,(),10)
+                    view.file_info=dict(grams=77.77,single=True,layers=10,curve=(1,2,3))
+            view.update({"print":dict(gcode_state="FINISH",subtask_id=key)})
+            self.assertNotIn("platePlan",view.read()["values"])
+            self.recorder(view.read(private=True)["values"])
+        b,a=pending(self.db)
+        self.assertNotIn("platePlan",b)
+        self.assertEqual(a["platePlan"]["grams"],77.77)
+        self.assertNotIn("curve",a["platePlan"])

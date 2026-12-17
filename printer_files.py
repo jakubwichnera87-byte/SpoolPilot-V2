@@ -217,7 +217,8 @@ def inspect_job(source,candidates,layers):
             mass=summary.get("grams")
             if not mass or not 0<mass<=100000:
                 return {"reason":"weight"}
-            result=dict(grams=mass,plate=summary.get("plate"),layers=layers)
+            single=(sum(g>0 for g in summary["tools"])==1 and not summary["count"])
+            result=dict(grams=mass,plate=summary.get("plate"),layers=layers,single=single)
             curve=plate_curve(summary)
             if curve:
                 result["curve"]=curve
