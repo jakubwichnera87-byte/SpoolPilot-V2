@@ -96,7 +96,7 @@ function preview(){
   target.replaceChildren()
   if(chosen.length) target.append(makeLabel(chosen[0]))
 }
-$('#labels').ontoggle=preview
+$('#labels').ontoggle=()=>{preview();if(!$('#labels').open) stopCamera()}
 $('#downloadLabels').onclick=()=>{
   const text=sheet(chosen,$('#paper').value==='roll')
   if(window.SpoolPilotMobile) return window.SpoolPilotMobile.saveLabels(text)
@@ -106,18 +106,88 @@ $('#downloadLabels').onclick=()=>{
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
+const camera=$('#scanCamera'),video=$('#finder'),result=$('#scanStatus')
+const valid=code=>/^SP-[1-9]\d{0,14}$/.test(code)
+let generation=0,timer,deadline
+
+function filterCode(code){
+  $('#search').value=code
+  $('#search').dispatchEvent(new Event('input',{bubbles:true}))
+  result.textContent=chosen.length?'Odczytano '+code:'Brak '+code+' w tym widoku. Sprawdź archiwum.'
+}
+
+function stopCamera(message=''){
+  if(!camera.matches('[aria-pressed="true"]')) return
+  generation++
+  clearTimeout(timer)
+  clearTimeout(deadline)
+  video.srcObject?.getTracks().forEach(track=>track.stop())
+  video.srcObject=null
+  video.hidden=true
+  camera.textContent='Skanuj aparatem'
+  camera.setAttribute('aria-pressed','false')
+  result.textContent=message
+}
+camera.hidden=!navigator.mediaDevices?.getUserMedia
+camera.onclick=async()=>{
+  if(camera.getAttribute('aria-pressed')==='true') return stopCamera()
+  const token=++generation
+  camera.setAttribute('aria-pressed','true')
+  camera.textContent='Zatrzymaj aparat'
+  result.textContent='Zezwól na dostęp do aparatu.'
+  deadline=setTimeout(()=>stopCamera('Upłynęła minuta. Spróbuj ponownie lub wybierz zdjęcie.'),60000)
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+    if(token!==generation){
+      stream.getTracks().forEach(track=>track.stop())
+      return
+    }
+    const fail=()=>{if(token===generation) stopCamera('Przerwano odczyt. Wybierz zdjęcie lub spróbuj ponownie.')}
+    stream.getVideoTracks()[0].onended=fail
+    video.srcObject=stream
+    video.hidden=false
+    await video.play()
+    if(token!==generation) return
+    result.textContent='Pokaż cały kod QR szpuli w kadrze.'
+    const frame=document.createElement('canvas')
+    const ctx=frame.getContext('2d',{willReadFrequently:true})
+    function scan(){
+      if(token!==generation) return
+      try{
+        if(video.readyState>=2 && video.videoWidth && video.videoHeight){
+          const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight))
+          const w=frame.width=Math.max(1,Math.round(video.videoWidth*scale))
+          const h=frame.height=Math.max(1,Math.round(video.videoHeight*scale))
+          ctx.drawImage(video,0,0,w,h)
+          const code=decode(ctx.getImageData(0,0,w,h).data,w,h)?.data
+          if(valid(code)){
+            stopCamera()
+            filterCode(code)
+            return
+          }
+          if(code) result.textContent='To nie jest etykieta SP-. Pokaż kod szpuli.'
+        }
+        timer=setTimeout(scan,240)
+      }catch{fail()}
+    }
+    scan()
+  }catch{
+    if(token===generation) stopCamera('Brak dostępu do aparatu. Sprawdź uprawnienia lub wybierz zdjęcie.')
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden) stopCamera()})
+window.addEventListener('pagehide',()=>stopCamera())
+new MutationObserver(()=>stopCamera()).observe(document.body,{attributes:true,attributeFilter:['data-view']})
+
 $('#labelPhoto').onchange=async e=>{
-  const result=$('#scanStatus')
+  stopCamera()
+  const token=++generation
   result.textContent='Odczyt zdjęcia…'
   try{
     const code=await readPhoto(e.target.files[0])
-    if(!/^SP-[1-9]\d{0,14}$/.test(code)){
-      result.textContent='Nie znaleziono kodu szpuli SP-.'
-      return
-    }
-    $('#search').value=code
-    $('#search').dispatchEvent(new Event('input',{bubbles:true}))
-    result.textContent=chosen.length?'Odczytano '+code:'Brak '+code+' w tym widoku. Sprawdź archiwum.'
-  }catch{result.textContent='Wybierz czytelne zdjęcie kodu do 16 MiB.'}
+    if(token!==generation) return
+    if(valid(code)) filterCode(code)
+    else result.textContent='Nie znaleziono kodu szpuli SP-.'
+  }catch{if(token===generation) result.textContent='Wybierz czytelne zdjęcie kodu do 16 MiB.'}
   finally{e.target.value=''}
 }

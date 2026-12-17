@@ -4,7 +4,7 @@ from shutil import which
 from tempfile import TemporaryDirectory
 from threading import Thread
 from contextlib import closing
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 import fitz
 import server
 from inventory import connect, change
@@ -25,6 +25,72 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.fill('#search','SP-1')
     assert p.locator('#items article').count()==1
     p.fill('#search','')
+    # Feed the real video decoder synthetic frames. No physical camera is opened.
+    p.evaluate("""async () => {
+        const {graphic}=await import('/labels.js')
+        const frame=document.createElement('canvas')
+        frame.width=frame.height=348
+        const ctx=frame.getContext('2d')
+        window.paintLabel=async code=>{
+            const svg=graphic(code)
+            svg.setAttribute('width','348')
+            svg.setAttribute('height','348')
+            const copy=document.importNode(svg,true)
+            copy.style.position='fixed'
+            document.body.append(copy)
+            const qr=copy.viewBox.baseVal
+            ctx.fillStyle='white'
+            ctx.fillRect(0,0,348,348)
+            ctx.save()
+            ctx.scale(348/qr.width,348/qr.height)
+            ctx.translate(-qr.x,-qr.y)
+            ctx.fillStyle='black'
+            ctx.fill(new Path2D(copy.querySelector('path').getAttribute('d')))
+            ctx.restore()
+            copy.remove()
+        }
+        await paintLabel('https://example.invalid')
+        navigator.mediaDevices.getUserMedia=async constraints=>{
+            if(constraints.audio!==false) throw Error()
+            window.source=frame.captureStream(10)
+            ctx.drawImage(frame,0,0)
+            return source
+        }
+    }""")
+    p.click('#scanCamera')
+    p.get_by_text('To nie jest etykieta',exact=False).wait_for(timeout=5000)
+    assert p.input_value('#search')==''
+    p.evaluate("paintLabel('SP-12')")
+    expect(p.locator('#search')).to_have_value('SP-12')
+    assert p.locator('#items article').count()==1
+    ended="source.getTracks()[0].readyState==='ended' && !document.querySelector('#finder').srcObject"
+    assert p.evaluate(ended)
+    p.fill('#search','')
+    p.evaluate("paintLabel('invalid')")
+    for control in ['#scanCamera','#labels summary','#log']:
+        p.click('#scanCamera')
+        p.wait_for_selector('#finder:visible')
+        p.click(control)
+        expect(p.locator('#scanCamera')).to_have_attribute('aria-pressed','false')
+        assert p.evaluate(ended)
+        if control=='#labels summary':
+            p.click(control)
+    p.click('#stock')
+    p.evaluate("""() => {
+        const open=navigator.mediaDevices.getUserMedia
+        navigator.mediaDevices.getUserMedia=options=>new Promise(resolve=>{
+            window.resumeCamera=()=>resolve(open(options))
+        })
+    }""")
+    p.click('#scanCamera')
+    p.click('#scanCamera')
+    p.evaluate('resumeCamera()')
+    assert p.evaluate(ended)
+    p.evaluate("() => {navigator.mediaDevices.getUserMedia=async ()=>{throw Error()}}")
+    p.click('#scanCamera')
+    p.get_by_text('Brak dostępu do aparatu',exact=False).wait_for(timeout=3000)
+    assert p.locator('#labelPhoto').is_visible()
+    print('Camera scan, stop, delayed consent and denial OK')
     for paper, pages, width, height in [('a4',2,210,297),('roll',34,50,25)]:
         p.select_option('#paper',paper)
         with p.expect_download() as artifact:

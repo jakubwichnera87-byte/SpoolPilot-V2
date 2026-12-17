@@ -26,6 +26,7 @@ Porównanie z manifestem wykrywa uszkodzenie plików. Autentyczność źródła 
 
 | Środowisko | Próba | Oczekiwany wynik |
 |---|---|---|
+| Aparat Android | Odrzuć dostęp, wybierz zdjęcie, potem przyznaj dostęp i zeskanuj wydrukowaną etykietę. Otwórz skaner ponownie i przejdź do innej aplikacji. | Zadziała odczyt z pliku i z aparatu. Filtr pokaże tylko wskazaną szpulę. Po odczycie i w tle aparat zostaje zwolniony. |
 | Windows 10 i 11 x64 | Zainstaluj w profilu testowym z WebView2. Zapisz szpulę, zamknij okno i uruchom ponownie. Powtórz po aktualizacji z poprzedniej kompilacji V2. | Dane i historia pozostają zgodne. Po zamknięciu okna proces serwera kończy pracę. |
 | Raspberry Pi OS 64-bit | Wykonaj instrukcję z README. Wprowadź szpulę, uruchom serwer ponownie i sprawdź stan z przeglądarki. | Lokalna baza zachowuje wpis. Dostęp przez tunel SSH działa bez publicznego portu magazynu. |
 | Android ARM, w tym 8 i bieżący system | Dodaj szpulę i zapisz pomiar. Zamknij i uruchom aplikację. Wykonaj kopię oraz odtworzenie w pustej instalacji testowej. | Masa, historia i podajniki są zgodne. Wybór plików działa. |

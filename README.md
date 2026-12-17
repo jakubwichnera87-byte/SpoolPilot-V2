@@ -160,6 +160,8 @@ Pakiet zawiera klienta MQTT. Interfejs nasłuchuje na adresie lokalnym. Z innego
 
 Przefiltruj magazyn do 100 szpul i rozwiń „Etykiety i odczyt QR”. Wybierz A4 (33 etykiety, trzy kolumny po 11) lub rolkę 50 × 25 mm. Zapisz samodzielny plik HTML. Otwórz go w przeglądarce i drukuj przy 100% skali bez nagłówków i stopek. Najpierw sprawdź jedną etykietę na docelowej drukarce.
 
+Aby skanować na żywo, wybierz „Skanuj aparatem” i pokaż całą etykietę. Funkcja wymaga dostępu do aparatu w aplikacji Android lub w obsługiwanej przeglądarce na localhost albo HTTPS. Obraz pozostaje na urządzeniu. Skanowanie kończy się po rozpoznaniu numeru, zamknięciu panelu, zmianie widoku, ukryciu strony lub po minucie. Możesz też wybrać zdjęcie bez uprawnień do aparatu.
+
 Kod zawiera identyfikator szpuli w bieżącej bazie, np. `SP-1`. Odczyt zdjęcia lub wpisanie pełnego identyfikatora w wyszukiwarkę ustawia dokładny filtr. Po imporcie z innej wersji lub przełączeniu magazynu sprawdź zgodność identyfikatorów. Numer lokalny może odnosić się do innej szpuli w innej bazie.
 
 Grafika i dekodowanie działają lokalnie. Plik `web/qr.mjs` zawiera qrcode-generator 2.0.4 (MIT) i jsQR 1.4.0 (Apache 2.0) wraz z licencjami. Odtworzenie pakietu wymaga `npm ci` oraz `node build.mjs` w katalogu `packaging_tools/qr`. Skrypt `python3 check_labels.py` używa Playwright i PyMuPDF do sprawdzenia wymiarów i liczby stron wydruku.

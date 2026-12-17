@@ -53,7 +53,7 @@ Zamiast wklejać link możesz wybrać zdjęcie prywatnego kodu QR z panelu parow
 
 Na komputerze lub Pi uruchom monitor LAN oraz serwer parowania. Przed utworzeniem linku włącz „Udostępnij stan drukarki i AMS dla widżetów”. To osobna zgoda, którą możesz połączyć z wybranymi uprawnieniami magazynu. Sparuj telefon nowym linkiem. Na ekranie głównym wybierz jeden z czterech widżetów SpoolPilot.
 
-- **Drukarka** pokazuje postęp, warstwy, pozostały czas, temperatury i aktywny podajnik. Skrót z aparatem otwiera sekcję odczytu zdjęcia etykiety szpuli.
+- **Drukarka** pokazuje postęp, warstwy, pozostały czas, temperatury i aktywny podajnik. Skrót z aparatem otwiera panel etykiet. Naciśnij „Skanuj aparatem” i zezwól na dostęp do aparatu albo wybierz zdjęcie.
 - **Postęp** pokazuje pasek, warstwę i czas.
 - **Stan** zajmuje jeden wiersz.
 - **AMS** pokazuje cztery pozycje aktywnego modułu. Przy braku informacji o module wyświetla moduł A.

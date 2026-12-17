@@ -14,6 +14,18 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     private static final String HOME = "https://app.spoolpilot.invalid/";
     private WebView view;
+    private PermissionRequest pendingCamera;
+    private boolean askingCamera;
+
+    private void resolveCamera(boolean allowed) {
+        PermissionRequest request = pendingCamera;
+        pendingCamera = null;
+        if(request == null) return;
+        if(allowed && !isFinishing() && HOME.equals(view.getUrl()))
+            request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        else request.deny();
+    }
+
     private String pending;
     private Uri model;
     private int generation;
@@ -238,6 +250,11 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        if(code==15) {
+            askingCamera=false;
+            resolveCamera(results.length>0 && results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if(code!=14) return;
         if(results.length>0 && results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED) startMonitoring();
         else Toast.makeText(this,"Włącz powiadomienia, aby korzystać z monitorowania w tle.",Toast.LENGTH_LONG).show();
@@ -259,6 +276,25 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setJavaScriptEnabled(true);
         view.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                String[] resources=request.getResources();
+                if(askingCamera || !HOME.equals(request.getOrigin().toString()) ||
+                        !HOME.equals(view.getUrl()) || resources.length!=1 ||
+                        !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[0])) {
+                    request.deny();
+                    return;
+                }
+                pendingCamera=request;
+                if(checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    resolveCamera(true);
+                else {
+                    askingCamera=true;
+                    requestPermissions(new String[]{android.Manifest.permission.CAMERA},15);
+                }
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if(pendingCamera==request) pendingCamera=null;
+            }
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> result,
                                                         FileChooserParams params) {
                 if (images != null) images.onReceiveValue(null);
@@ -311,6 +347,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (images != null) images.onReceiveValue(null);
+        resolveCamera(false);
         worker.shutdownNow();
         parser.shutdownNow();
         view.removeJavascriptInterface("SpoolPilotMobile");
