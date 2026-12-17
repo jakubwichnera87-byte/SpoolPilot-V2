@@ -857,5 +857,35 @@ G1 E400"""
     assert peer.input_value('dialog [name=diameter]')=='1.75'
     assert peer.input_value('dialog [name=price]')=='87.75'
     peer.close()
+    server.DB=tmp+'/shelves.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        for i,(shelf,hex_code) in enumerate([('Regał A / 2','#00ae42'),('Regał A / 20','#00ae42'),
+                                            ('Regał A / 2','#ffffff'),('','#000000')]):
+            server.change(db,'add',dict(name='Test',material='PLA',subtype='Basic',grams=100+i,
+                                        shelf=shelf,price=10,tare=100,color=hex_code))
+    p.set_viewport_size(dict(width=375,height=812))
+    p.reload()
+    p.locator('#items article').filter(has_text='SP-1').locator('.shelfLink').click()
+    assert p.inner_text('#total')=='2'
+    assert p.inner_text('#weight')=='202 g'
+    assert 'SP-2' not in p.inner_text('#items')
+    p.fill('#search','ZIELONY')
+    assert p.inner_text('#total')=='1'
+    p.click('#shelfFilter')
+    assert p.inner_text('#total')=='2'
+    p.fill('#search','Bambu Green')
+    assert p.inner_text('#total')=='2'
+    p.fill('#search','')
+    p.click('#labels summary')
+    p.fill('#search','SP-1')
+    code=p.locator('#sample svg').screenshot()
+    p.fill('#search','')
+    p.get_by_text('Bez lokalizacji',exact=True).click()
+    assert p.inner_text('#weight')=='103 g'
+    p.set_input_files('#labelPhoto',dict(name='qr.png',mimeType='image/png',buffer=code))
+    p.get_by_text('Odczytano SP-1').wait_for()
+    assert p.is_hidden('#shelfFilter')
+    assert p.inner_text('#weight')=='100 g'
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     browser.close()

@@ -25,6 +25,20 @@ class Assignments(TestCase):
     def preview(self):
         return sync(self.db,self.monitor)["changes"][0]
 
+    def test_color_search_uses_local_terms_without_rewriting_profile(self):
+        from feeders import color_terms
+        self.assertIn("Bambu Green", color_terms("PLA","Basic","#00AE42"))
+        self.assertIn("zielony", color_terms("PLA","Basic","#00AE42"))
+        self.assertNotIn("Bambu Green",color_terms("PETG","HF","#00AE42"))
+        self.assertEqual(color_terms("PLA","","#ffffff"),"White biały")
+        self.assertEqual(color_terms("PLA","","#001077"),"Dark Blue ciemny niebieski")
+        self.assertEqual(color_terms("PLA","","bad"),"")
+        change(self.db,"add",dict(self.reel,subtype="Basic",name="A"))
+        reel,=snapshot(self.db)["reels"]
+        self.assertEqual(reel["name"],"A")
+        self.assertIn("zielony",reel["colorTerms"])
+        self.assertNotIn("colorTerms",export(self.db))
+
     def test_create_once_move_and_manual_lock(self):
         row=self.preview()
         self.assertEqual((row["action"],row["grams"]),("create",450))

@@ -195,6 +195,7 @@ def _snapshot(db):
     tagged={row[0] for row in db.execute("SELECT reel_id FROM reel_tags")}
     for reel in state["reels"]:
         reel["subtype"]=variants.get(reel["id"],"")
+        reel["colorTerms"]=feeders.color_terms(reel["material"],reel["subtype"],reel["color"])
         reel["locked"]=reel["id"] in locked
         reel["tagged"]=reel["id"] in tagged
         reel["guardUntil"]=uncertain.get(reel["id"])

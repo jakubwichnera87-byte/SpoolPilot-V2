@@ -71,6 +71,25 @@ def shade(material,subtype,rgb):
             return depth+name,False
 
 
+COLOR_FAMILIES = {
+    "Black":"czarny", "White":"biały", "Gray":"szary", "Brown":"brązowy",
+    "Red":"czerwony", "Orange":"pomarańczowy", "Yellow":"żółty", "Green":"zielony",
+    "Cyan":"turkusowy", "Blue":"niebieski", "Purple":"fioletowy", "Pink":"różowy"
+}
+
+
+def color_terms(material,subtype,color):
+    """Search hints only. Never use approximate color for reel identity."""
+    rgb=color.lstrip("#")
+    label,exact=shade(material,subtype,rgb)
+    if not label:
+        return ""
+    family=shade("","",rgb)[0] if exact else label
+    words=family.split()
+    depth={"Light":"jasny","Dark":"ciemny"}.get(words[0],"")
+    return " ".join(x for x in (label if exact else "",family,depth,COLOR_FAMILIES[words[-1]]) if x)
+
+
 def product_name(material,subtype,rgb):
     label,exact=shade(material,subtype,rgb)
     color=("≈ "+label if label and not exact else label)

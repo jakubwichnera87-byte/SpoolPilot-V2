@@ -112,13 +112,14 @@
 <button id="reviewUsage" disabled>Sprawdź rozliczenie</button>
 </details>
 <div class="filters">
-<label>Wyszukaj<input id="search" type="search" placeholder="Marka, materiał, SP-…"></label>
+<label>Wyszukaj<input id="search" type="search" placeholder="Marka, kolor, półka, EAN, SP-…"></label>
 <label class="archive"><input id="archived" type="checkbox"> Pokaż archiwum</label>
 <label>Na kopię<input id="need" type="number" step="0.001" min="0.001" value="125"></label>
 <label>Jednostka<select id="unit"><option value="g">Gramy</option><option value="m">Metry</option></select></label>
 <label>Seria (szt.)<input id="count" type="number" min="1" value="1"></label>
 <label>Rezerwa (g)<input id="reserve" type="number" min="0" value="45"></label>
 </div>
+<button id="shelfFilter" type="button" hidden></button>
 <section id="series">
 <div class="line"><b>Plan serii</b><button id="unpick">Wyczyść wybór</button></div>
 <div id="allocation" aria-live="polite"></div>

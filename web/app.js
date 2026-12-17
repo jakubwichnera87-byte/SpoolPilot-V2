@@ -113,11 +113,31 @@ function drawPlan(){
   box.append(node('p','Wybrane szpule: '+chosen.map(x=>'SP-'+x.id).join(', ')+'. Sprawdź kolory i profile. Plan nie zmienia stanu magazynu.'))
 }
 $('#unpick').onclick=()=>{selectedReels.clear();draw()}
+let shelfFilter=null
+function shelfButton(value){
+  const button=node('button',value||'Bez lokalizacji')
+  button.className='shelfLink'
+  button.title='Pokaż tylko szpule w tej lokalizacji'
+  button.onclick=()=>{
+    shelfFilter=value||''
+    draw()
+    $('#shelfFilter').focus()
+  }
+  return button
+}
+$('#shelfFilter').onclick=()=>{
+  shelfFilter=null
+  draw()
+  $('#search').focus()
+}
 function draw() {
   const archive=document.body.dataset.view==='stock' && $('#archived').checked
   const q = $('#search').value.toLowerCase().trim()
   drawPlan()
-  const list = reels.filter(r=>r.archived===archive && matchesReel(r,q))
+  const narrowed=shelfFilter!==null
+  $('#shelfFilter').hidden=!narrowed
+  $('#shelfFilter').textContent='× Usuń filtr · '+(shelfFilter||'Bez lokalizacji')
+  const list = reels.filter(r=>r.archived===archive && (!narrowed||(r.shelf||'')===shelfFilter) && matchesReel(r,q))
   candidates=list.filter(r=>!r.archived&&!dryingIds.has(r.id))
   $('#batch').hidden=!candidates.length
   labels(list)
@@ -129,8 +149,8 @@ function draw() {
     const empty=node('div','')
     empty.className='empty'
     empty.append($('header b svg').cloneNode(true),
-      node('h2',q?'Brak wyników':archive?'Archiwum jest puste':'Dodaj pierwszą szpulę'),
-      node('p',q?'Zmień zapytanie lub wyczyść wyszukiwanie.':archive?'Tutaj znajdziesz zarchiwizowane szpule.':'W magazynie podaj materiał i masę filamentu. Planer obliczy, na ile wydruków wystarczy.'))
+      node('h2',q||narrowed?'Brak wyników':archive?'Archiwum jest puste':'Dodaj pierwszą szpulę'),
+      node('p',q||narrowed?'Zmień zapytanie lub usuń filtr lokalizacji.':archive?'Tutaj znajdziesz zarchiwizowane szpule.':'W magazynie podaj materiał i masę filamentu. Planer obliczy, na ile wydruków wystarczy.'))
     $('#items').append(empty)
   }
   for (const r of list) {
@@ -161,7 +181,7 @@ function draw() {
     actions.className='actions'
     actions.append(job,edit)
     card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')+(r.locked?' · Blokada':'')+(r.tagged?' · RFID':'')+(r.refill?' · Wkład':'')),
-      node('h2',line+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
+      node('h2',line+' · '+r.name),shelfButton(r.shelf),
       node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,copiesText,actions)
     const toggle=node('button',r.archived?'Przywróć':'Archiwizuj')
     toggle.onclick=async()=>{
@@ -174,7 +194,7 @@ function draw() {
         await refresh()
       }catch(e){$('#error').textContent=e.message}
     }
-    if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',line+' · '+r.name),node('p',r.grams+' g'))
+    if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',line+' · '+r.name),shelfButton(r.shelf),node('p',r.grams+' g'))
     if(r.archived) card.append(toggle)
     else actions.append(toggle)
     supply.tools(card,r)
@@ -456,7 +476,7 @@ async function refresh(){
 }
 function matchesReel(r,q){
   if(/^sp-\d+$/.test(q)) return q==='sp-'+r.id
-  return [r.name,r.material,r.subtype,r.shelf,r.slot,r.color,r.barcode,'SP-'+r.id].join(' ').toLowerCase().includes(q)
+  return [r.name,r.material,r.subtype,r.shelf,r.slot,r.color,r.colorTerms,r.barcode,'SP-'+r.id].join(' ').toLowerCase().includes(q)
 }
 
 const profileFields=['name','material','subtype','color','tare','diameter','density','flow','pa','nominal','barcode']
@@ -817,8 +837,11 @@ theme.onchange=()=>{
   setTheme()
   try {localStorage.setItem('theme',theme.value)} catch {}
 }
-$('#archived').onchange=draw
-$('.filters').oninput=draw
+$('#archived').onchange=()=>{shelfFilter=null;draw()}
+$('.filters').oninput=event=>{
+  if(event.target.id==='search'&&/^sp-\d+$/i.test(event.target.value.trim())) shelfFilter=null
+  draw()
+}
 $('#selection').oninput=drawHistory
 for(const button of document.querySelectorAll('#dateRanges button')){
   button.onclick=()=>{

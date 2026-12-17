@@ -200,3 +200,5 @@ body:not([data-view=plan]) #split{display:none}
 #legacyLookup output{font-weight:700}
 #conflictValues p{overflow-wrap:anywhere;white-space:pre-wrap}
 #remoteItems p{white-space:pre-wrap;overflow-wrap:anywhere}
+.shelfLink{display:block;color:var(--teal);max-width:100%;margin:4px 0;padding:7px 0;background:none;border:0;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;text-align:left}
+#shelfFilter{background:var(--tint);color:var(--teal);margin-bottom:14px;max-width:100%;overflow-wrap:anywhere}

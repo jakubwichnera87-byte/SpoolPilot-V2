@@ -10,6 +10,10 @@ Domyślna baza to `~/.spoolpilot-v2.sqlite`. Zmienna SPOOL_DB pozwala wybrać in
 
 Szpulę dodasz przez formularz w magazynie. Możesz podać pozostałą masę netto bezpośrednio lub wpisać masę brutto i tarę. Rezerwa dotyczy całej szpuli. Przypisanie podajnika służy ewidencji lokalnej. Po wydruku wpisz faktyczne zużycie łącznie z odpadem. Zapis odejmuje materiał także dla nieudanego wydruku.
 
+## Szukanie szpul
+
+Kliknij lokalizację na karcie, aby ograniczyć wyniki do jednej półki. „Bez lokalizacji” pokazuje szpule bez przypisanego miejsca. Filtr wpływa na licznik, masę, wartość, listę ważeń i zestaw etykiet. Możesz dodatkowo wpisać materiał, markę, wariant, kod EAN lub kolor. Wyszukiwarka rozpoznaje kody RGB, nazwy z lokalnej palety i przybliżone rodziny kolorów, np. „zielony” lub „ciemny niebieski”. Przybliżenie służy wyłącznie do wyszukiwania. Pełny numer SP wpisany ręcznie lub odczytany z etykiety usuwa filtr półki i szuka w bieżącym widoku magazynu lub archiwum.
+
 ## Jednoczesna edycja szpuli
 
 Przy edycji nazwy, lokalizacji, notatki, EAN, koloru, materiału, wariantu, ceny, średnicy, gęstości, masy z etykiety, Flow Ratio lub PA K aplikacja wysyła zmienione pola z ich poprzednimi wartościami. Zmiana półki w drugim oknie pozostaje zachowana przy zapisie notatki. Gdy ktoś edytuje to samo pole, formularz pokaże obie wartości. „Wczytaj wersję serwera i odrzuć szkic” zastępuje cały formularz. „Zachowaj moje zmiany” nakłada szkic na ostatnio pobraną wersję szpuli. Przejrzyj formularz i wybierz „Zapisz”. Kolejna rozbieżność zatrzyma zapis ponownie.
