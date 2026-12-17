@@ -8,7 +8,23 @@
 <header><b>◉ SpoolPilot <small>V2</small></b><nav><button id="stock">Magazyn</button><button id="log">Historia</button></nav></header>
 <script type="module" src="/slices.js"></script>
 <script type="module" src="/live.js"></script>
+<script type="module" src="/pairing.js"></script>
 <main>
+<details id="pairing" hidden>
+<summary id="pairSummary">Parowanie telefonu</summary>
+<div id="desktopPair" hidden>
+<p>Telefon uzyska podgląd aktywnych szpul. Link działa raz przez pięć minut. Przekaż go prywatnie.</p>
+<button id="invite">Utwórz link</button><button id="revoke">Cofnij wszystkie dostępy</button>
+<textarea id="ticket" aria-label="Prywatny link" readonly hidden></textarea>
+</div>
+<div id="mobilePair" hidden>
+<p>Podgląd serwera jest oddzielony od magazynu telefonu. Wklej link z własnego komputera lub Pi.</p>
+<label>Link parowania<input type="password" id="secret" autocomplete="off"></label>
+<button id="join">Połącz</button><button id="pull">Odśwież</button><button id="forget">Zapomnij</button>
+</div>
+<p role="status" id="pairStatus"></p>
+<div id="remoteItems"></div>
+</details>
 <section id="live" hidden>
 <div class="line"><b>Drukarka LAN</b><span role="status" id="link"></span></div>
 <div id="readings"></div>

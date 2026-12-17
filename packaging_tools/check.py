@@ -31,7 +31,7 @@ def exercise(command,work):
                 assert line.startswith("SpoolPilot V2 - http://127.0.0.1:"),line
                 url = line.split()[-1]
                 assert b"SpoolPilot V2" in request(url,"/")
-                for path in ("/app.js","/live.js","/slices.js","/analysis.mjs","/planner.mjs","/style.css"):
+                for path in ("/app.js","/pairing.js","/live.js","/slices.js","/analysis.mjs","/planner.mjs","/style.css"):
                     assert request(url,path)
                 if first:
                     assert not json.loads(request(url,"/state"))["reels"]

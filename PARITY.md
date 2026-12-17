@@ -7,7 +7,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Magazyn | Dodawanie, edycja, usuwanie, pojedyncze ważenie, filtr, planowanie serii w gramach lub metrach, średnica, gęstość i archiwum | Katalog, pełne profile, serie pomiarów, scalanie, kody i etykiety, zakupy i suszenie |
 | AMS | Ręczne przypisania A1–D4 oraz EXT, kontrola zajętości | Urządzenia, RFID, blokady, zmiany szpul podczas pracy, ubytki i wznowienie |
 | Historia | Ręczne rozliczenie wielu szpul, korekty po ważeniu, materiał i energia, notatki, ulubione, filtry, porównanie okresów i CSV PL | Zapis automatyczny, korekty dla zadań z chmury, okresy, taryfy, serwis |
-| Synchronizacja | Kontrola wersji rekordu i powtórzeń rozliczenia | Połączenie telefonu, kolejka offline, scalanie pól, konflikty i odzyskiwanie |
+| Synchronizacja | Kontrola wersji, ochrona przed ponownym rozliczeniem i podgląd magazynu przez TLS | Pełne parowanie i synchronizacja, kolejka offline, scalanie pól, konflikty i odzyskiwanie |
 | Drukarki | Eksperymentalny odczyt MQTT/TLS, status, temperatura, ETA, warstwy i AMS na symulatorze | Konfiguracja wielu drukarek, FTPS, Cloud, kontrole zależne od uprawnień, weryfikacja sprzętowa |
 | Pliki | Odczyt metadanych G-code i 3MF, wybór płyty, zmiany narzędzi, przekazanie masy do planera | Podgląd ścieżek, edycja, integracja slicera, transfer do drukarki |
 | Dane | Osobny plik SQLite, częściowa migracja JSON z podglądem | Pełna migracja i weryfikacja rzeczywistych kopii, kopie i odtwarzanie, ochrona sekretów |

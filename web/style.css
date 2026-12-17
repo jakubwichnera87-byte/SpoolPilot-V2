@@ -60,3 +60,7 @@ article label{margin:12px 0;cursor:pointer}
 #slice input{height:auto}
 #report button{margin:4px}
 #report details{max-height:14rem;overflow:auto}
+#pairing{background:white;border-radius:16px;padding:16px;overflow-wrap:anywhere}
+#pairing button{margin:8px 4px 8px 0}
+#ticket{min-height:110px}
+#remoteItems{max-height:45vh;overflow:auto}

@@ -5,6 +5,8 @@ on:
     paths:
       - 'android/**'
       - 'inventory.py'
+      - 'pairing.py'
+      - 'emulator_test.py'
       - 'web/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
@@ -41,7 +43,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: gradle -p android connectedDebugAndroidTest
+          script: python emulator_test.py
       - name: Verify debug APK
         run: |
           mkdir -p dist

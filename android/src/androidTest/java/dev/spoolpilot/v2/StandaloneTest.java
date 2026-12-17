@@ -29,6 +29,22 @@ public class StandaloneTest {
         fail(script+" failed, visible text: "+evaluate(app,"document.body?.innerText"));
     }
 
+    @Test public void remoteInventory() throws Exception {
+        String link = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pairLink");
+        org.junit.Assume.assumeNotNull(link);
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"!!document.querySelector('#join')?.onclick");
+            evaluate(app,"document.querySelector('#pairing').open=true");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
+            evaluate(app,"document.querySelector('#secret').value="+org.json.JSONObject.quote(link)+
+                ";document.querySelector('#join').click()");
+            waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('Serwer testowy')");
+            assertEquals("false",evaluate(app,"document.querySelector('#items').innerText.includes('Serwer testowy')"));
+            evaluate(app,"document.querySelector('#forget').click()");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
+        }
+    }
+
     @Test public void inventorySurvivesRecreation() throws Exception {
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#add')?.onclick");

@@ -8,9 +8,10 @@ from slices import LIMIT, inspect_file
 from inventory import connect, change, snapshot
 
 monitor = Monitor()
+phone = None
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
-FILES = {"/slices.js": ("slices.js","text/javascript"),
+FILES = {"/pairing.js": ("pairing.js","text/javascript"),"/slices.js": ("slices.js","text/javascript"),
          "/live.js": ("live.js","text/javascript"), "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/planner.mjs": ("planner.mjs", "text/javascript"),
          "/analysis.mjs": ("analysis.mjs", "text/javascript"), "/style.css": ("style.css", "text/css")}
@@ -38,6 +39,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in FILES:
             name, mime = FILES[self.path]
             return self.reply((ROOT / name).read_bytes(), mime)
+        if self.path == "/sharing":
+            return self.reply({"enabled":phone is not None})
         if self.path == "/telemetry":
             return self.reply(monitor.read())
         if self.path == "/state":
@@ -63,6 +66,11 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Niepoprawne dane")
+            if phone and self.path == "/invite":
+                return self.reply({"link":phone.access.invite()})
+            if phone and self.path == "/revoke":
+                phone.access.revoke()
+                return self.reply({"ok":True})
             with closing(connect(DB)) as db:
                 change(db, self.path[1:], data)
                 self.reply({"ok": True})
@@ -75,7 +83,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="SpoolPilot V2")
     parser.add_argument("--browser",action="store_true",help="Open the local dashboard")
     parser.add_argument("--port",type=int,default=8090)
+    parser.add_argument("--share",metavar="PRIVATE_IP")
+    parser.add_argument("--cert")
+    parser.add_argument("--key")
     args = parser.parse_args()
+    if args.share and not (args.cert and args.key):
+        parser.error("--share wymaga --cert i --key")
     if not 0 <= args.port <= 65535:
         parser.error("Port poza zakresem")
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
@@ -88,10 +101,17 @@ if __name__ == "__main__":
             shutdown = start(monitor, os.environ["SPOOL_HOST"], os.environ["SPOOL_SERIAL"],
                              getpass("Kod LAN drukarki: "), os.environ["SPOOL_CERT"])
         try:
+            if args.share:
+                from pairing import PhoneServer
+                phone = PhoneServer(args.share,8443,args.cert,args.key,DB)
+                phone.start()
             if args.browser:
                 import webbrowser
                 webbrowser.open(url)
             server.serve_forever()
         finally:
+            if phone:
+                phone.shutdown()
+                phone.server_close()
             if shutdown:
                 shutdown()

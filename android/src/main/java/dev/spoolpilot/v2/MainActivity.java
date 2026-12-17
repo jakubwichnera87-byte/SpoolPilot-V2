@@ -16,12 +16,27 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://app.spoolpilot.invalid/";
     private WebView view;
     private String pending;
+    private final java.util.concurrent.ExecutorService worker =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
 
     public final class Store {
         @JavascriptInterface
         public String request(String action, String body) {
             String db = new File(getFilesDir(),"inventory.sqlite").getAbsolutePath();
             return Python.getInstance().getModule("mobile").callAttr("request",db,action,body).toString();
+        }
+
+        @JavascriptInterface
+        public void remote(String action, String link) {
+            worker.execute(() -> {
+                String value = Python.getInstance().getModule("phone").callAttr("remote",
+                        getFilesDir().getAbsolutePath(),action,link).toString();
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing()) {
+                        view.evaluateJavascript("window.pairResult(" + org.json.JSONObject.quote(value) + ")",null);
+                    }
+                });
+            });
         }
 
         @JavascriptInterface
@@ -96,6 +111,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        worker.shutdownNow();
         view.removeJavascriptInterface("SpoolPilotMobile");
         view.destroy();
         super.onDestroy();
