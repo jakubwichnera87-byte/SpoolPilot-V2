@@ -9,6 +9,7 @@ on:
       - 'feeders.py'
       - 'slices.py'
       - 'capture.py'
+      - 'cloud.py'
       - 'workshop.py'
       - 'recovery.py'
       - 'migrate.py'

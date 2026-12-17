@@ -1,5 +1,6 @@
 import maintenance
 import capture
+import cloud
 import feeders
 import sqlite3
 import workshop
@@ -223,16 +224,21 @@ def electricity(data):
 
 
 def record_job(db, data):
+    report=cloud.parse(db,data["cloud"]) if "cloud" in data else None
+    if report and "run" in data:
+        raise ValueError("Wybierz jedno źródło zadania")
     run=capture.settlement(db,data) if "run" in data else None
     if run and run["job_id"]:
         return
     token = "lan-"+run["identity"] if run else field(data, "request_id")
-    if not run and token.startswith("lan-"):
+    if report:
+        token="lan-"+report["identity"]
+    elif not run and token.startswith("lan-"):
         raise ValueError("Zastrzeżony identyfikator LAN")
     if db.execute("SELECT 1 FROM jobs WHERE request_id=?", (token,)).fetchone():
         return
     usage = []
-    history_only=set()
+    history_only=set(report["protected"]) if report else set()
     for entry in lines(data).values():
         reel = get_reel(db, entry)
         if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (reel["id"],)).fetchone():
@@ -244,6 +250,8 @@ def record_job(db, data):
         if reel["id"] not in history_only and grams > reel["grams"]:
             raise ValueError(f"Za mało filamentu na SP-{reel['id']}")
         usage.append((reel["id"], reel["name"] + " · " + reel["material"], grams, reel["price"]))
+    if report and sum(round(x[2]*100) for x in usage)!=sum(r["amount"] for r in report["rows"]):
+        raise ValueError("Podział musi odpowiadać masie z raportu Cloud")
     cents,energy=electricity(data)
     job = db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
                      VALUES(?,?,?,?,?,?,?)""",
@@ -255,6 +263,9 @@ def record_job(db, data):
     if run:
         db.execute("UPDATE runs SET job_id=? WHERE id=?",(job.lastrowid,run["id"]))
         db.execute("UPDATE jobs SET created=? WHERE id=?",(run["finished"],job.lastrowid))
+    if report:
+        db.execute("UPDATE jobs SET created=? WHERE id=?",(report["finished"],job.lastrowid))
+        db.execute("UPDATE runs SET job_id=? WHERE identity=?",(job.lastrowid,report["identity"]))
     for entry in usage:
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
                    (job.lastrowid, *entry))
@@ -313,8 +324,8 @@ def correct_job(db, data):
 
 def mark_measurement(db, reel_id, grams):
     # Job IDs order manual jobs and weighings even in the same second.
-    db.execute("""INSERT INTO measurements(reel_id,grams,through_job)
-               SELECT ?,?,COALESCE(MAX(id),0) FROM jobs""", (reel_id,grams))
+    db.execute("""INSERT INTO measurements(reel_id,grams,through_job,created)
+               SELECT ?,?,COALESCE(MAX(id),0),strftime('%Y-%m-%d %H:%M:%f','now') FROM jobs""", (reel_id,grams))
 
 
 def weigh(db, item, data):

@@ -3,6 +3,7 @@ from contextlib import closing
 import json
 import sqlite3
 import recovery
+import cloud
 from workshop import ACTIONS
 import maintenance
 
@@ -20,6 +21,8 @@ def request(path, action, body):
             if action=="/state":
                 db.execute("BEGIN")
                 return json.dumps(snapshot(db))
+            if action=="/cloud-preview":
+                return json.dumps(cloud.parse(db,json.loads(body)))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/add","/edit","/archive","/restore","/delete",
                               "/weigh","/job","/correct","/annotate"):
                 raise ValueError("Nieznane działanie")

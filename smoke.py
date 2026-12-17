@@ -415,6 +415,23 @@ G1 E400"""
     card.get_by_label("Liczba kopii").fill("50")
     card.get_by_text("Brak dostępnej szpuli",exact=False).first.wait_for()
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    from test_cloud import task
+    report=task()
+    report["amsDetailMapping"][0]["ams"]=1
+    report["amsDetailMapping"][1]["ams"]=2
+    data=dict(name="task.json",mimeType="application/json",buffer=json.dumps(report).encode())
+    p.click("#cloudImport summary")
+    p.set_input_files("#cloudFile",data)
+    for i,rid in enumerate(["2","3"]):
+        p.locator("#cloudPreview select").nth(i).select_option(rid)
+    p.click("#cloudPreview button")
+    assert p.input_value("dialog [name=minutes]")=="60"
+    assert p.input_value("dialog [name=grams]")=="30"
+    assert p.input_value("#amounts input[data-id='3']")=="15"
+    p.click("form .accent")
+    p.locator("#jobs").get_by_text("Test Cloud",exact=True).wait_for()
+    p.set_input_files("#cloudFile",data)
+    p.locator("#cloudStatus").filter(has_text="już w historii").wait_for()
     assert not errors, errors
     browser.close()
     http.shutdown()

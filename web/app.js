@@ -1,3 +1,4 @@
+import {cloudImport} from './cloud.js'
 import {reconcile} from './reconcile.js'
 import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
@@ -26,10 +27,15 @@ function node(tag, value) {
 
 const supply=workshop(api,refresh)
 const service=maintenance(api,refresh)
-const splitPrint=reconcile((usage,partial,note,name,run)=>{
+function draft(usage,partial,note,name,run){
   const [first,...others]=usage
   openForm('job',reels.find(r=>r.id===first.id),run)
-  if(run){
+  if(run?.cloud){
+    current.cloud=run.cloud
+    fields.printer.value='Bambu Cloud'
+    fields.minutes.value=Math.round((run.seconds??0)/60)
+    previewEnergy()
+  }else if(run){
     current.run=run.id
     current.runRevision=run.revision
     fields.printer.value='LAN'
@@ -40,7 +46,9 @@ const splitPrint=reconcile((usage,partial,note,name,run)=>{
   fields.title.value=name?.slice(0,80)??''
   $('#extras').open=others.length>0
   for(const entry of others) $('#amounts input[data-id="'+entry.id+'"]').value=entry.grams
-},refresh)
+}
+const splitPrint=reconcile(draft,refresh)
+const resetCloud=cloudImport(api,()=>reels,draft)
 const selectedReels=new Set()
 function options(){
   return {need:$('#need').valueAsNumber, unit:$('#unit').value,
@@ -469,6 +477,7 @@ async function save(mode){
     const response=await api('/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
     if(!response.ok) throw Error((await response.json()).error)
     if(mode==='job') saveRates()
+    if(data.cloud) resetCloud()
     modal.close()
     await refresh()
   } catch(e){$('#warning').textContent=e.message}

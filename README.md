@@ -216,3 +216,24 @@ Współczynnik gęstości w podglądzie wynika z porównania profilu szpuli z po
 W Historii rozwiń „Zaplanuj powtórkę” przy udanym wydruku. Podaj liczbę kopii i średnią stawkę energii. W przypadku taryfy stałej pola domyślnie używają stawki z wpisu. Czas i energia są proporcjonalne do danych historycznych, o ile zostały zapisane. Koszt materiału wynika z aktualnych cen szpul. Aplikacja nie wysyła zlecenia na drukarkę i nie rezerwuje materiału.
 
 Planer sumuje zużycie przypisane do tej samej szpuli. Dla każdej takiej pozycji wymaga jednej szpuli na całą serię. Gdy zabraknie materiału albo oryginalna szpula jest w archiwum lub w trakcie suszenia, planer szuka zamiennika o tym samym materiale, wariancie, kolorze i zapisanej średnicy. Wymaga uzupełnionego wariantu, a zgodność pustych pól średnicy wymaga ręcznego sprawdzenia. Większe pozycje mają pierwszeństwo. Planer wybiera najmniejszą wystarczającą szpulę i pomija szpule już uwzględnione w planie. Sprawdź ustawienia profilu i fizyczne położenie przed drukiem.
+
+## Raport wydruku Bambu Cloud z pliku
+
+W Historii wybierz „Wczytaj raport Bambu Cloud”. V2 czyta lokalnie pojedynczy obiekt JSON zakończonego zadania. Funkcja nie loguje się na konto Bambu ani nie pobiera plików z adresów w raporcie. Przykład ze sztucznymi danymi
+
+```json
+{
+  "id": 123,
+  "deviceId": "DEMO01",
+  "status": 2,
+  "title": "Znacznik",
+  "endTime": "2026-01-10T12:30:00+01:00",
+  "costTime": 1800,
+  "weight": 12.5,
+  "amsDetailMapping": [{"ams": 0, "weight": 10}, {"ams": 1, "weight": 2.5}]
+}
+```
+
+Podaj rzeczywiste przypisania szpul z czasu drukowania. Kilka pozycji może wskazywać tę samą szpulę. Możesz poprawić podział przed zatwierdzeniem, zachowując sumę gramów. Brak podziału AMS wymaga ręcznego przypisania całej masy. Aplikacja zaokrągla czas do minut w formularzu. Sprawdź energię i stawkę. Każdą szpulę zważoną w V2 później niż koniec wydruku program uwzględnia wyłącznie w historii. W przypadku zgodnych czasów rozlicza zużycie w magazynie.
+
+Pojedynczy plik ma limit 1 MiB. Ograniczony zestaw pól trafia do lokalnego serwera lub modułu Androida. Wymagane są masa z dokładnością do 0,01 g i data zakończenia ze strefą czasową. V2 rozpoznaje duplikat, gdy zgadzają się identyfikatory drukarki i zadania z raportu Cloud lub LAN. Sprawdź wpisy ręczne, inne identyfikatory i historię przeniesioną ze starszej wersji przed zatwierdzeniem. Wcześniejsze ważenia z 20.0.3 nie są pomiarami V2.

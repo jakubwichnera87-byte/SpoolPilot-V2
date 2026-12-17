@@ -22,12 +22,16 @@ ACTIVE=("RUNNING","PAUSE")
 FINAL=("FINISH","FAILED")
 
 
+def identity(device,task):
+    return sha256((device+"\0"+task).encode()).hexdigest()
+
+
 def observe(db,device,report):
     task=report.get("task")
     phase=report.get("state")
     if not task or phase not in ACTIVE+FINAL:
         return
-    key=sha256((device+"\0"+task).encode()).hexdigest()
+    key=identity(device,task)
     layer=report.get("layer_num",0)
     layers=report.get("total_layer_num",0)
     percent=report.get("mc_percent",0)
@@ -37,7 +41,7 @@ def observe(db,device,report):
         db.execute("BEGIN IMMEDIATE")
         row=db.execute("SELECT * FROM runs WHERE identity=?",(key,)).fetchone()
         if row is None:
-            if phase in FINAL:
+            if phase in FINAL or db.execute("SELECT 1 FROM jobs WHERE request_id=?",("lan-"+key,)).fetchone():
                 return
             db.execute("""INSERT INTO runs(identity,title,phase,layer,layers,percent)
                        VALUES(?,?,?,?,?,?)""",(key,title,phase,layer,layers,percent))

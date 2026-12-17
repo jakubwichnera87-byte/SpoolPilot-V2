@@ -1,0 +1,81 @@
+"""Read an individual Bambu task without credentials or network access."""
+from datetime import datetime, timezone
+import re
+from capture import identity
+
+
+def slot_key(item):
+    def index(key):
+        n=item.get(key)
+        if type(n) is int or (isinstance(n,str) and re.fullmatch("[0-9]{1,4}",n)):
+            return int(n)
+        return -1
+    bank,slot,flat=map(index,("amsId","slotId","ams"))
+    if 0<=bank<=255 and 0<=slot<=3 and (bank or slot or flat<0):
+        return bank,slot
+    if flat in (253,254,255):
+        return min(flat+1,255),0
+    if 128<=flat<=135:
+        return flat,0
+    if 0<=flat<128 or 512<=flat<=543:
+        return divmod(flat,4)
+    return -1,-1
+
+
+def instant(value,local_db=False):
+    if not isinstance(value,str) or len(value)>64:
+        raise ValueError("Brak czasu zakończenia zadania")
+    try:
+        dt=datetime.fromisoformat(value.replace("Z","+00:00"))
+        if dt.tzinfo is None:
+            if not local_db:
+                raise ValueError()
+            dt=dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except (ValueError,OverflowError):
+        raise ValueError("Sprawdź datę i strefę czasową raportu") from None
+
+
+def protected(db,end):
+    return [rid for rid,stamp in db.execute("SELECT reel_id,created FROM measurements ORDER BY id DESC")
+            if instant(stamp,True)>end]
+
+
+def parse(db,task):
+    from inventory import field,number
+    if not isinstance(task,dict) or task.get("status")!=2:
+        raise ValueError("Wybierz pojedyncze zakończone zadanie Cloud")
+    device=field(task,"deviceId")
+    key=task.get("id")
+    if (type(key) not in (str,int) or not re.fullmatch("[1-9][0-9]{0,30}",str(key))
+            or not re.fullmatch("[A-Za-z0-9_-]+",device)):
+        raise ValueError("Brak identyfikatora drukarki lub zadania")
+    digest=identity(device,str(key))
+    if db.execute("SELECT 1 FROM jobs WHERE request_id=?",("lan-"+digest,)).fetchone():
+        raise ValueError("To zadanie LAN lub Cloud jest już w historii")
+    run=db.execute("SELECT * FROM runs WHERE identity=?",(digest,)).fetchone()
+    if run and run["phase"]!="FINISH":
+        raise ValueError("Sprzeczny stan zadania w dzienniku LAN")
+    end=instant(task.get("endTime"))
+    if task.get("startTime") and instant(task["startTime"])>end:
+        raise ValueError("Niepoprawna kolejność dat zadania")
+    total=number(task,"weight",100,1,1000000000)
+    parts=task.get("amsDetailMapping") or [{"weight":total/100}]
+    if not isinstance(parts,list) or len(parts)>100:
+        raise ValueError("Sprawdź dane AMS")
+    rows=[]
+    for part in parts:
+        if not isinstance(part,dict):
+            raise ValueError("Sprawdź dane podajnika")
+        bank,tray=slot_key(part)
+        slot="ABCD"[bank]+str(tray+1) if 0<=bank<4 else ""
+        amount=number(part,"weight",100,0,1000000000)
+        if amount:
+            rows.append(dict(slot=slot,key=f"{bank}:{tray}",amount=amount,
+                             material=field(part,"filamentType",False)))
+    if sum(r["amount"] for r in rows)!=total:
+        raise ValueError("Suma mas podajników różni się od masy wydruku")
+    seconds=number(task,"costTime",1,0,2678400) if task.get("costTime") is not None else None
+    return dict(title=field(task,"title"),finished=end.replace(tzinfo=None).isoformat(" "),
+                seconds=seconds,rows=rows,protected=sorted(set(protected(db,end))),
+                identity=digest,lan=run["id"] if run else None)

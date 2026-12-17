@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import recovery
+import cloud
 import feeders
 from capture import Recorder
 from pathlib import Path
@@ -15,7 +16,8 @@ recorder = None
 phone = None
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
-FILES = {"/recovery.js": ("recovery.js","text/javascript"),
+FILES = {"/cloud.js": ("cloud.js","text/javascript"),
+         "/recovery.js": ("recovery.js","text/javascript"),
          "/maintenance.js": ("maintenance.js","text/javascript"),
          "/workshop.js": ("workshop.js","text/javascript"),
          "/labels.js": ("labels.js","text/javascript"), "/qr.mjs": ("qr.mjs","text/javascript"),
@@ -89,6 +91,8 @@ class Handler(BaseHTTPRequestHandler):
             with closing(connect(DB)) as db:
                 if self.path in ("/ams-preview","/ams-apply"):
                     return self.reply(feeders.sync(db,monitor,data if self.path=="/ams-apply" else None))
+                if self.path=="/cloud-preview":
+                    return self.reply(cloud.parse(db,data))
                 change(db, self.path[1:], data)
                 self.reply({"ok": True})
         except (ValueError, RecursionError) as error:

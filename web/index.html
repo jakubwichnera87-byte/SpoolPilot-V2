@@ -97,6 +97,12 @@
 <div id="items"></div>
 </section>
 <section hidden id="history"><div class="line"><h1>Wydruki</h1><button id="csv">Pobierz CSV</button></div>
+<details id="cloudImport">
+<summary>Wczytaj raport Bambu Cloud</summary>
+<p>Wybierz plik JSON jednego zakończonego zadania. Sprawdź historię pod kątem wpisów ręcznych i migracji. Przypisz szpule używane w chwili druku. Po ważeniu w V2 późniejszym niż koniec zadania zapis uzupełni tylko historię danej szpuli.</p>
+<label>Raport zadania (do 1 MiB)<input type="file" id="cloudFile" accept=".json,application/json"></label>
+<div id="cloudPreview"></div><p role="status" id="cloudStatus"></p>
+</details>
 <button id="reviewRuns" hidden></button>
 <div id="selection">
 <label>Szukaj w historii<input id="query" type="search" placeholder="Wydruk, materiał, notatka"></label>
