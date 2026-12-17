@@ -9,6 +9,7 @@ import maintenance
 import feeders
 import capture
 import cloud
+import repair
 
 from inventory import connect
 
@@ -122,6 +123,7 @@ def recover(db, document, apply=False):
         with closing(connect(":memory:")) as test:
             with test:
                 populate(test,data)
+                backup=repair.fingerprint(test)
         with db:
             db.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
             ready = empty(db)
@@ -130,7 +132,7 @@ def recover(db, document, apply=False):
                     raise ValueError("Odtwarzanie wymaga nowej, pustej bazy V2")
                 populate(db,data)
         tables = data["tables"]
-        return dict(created=data["created"],empty=ready,restored=apply,
+        return dict(backup=backup,created=data["created"],empty=ready,restored=apply,
                     counts={k:len(tables[k]) for k in ("reels","archive","jobs","drying","shopping",*maintenance.TABLES,*capture.TABLES)})
     except (sqlite3.Error,OverflowError,UnicodeError) as exc:
         raise ValueError("Nie można odtworzyć danych V2") from exc
@@ -156,6 +158,8 @@ def preview_legacy(db, body):
 
 
 def handle(db, action, body):
+    if action in ("/repair-preview","/repair-apply"):
+        return repair.review(db,json.loads(body),action=="/repair-apply")
     if action=="/legacy-preview":
         return preview_legacy(db,body)
     if action=="/backup":

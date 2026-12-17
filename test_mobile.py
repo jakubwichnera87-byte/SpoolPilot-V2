@@ -26,6 +26,17 @@ class MobileStore(TestCase):
         self.assertIn("error",self.call("/cloud-preview",**task()))
         self.assertEqual(self.call("/state")["reels"][0]["grams"],955)
 
+    def test_mobile_repair(self):
+        self.call("/add",name="Rolka",material="PLA",grams=1000,color="#112233",price="65",tare=170)
+        self.call("/job",id=1,version=1,title="Uchwyt",grams=125,wh=0,rate=1,request_id="mobile")
+        doc=self.call("/backup")["document"]
+        args=dict(id=1,version=2,entries=[dict(job=1,revision=1,base=100,waste=2,extra=1.5)])
+        args["preview"]=self.call("/repair-preview",**args)["preview"]
+        self.assertIn("error",self.call("/repair-apply",**args))
+        args["backup"]=json.loads(request(self.path,"/preview",doc))["backup"]
+        self.assertTrue(self.call("/repair-apply",**args)["applied"])
+        self.assertEqual(self.call("/state")["reels"][0]["grams"],896.5)
+
     def test_mobile_job(self):
         self.assertTrue(self.call("/add",name="Rolka",material="PLA",grams=1000,
                                   color="#112233",price="65",tare=170)["ok"])

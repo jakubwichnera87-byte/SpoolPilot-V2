@@ -168,6 +168,20 @@
 <p role="status" id="backupStatus"></p>
 <button class="accent" id="restoreBackup" hidden>Odtwórz w pustej bazie</button>
 </details>
+<details id="repair">
+<summary>Napraw zawyżone zużycie</summary>
+<p>Najpierw pobierz i sprawdź kopię w sekcji „Kopia danych V2”. Wybierz szpulę i wydruki. Dla każdej pozycji wpisz masę przypadającą na tę szpulę z uwzględnieniem faktycznie wydrukowanych warstw. Dolicz tylko straty nieuwzględnione w slicerze.</p>
+<button id="repairReload">Wczytaj dane ponownie</button>
+<fieldset id="repairEditor" hidden>
+<label class="wide">Szpula do sprawdzenia<select id="repairRoll"></select></label>
+<div class="wide" id="repairRows"></div>
+<button id="repairMore">Dodaj wydruk</button>
+<button id="repairCheck">Pokaż zmiany</button>
+</fieldset>
+<div id="repairResult"></div>
+<p role="status" id="repairStatus"></p>
+<button id="repairApply" class="accent" hidden>Zatwierdź naprawę</button>
+</details>
 </section>
 <p id="error" role="alert"></p>
 </main>

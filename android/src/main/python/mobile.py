@@ -18,6 +18,8 @@ def request(path, action, body):
         if len(body)>16384:
             raise ValueError("Za duże zapytanie")
         with closing(connect(path)) as db:
+            if action in ("/repair-preview","/repair-apply"):
+                return json.dumps(recovery.handle(db,action,body))
             if action=="/state":
                 db.execute("BEGIN")
                 return json.dumps(snapshot(db))
