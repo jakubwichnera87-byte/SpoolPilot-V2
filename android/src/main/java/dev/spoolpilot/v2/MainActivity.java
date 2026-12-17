@@ -17,6 +17,7 @@ public class MainActivity extends Activity {
     private String pending;
     private Uri model;
     private int generation;
+    private boolean openedScanner;
     private final java.util.concurrent.ExecutorService parser =
         java.util.concurrent.Executors.newSingleThreadExecutor();
     private ValueCallback<Uri[]> images;
@@ -183,8 +184,8 @@ public class MainActivity extends Activity {
         });
         view.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView w,String url) {
-                if (HOME.equals(url) && Widgets.SCAN.equals(getIntent().getAction())) {
-                    getIntent().setAction(null);
+                if (!openedScanner && HOME.equals(url) && Widgets.SCAN.equals(getIntent().getAction())) {
+                    openedScanner=true;
                     w.evaluateJavascript("document.querySelector('#stock').click();"+
                         "document.querySelector('#labels').open=true;"+
                         "document.querySelector('#labelPhoto').scrollIntoView();"+
