@@ -101,6 +101,7 @@ jobs:
           pattern: SpoolPilot-V2-*
           path: downloads
       - run: python packaging_tools/verify_download.py "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - run: python -m packaging_tools.check_payload test-kit
       - name: Check final test kit
         working-directory: test-kit
         run: sha256sum --strict -c SHA256SUMS.txt
