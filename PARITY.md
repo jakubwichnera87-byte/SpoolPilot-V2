@@ -4,7 +4,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 
 | Obszar | Działa lokalnie | Pozostałe kryteria |
 |---|---|---|
-| Magazyn | Dodawanie, edycja, usuwanie, pojedyncze ważenie, filtr, planowanie serii w gramach lub metrach, średnica, gęstość, archiwum, etykiety QR, zakupy i suszenie | Katalog, pełne profile, serie pomiarów, scalanie, skanowanie na żywo |
+| Magazyn | Dodawanie, edycja, usuwanie, ważenie pojedyncze i seryjne, filtr, planowanie serii w gramach lub metrach, średnica, gęstość, archiwum, etykiety QR, zakupy i suszenie | Katalog, pełne profile, analiza odchyleń od ostatniego ważenia, scalanie, skanowanie na żywo |
 | AMS | Ręczne przypisania A1–D4 oraz EXT, kontrola zajętości | Urządzenia, RFID, blokady, zmiany szpul podczas pracy, ubytki i wznowienie |
 | Historia | Ręczne rozliczenie wielu szpul, korekty po ważeniu, materiał i energia, notatki, ulubione, filtry, porównanie okresów i CSV PL | Zapis automatyczny, korekty dla zadań z chmury, okresy, taryfy, serwis |
 | Synchronizacja | Kontrola wersji, ochrona przed ponownym rozliczeniem i kolejka lokalizacji z synchronizacją TLS | Kolejka pozostałych operacji, scalanie pól, konflikty i odzyskiwanie |

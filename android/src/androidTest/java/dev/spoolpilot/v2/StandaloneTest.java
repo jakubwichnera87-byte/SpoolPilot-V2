@@ -67,6 +67,12 @@ public class StandaloneTest {
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
             app.recreate();
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
+            evaluate(app,"document.querySelector('#batch').click();"+
+                "document.querySelector('#reading').value='466.25';"+
+                "document.querySelector('#confirmScale').click()");
+            waitUntil(app,"document.querySelector('#items')?.innerText.includes('466.25 g')");
+            app.recreate();
+            waitUntil(app,"document.querySelector('#items')?.innerText.includes('466.25 g')");
             evaluate(app,"document.querySelector('#log').click()");
             waitUntil(app,"document.querySelector('#jobs')?.innerText.includes('Pierwszy wydruk')");
         }

@@ -10,7 +10,7 @@ async function api(path,options){
 }
 const $ = s => document.querySelector(s)
 const form = $('dialog form'), modal = $('dialog'), fields = form.elements
-let reels = [], jobs = [], action, current
+let reels = [], jobs = [], action, current, dryingIds=new Set(), candidates=[]
 const money = cents => (cents / 100).toLocaleString('pl-PL', {style:'currency',currency:'PLN'})
 const sum = (rows, fn) => rows.reduce((a,r) => a+fn(r),0)
 const date = job => timestamp(job)?.toLocaleString('pl-PL')??'Bez daty'
@@ -52,6 +52,8 @@ function draw() {
   const q = $('#search').value.toLowerCase().trim()
   drawPlan()
   const list = reels.filter(r=>r.archived===archive && (/^sp-\d+$/.test(q)?q==='sp-'+r.id:[r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q)))
+  candidates=list.filter(r=>!r.archived&&!dryingIds.has(r.id))
+  $('#batch').hidden=!candidates.length
   labels(list)
   $('#total').textContent=list.length
   $('#weight').textContent=Number(sum(list,r=>r.grams).toFixed(2)).toLocaleString('pl-PL')+' g'
@@ -169,6 +171,7 @@ async function refresh(){
     if(!response.ok) throw Error()
     const state=await response.json()
     ;({reels,jobs} = state)
+    dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
     supply.draw(state)
     const machine=$('#machine'), selected=machine.value
     const names=[...new Set(jobs.map(j=>j.printer).filter(Boolean))].sort()
@@ -305,3 +308,62 @@ $('#csv').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 refresh()
+
+const scale=$('#scale'), reading=$('#reading')
+let queue=[], index=0, measured=0, pending=false
+$('#batch').onclick=()=>{
+  queue=candidates.slice()
+  index=measured=0
+  $('#batchStatus').textContent=''
+  showReading()
+}
+function showReading(){
+  if(index===queue.length) return scale.close()
+  const r=queue[index]
+  $('#position').textContent='Szpula '+(index+1)+' z '+queue.length+' · zapisano '+measured
+  $('#scaleReel').textContent=['SP-'+r.id,r.material,r.name,r.shelf,r.slot].filter(Boolean).join(' · ')
+  $('#baseline').textContent='Tara '+r.tare+' g · w magazynie '+r.grams+' g netto'
+  reading.min=r.tare
+  reading.max=r.tare+10000000
+  reading.value=''
+  $('#difference').textContent=$('#scaleError').textContent=''
+  if(!scale.open) scale.showModal()
+  reading.focus()
+}
+reading.oninput=()=>{
+  const r=queue[index]
+  const net=Math.round(reading.valueAsNumber*100)-Math.round(r.tare*100)
+  const diff=net-Math.round(r.grams*100)
+  $('#difference').textContent=reading.validity.valid?
+    'Netto '+net/100+' g · zmiana '+(diff>0?'+':'')+diff/100+' g':
+    'Sprawdź masę brutto i tarę.'
+}
+function lockScale(locked){
+  pending=locked
+  for(const control of scale.querySelectorAll('input,button')) control.disabled=locked
+}
+scale.oncancel=e=>{if(pending) e.preventDefault()}
+$('#stopScale').onclick=()=>scale.close()
+$('#skipScale').onclick=()=>{index++;showReading()}
+scale.onclose=()=>{
+  $('#batchStatus').textContent='Ważenie zakończone. Zapisano '+measured+' z '+queue.length+' pomiarów.'
+  queue=[]
+  refresh()
+}
+$('#scale form').onsubmit=async e=>{
+  e.preventDefault()
+  if(pending) return
+  const {id,version}=queue[index]
+  lockScale(true)
+  try {
+    const response=await api('/weigh',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id,version,gross:reading.value})})
+    if(!response.ok) throw Error((await response.json()).error)
+    measured++
+    index++
+  } catch(error) {
+    $('#scaleError').textContent=error.message
+    return
+  } finally {lockScale(false)}
+  showReading()
+}

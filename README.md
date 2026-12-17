@@ -134,3 +134,9 @@ Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje za
 4. Porównaj szpule, powiązania, ceny, historię i ostatnie pomiary z oryginałem. Sprawdź stan minutników na urządzeniu, ponieważ kopia zawiera też cykle będące w toku. Po odtworzeniu utwórz nowe powiązanie telefonu z nową bazą.
 
 Format SpoolPilot-V2/1 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+
+## Ważenie seryjne
+
+W magazynie zawęź wyniki, np. do jednej półki. Wybierz „Ważenie seryjne”. Kolejka obejmuje widoczne aktywne szpule poza tymi, dla których działa minutnik suszenia. Sprawdź identyfikator i tarę. Wyjmij szpulę z podajnika i zważ ją bez akcesoriów. Wpisz masę brutto w gramach. Podgląd pokazuje masę netto i różnicę względem bieżącego stanu magazynu.
+
+„Potwierdź pomiar” od razu zapisuje jeden wynik, także gdy masa się nie zmieniła. Późniejsze korekty wcześniejszych wydruków zachowają ten pomiar. „Pomiń” pozostawia stan szpuli bez zmian. „Zakończ” przerywa serię i zachowuje potwierdzone wyniki. Jeśli stan szpuli zmienił się w międzyczasie, zakończ serię i sprawdź jej dane przed kolejnym ważeniem.

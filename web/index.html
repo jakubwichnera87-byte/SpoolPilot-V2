@@ -30,6 +30,9 @@
 <div>Masa łączna<strong id="weight"></strong></div>
 <div>Wartość<strong id="value"></strong></div>
 </div>
+<p id="batchStatus" role="status"></p>
+<div class="stockTools">
+<button id="batch" hidden>Ważenie seryjne</button>
 <details id="labels">
 <summary>Etykiety i odczyt QR</summary>
 <label>Odczytaj zdjęcie etykiety<input type="file" id="labelPhoto" accept="image/*"></label>
@@ -39,6 +42,7 @@
 <label>Arkusz<select id="paper"><option value="a4">A4 · 3 × 11</option><option value="roll">Rolka · 50 × 25 mm</option></select></label>
 <button id="downloadLabels">Zapisz HTML do druku</button>
 </details>
+</div>
 <details id="slice">
 <summary>Sprawdź G-code lub 3MF</summary>
 <label>Plik z programu do cięcia modeli (do 64 MiB)<input type="file" id="model" accept=".gcode,.3mf"></label>
@@ -143,4 +147,16 @@
 <p role="alert" id="warning"></p>
 <div class="line"><button class="accent">Zapisz</button><button type="button" id="remove">Usuń szpulę</button></div>
 </form></dialog>
+<dialog id="scale" aria-labelledby="scaleTitle"><form>
+<div class="line"><h2 id="scaleTitle">Ważenie seryjne</h2><button type="button" id="stopScale">Zakończ</button></div>
+<small id="position"></small>
+<h2 id="scaleReel"></h2>
+<p id="baseline"></p>
+<p>Wyjmij szpulę z podajnika. Zważ ją bez akcesoriów i sprawdź tarę.</p>
+<label>Masa brutto z wagi (g)<input id="reading" type="number" step=".01" required autofocus></label>
+<p id="difference" role="status"></p>
+<p id="scaleError" role="alert"></p>
+<div class="line"><button class="accent" id="confirmScale">Potwierdź pomiar</button><button type="button" id="skipScale">Pomiń</button></div>
+</form></dialog>
+
 </html>

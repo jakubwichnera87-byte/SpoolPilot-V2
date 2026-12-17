@@ -111,3 +111,22 @@ class Inventory(TestCase):
         state=snapshot(self.db)
         self.assertEqual(state["reels"][0]["grams"],597.81)
         self.assertEqual(state["jobs"][0]["material_cost"],82)
+
+    def test_scale_precision_and_version(self):
+        change(self.db,'job',self.job)
+        payload=dict(id=1,version=2,gross='667.00',tare=1)
+        change(self.db,'weigh',payload)
+        state=snapshot(self.db)
+        self.assertEqual(state['reels'][0]['grams'],483)
+        self.assertTrue(state['jobs'][0]['usage'][0]['weighed'])
+        with self.assertRaises(ValueError):
+            change(self.db,'weigh',payload)
+        for gross in ['183.99','184.001','NaN',None]:
+            with self.assertRaises(ValueError):
+                change(self.db,'weigh',dict(payload,version=3,gross=gross))
+        self.assertEqual(state,snapshot(self.db))
+        change(self.db,'weigh',dict(payload,version=3,gross='184.01'))
+        self.assertEqual(snapshot(self.db)['reels'][0]['grams'],0.01)
+        change(self.db,'archive',dict(id=1,version=4))
+        with self.assertRaises(ValueError):
+            change(self.db,'weigh',dict(payload,version=5))

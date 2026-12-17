@@ -37,6 +37,8 @@ class Supplies(TestCase):
     def test_timer(self):
         data = dict(id=1,version=1,temperature=42.5,minutes=60,request_id="start")
         change(self.db,"dry",data)
+        with self.assertRaisesRegex(ValueError,"Trwa suszenie"):
+            change(self.db,"weigh",dict(data,gross=220))
         with self.assertRaises(ValueError):
             change(self.db,"dry",dict(data,request_id="other"))
         with self.assertRaises(ValueError):

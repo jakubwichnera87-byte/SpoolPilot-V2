@@ -24,6 +24,8 @@ class MobileStore(TestCase):
         self.assertEqual(saved["reels"][0]["grams"],875)
         self.assertEqual(saved["jobs"][0]["title"],"Uchwyt")
         self.assertIn("error",self.call("/edit",id=1,version=1))
+        self.assertTrue(self.call("/weigh",id=1,version=2,gross=170)["ok"])
+        self.assertEqual(self.call("/state")["reels"][0]["grams"],0)
 
     def test_only_local_operations(self):
         for action in ("/slice","/telemetry","/read","/pair"):

@@ -180,6 +180,26 @@ def correct_job(db, data):
     db.execute("UPDATE jobs SET grams=?,material_cost=? WHERE id=?", (round(total,2),cost,job_id))
 
 
+def mark_measurement(db, reel_id, grams):
+    # Job IDs order manual jobs and weighings even in the same second.
+    db.execute("""INSERT INTO measurements(reel_id,grams,through_job)
+               SELECT ?,?,COALESCE(MAX(id),0) FROM jobs""", (reel_id,grams))
+
+
+def weigh(db, item, data):
+    rid = item["id"]
+    if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (rid,)).fetchone():
+        raise ValueError("Najpierw przywróć szpulę")
+    if db.execute("SELECT 1 FROM drying WHERE reel_id=? AND status='running'", (rid,)).fetchone():
+        raise ValueError("Trwa suszenie. Pomiń tę szpulę.")
+    gross = number(data,"gross",100,0,2000000000)
+    net = gross - round(item["tare"] * 100)
+    if not 0 <= net <= 1000000000:
+        raise ValueError("Sprawdź masę brutto i tarę szpuli")
+    db.execute("UPDATE reels SET grams=?, version=version+1 WHERE id=?", (net/100,rid))
+    mark_measurement(db,rid,net/100)
+
+
 def change(db, action, data):
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -193,6 +213,8 @@ def change(db, action, data):
             return correct_job(db, data)
         if action != "add":
             item = get_reel(db, data)
+        if action == "weigh":
+            return weigh(db,item,data)
         if action in ("archive","delete") and db.execute(
                 "SELECT 1 FROM drying WHERE reel_id=? AND status='running'",(item["id"],)).fetchone():
             raise ValueError("Najpierw zakończ lub anuluj suszenie")
@@ -222,9 +244,7 @@ def change(db, action, data):
                     db.execute("""UPDATE reels SET name=?,material=?,color=?,shelf=?,slot=?,
                                grams=?,price=?,tare=?,version=version+1 WHERE id=?""", (*fields, item["id"]))
                     if fields[5] != item["grams"] or data.get("weighed") is True:
-                        # IDs order manual jobs and weighings even in the same second.
-                        db.execute("""INSERT INTO measurements(reel_id,grams,through_job)
-                                   SELECT ?,?,COALESCE(MAX(id),0) FROM jobs""", (item["id"],fields[5]))
+                        mark_measurement(db,item["id"],fields[5])
                 reel_id = added.lastrowid if action == "add" else item["id"]
                 if "diameter" in data or "density" in data:
                     values = []

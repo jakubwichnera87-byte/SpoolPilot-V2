@@ -20,7 +20,7 @@ def request(path, action, body):
                 db.execute("BEGIN")
                 return json.dumps(snapshot(db))
             if action[1:] not in ACTIONS and action not in ("/add","/edit","/archive","/restore","/delete",
-                              "/job","/correct","/annotate"):
+                              "/weigh","/job","/correct","/annotate"):
                 raise ValueError("Nieznane działanie")
             data = json.loads(body)
             if not isinstance(data, dict):
