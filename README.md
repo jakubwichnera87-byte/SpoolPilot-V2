@@ -353,6 +353,16 @@ Wymagane są dane ekstruzji oraz sparowane znaczniki komentarzy `printing object
 
 Podział według ekstruzji wykorzystuje komendy G0–G3, M82/M83, G90/G91 i G92 oraz odlicza cofnięcia filamentu. Dla każdej płyty i narzędzia rozdziela masę slicera proporcjonalnie do zarejestrowanych przesunięć E na kolejnych warstwach. Bez wystarczających danych dostępny jest szacunek liniowy. Szczególnej kontroli wymagają makra, zmiana szpuli w środku warstwy i pominięte obiekty.
 
+### Linia startowa, zmiana filamentu i wieża
+
+Po wczytaniu pociętego pliku planer rozróżnia dodatni ruch E przed pierwszą warstwą i ruchy podczas układania warstw. Wartość startowa obejmuje wszystkie rozpoznane podania przed pierwszą warstwą. Znaleziona komenda M983 może być warunkowa. Sama obecność komendy nie zwiększa masy.
+
+Przy jednej szpuli i jednym odcinku można potwierdzić start wyliczony z długości, średnicy i gęstości. Gdy w profilu brakuje średnicy, widoczna w podglądzie wartość wynosi 1,75 mm. Gęstość pochodzi ze szpuli, a w razie braku z pliku. Przeliczenie 100 mm przy 1,75 mm i 1,24 g/cm³ daje około 0,298 g. Tylko po potwierdzeniu ta wartość zastąpi ręcznie wpisany dodatek. Sprawdź, czy wydruk rzeczywiście przeszedł etap przygotowania i czy slicer już go nie uwzględnił.
+
+W obrębie warstw oznaczone sekcje `FLUSH_START`, `WIPE_TOWER_START` i `FilamentChangeGCodeStart` z pasującymi zakończeniami wskazują wspólne ruchy. Przy zagnieżdżeniu każdy ruch trafia wyłącznie do najgłębszej sekcji. Planer pokazuje jej udział do wybranej granicy warstwy, zachowuje go po pominięciu obiektu i pyta o potwierdzenie ewentualnych dodatkowych strat AMS. Gdy oznaczenia są niespójne, sprawdź podział ręcznie. Dane z pliku pozostają prognozą.
+
+### Korekty i dokładność
+
 Współczynnik gęstości w podglądzie wynika z porównania profilu szpuli z polem `filament_density` slicera. Przy różnicy do 0,01 g/cm³ pozostaje równy 1. Zakres korekty wynosi 0,8–1,25. Bez wiarygodnej gęstości slicera obliczenia pomijają korektę. Przy braku gęstości szpuli PLA CF przyjęto 1,29 g/cm³. Sprawdź dane producenta przed rozliczeniem.
 
 ## Powtórki z historii

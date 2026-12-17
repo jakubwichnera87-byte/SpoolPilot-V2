@@ -75,3 +75,18 @@ test('learned profile replaces reserve only for matching selected segments',()=>
   rolls[0].reel.calibration.percent=12
   assert.throws(()=>allocate(plate,rolls,setup))
 })
+
+import {auxiliaryUsage} from './web/ledger.mjs'
+test('startup requires an unambiguous first reel and known density, waste is already represented',()=>{
+  const data={...plate,densities:[1.24],auxiliary:{start:[[0,100]],shared:[[0,1,'tower',20],[0,2,'flush',40]]}}
+  const first=segments.slice(0,1)
+  const a=auxiliaryUsage(data,first,1)
+  assert.equal(a.suggestion,.298)
+  assert.deepEqual(a.shared,[{tool:0,kind:'tower',mm:20,grams:2}])
+  assert.equal(auxiliaryUsage(data,first,2).shared.length,2)
+  assert.equal(allocate(data,first,opts).total,103.5)
+  assert.equal(auxiliaryUsage(data,segments,1).suggestion,null)
+  assert.equal(auxiliaryUsage({...data,densities:[]},first,1).suggestion,null)
+  assert.equal(auxiliaryUsage({...data,auxiliary:{...data.auxiliary,uncertain:true}},first,1).suggestion,null)
+  assert.equal(auxiliaryUsage({...data,tools:[100,10]},first,1).suggestion,null)
+})

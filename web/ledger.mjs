@@ -1,3 +1,4 @@
+import {gramsPerMeter} from './planner.mjs'
 // Proportions are derived from millimetres of feed, then scaled to the
 // slicer's own mass for each tool. Round the cumulative mass, not each move.
 function rounded(n,scale=100){
@@ -22,6 +23,36 @@ export function adjusted(base,ratio,waste,startup,changes,loss){
 
 export function fraction(layer,layers,percent){
   return Math.min(1,Math.max(0,percent>0?percent/100:layer/layers))
+}
+
+// Keep pre-layer estimates separate from the slicer's masses. A move in a
+// labelled waste region is already represented by its tool's layer fraction.
+export function auxiliaryUsage(data,segments,finish){
+  const aux=data.auxiliary
+  if(!aux||aux.uncertain||!data.extrusion?.length) return {start:[],shared:[],suggestion:null}
+  const start=aux.start.map(([tool,mm])=>{
+    const reel=segments.find(r=>r.tool===tool&&r.start===1)?.reel
+    const density=reel?.density||data.densities?.[tool]
+    const diameter=reel?.diameter||1.75
+    const rate=density>=.5&&density<=3?gramsPerMeter({density,diameter}):null
+    return {tool,mm,diameter,density,grams:rate?rounded(rate*mm/1000,1000):null}
+  })
+  const candidate=start[0]
+  const suggestion=start.length===1&&data.tools.filter(g=>g>0).length===1&&data.tools[candidate.tool]>0
+    &&segments.length===1&&segments[0].reel&&!segments[0].reel.archived&&segments[0].tool===candidate.tool
+    &&candidate.grams>0&&candidate.grams<=50?candidate.grams:null
+  const totals=new Map(), distances=new Map()
+  for(const [tool,,mm] of data.extrusion) totals.set(tool,(totals.get(tool)||0)+mm)
+  for(const [tool,layer,kind,mm] of aux.shared){
+    if(layer>finish) continue
+    const key=tool+'/'+kind
+    const row=distances.get(key)??{tool,kind,mm:0}
+    row.mm+=mm
+    distances.set(key,row)
+  }
+  const shared=[...distances.values()].map(row=>({...row,
+    grams:rounded(row.mm/totals.get(row.tool)*data.tools[row.tool])}))
+  return {start,shared,suggestion}
 }
 
 export function allocate({tools,layers,extrusion=[],densities=[],objects=[]},segments,options){

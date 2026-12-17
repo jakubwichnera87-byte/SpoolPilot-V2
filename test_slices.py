@@ -182,3 +182,56 @@ G1 E1
 G1 E5"""
         self.assertEqual(plate_curve(inspect_file(gcode)),(0,1077,2872))
         self.assertFalse(plate_curve(inspect_file(gcode.replace(b'M83',b'G20'))))
+
+
+class MaterialRegions(TestCase):
+    payload=b"""; filament used [g] = 40
+; filament_density = 1.24
+; total layer number: 2
+M83
+G1 E80
+G1 E-2
+G1 E22
+M983.1
+; CHANGE_LAYER
+; layer num/total_layer_num: 1/2
+; printing object Part
+G1 E100
+; FilamentChangeGCodeStart
+G1 E10
+; FLUSH_START
+G1 E20
+; FLUSH_END
+; FilamentChangeGCodeEnd
+; WIPE_TOWER_START
+G1 E30
+; WIPE_TOWER_END
+; stop printing object Part
+; CHANGE_LAYER
+; layer num/total_layer_num: 2/2
+G2 E240
+"""
+
+    def test_nested_sections_cannot_inflate_totals_or_skipped_objects(self):
+        data=inspect_file(project({"Metadata/plate_3.gcode":self.payload}),3)
+        self.assertEqual(data["extrusion"],[[0,1,160],[0,2,240]])
+        self.assertEqual(data["objects"],[dict(name="Part",moves=[[0,1,100]])])
+        self.assertEqual(data["auxiliary"],dict(start=[[0,100]],flowCommand=True,uncertain=False,
+                        shared=[[0,1,"change",10],[0,1,"flush",20],[0,1,"tower",30]]))
+
+    def test_markers_without_numbers_and_malformed_sections(self):
+        raw=b"\n".join(l for l in self.payload.splitlines() if not l.startswith(b"; layer num/"))
+        for token in [b"CHANGE_LAYER",b"LAYER_CHANGE"]:
+            data=inspect_file(raw.replace(b"CHANGE_LAYER",token))
+            self.assertEqual(data["extrusion"],[[0,1,160],[0,2,240]])
+        broken=inspect_file(raw.replace(b"; FLUSH_END",b""))
+        self.assertTrue(broken["auxiliary"]["uncertain"])
+        self.assertFalse(broken["auxiliary"]["shared"])
+        self.assertFalse(broken["objects"])
+        self.assertEqual(broken["extrusion"],data["extrusion"])
+
+    def test_motion_without_usable_extrusion_has_no_automatic_amount(self):
+        for raw in [self.payload.replace(b"M83",b""),self.payload.replace(b"G2 E240",b"G10")]:
+            aux=inspect_file(raw)["auxiliary"]
+            self.assertEqual(aux["start"],[])
+            self.assertEqual(aux["shared"],[])

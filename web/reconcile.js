@@ -1,5 +1,5 @@
 import {stockWarning} from './planner.mjs'
-import {allocate,forecast} from './ledger.mjs'
+import {allocate,forecast,auxiliaryUsage} from './ledger.mjs'
 const $=s=>document.querySelector(s)
 function node(tag,text=''){
   const el=document.createElement(tag)
@@ -158,6 +158,11 @@ export function reconcile(openDraft,refresh){
     linked=null
     picker.value=''
     log.replaceChildren()
+    if(source?.digest!==file?.digest){
+      $('#startup').value=0
+      $('#purge').value=0
+    }
+    $('#startFromFile').checked=$('#extraFromSwap').checked=false
     source=file
     const details=file?.extrusion.length>0
     const layers=file?.layers||1
@@ -197,6 +202,30 @@ export function reconcile(openDraft,refresh){
     })
     calculate()
   }
+  function showAuxiliary(data,segments,options){
+    const box=$('#auxInfo'),start=$('#startFromFile'),extra=$('#extraFromSwap')
+    box.replaceChildren()
+    const parts=auxiliaryUsage(data,segments,options.stop-(options.include?0:1))
+    if(data.auxiliary?.uncertain) box.append(node('p','Niepełne oznaczenia odpadu lub warstw. Sprawdź start i wymiany ręcznie.'))
+    if(data.auxiliary?.flowCommand) box.append(node('p','W pliku jest M983. Wykonanie kalibracji wymaga potwierdzenia.'))
+    const names={tower:'wieża czyszcząca',change:'wymiana',flush:'płukanie'}
+    for(const r of parts.start){
+      const grams=r.grams==null?' · brak gęstości':' ≈ '+fmt(r.grams)+' g przy '+fmt(r.diameter)+' mm i '+fmt(r.density)+' g/cm³'
+      box.append(node('p','T'+r.tool+' · przed warstwą 1 · '+fmt(r.mm)+' mm'+grams))
+    }
+    for(const r of parts.shared)
+      box.append(node('p','T'+r.tool+' · '+names[r.kind]+' · '+fmt(r.mm)+' mm ≈ '+fmt(r.grams)+' g już w podziale warstw'))
+    box.hidden=!box.childElementCount
+    $('#costStart').hidden=parts.suggestion==null
+    if(parts.suggestion==null) start.checked=false
+    $('#startup').disabled=start.checked
+    if(start.checked) options.startup=parts.suggestion
+    const confirm=options.loss>0&&segments.some(r=>r.changes>0)&&
+      (data.auxiliary?.uncertain||data.auxiliary?.shared?.length>0)
+    $('#costChange').hidden=!confirm
+    if(!confirm) extra.checked=false
+    if(confirm&&!extra.checked) throw Error('Sprawdź dodatkową stratę AMS lub ustaw ją na zero.')
+  }
   function calculate(){
     review.disabled=true
     result.replaceChildren()
@@ -221,6 +250,7 @@ export function reconcile(openDraft,refresh){
       const options={skips,learned:$('#useCalibration').checked,stop:val('#stopAt'),include:$('#includeStop').checked,
         waste:val('#allowance'),startup:val('#startup'),loss:val('#purge'),
         progress:source?.extrusion.length?0:val('#progressPct')}
+      showAuxiliary(data,segments,options)
       if(options.learned){
         for(const r of new Set(segments.map(s=>s.reel).filter(Boolean))){
           const label=r.calibration?'z pustych szpul +'+fmt(r.calibration.percent)+'%':'bez próbek, zapas +'+fmt(options.waste)+'%'
@@ -257,6 +287,8 @@ export function reconcile(openDraft,refresh){
       const sourceLabel=source?.extrusion.length?'Ekstruzja':'Szacunek liniowy'
       result.append(node('b',summary+' · '+fmt(plan.total)+' g'))
       const notes=[sourceLabel+' · '+summary]
+      if($('#startFromFile').checked) notes.push('Start według ruchów przed pierwszą warstwą')
+      if($('#extraFromSwap').checked) notes.push('Potwierdzona dodatkowa strata AMS')
       if(removed.length){
         const original=allocate(data,segments,{...options,skips:[]})
         const reduction='Zmiana po pominięciach: '+fmt(plan.total-original.total)+' g'
@@ -294,7 +326,11 @@ export function reconcile(openDraft,refresh){
   }
   $('#manualSplit').onclick=()=>changePlate(null)
   $('#layerTotal').oninput=()=>{$('#stopAt').value=$('#layerTotal').value}
-  panel.oninput=calculate
+  panel.oninput=e=>{
+    if(e.target!==$('#extraFromSwap')) $('#extraFromSwap').checked=false
+    if(e.target.matches('select,.start')) $('#startFromFile').checked=false
+    calculate()
+  }
   panel.ontoggle=calculate
   document.addEventListener('plateCleared',()=>{
     if(source) changePlate(null)

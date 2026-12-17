@@ -108,6 +108,9 @@
 <label>Strata na zmianę AMS (g)<input type="number" id="purge" min="0" max="3" step=".001" value="0"></label>
 </div>
 <p>Wskaż szpulę dla każdego narzędzia oraz pierwszą warstwę po wymianie. Wpisz tylko straty nieuwzględnione przez slicer. Start doliczany jest raz.</p>
+<div id="auxInfo" hidden></div>
+<label hidden id="costStart"><input type="checkbox" id="startFromFile"> Wlicz start z pliku zamiast kwoty ręcznej. Potwierdzam, że masa z programu do cięcia go pomija.</label>
+<label hidden id="costChange"><input type="checkbox" id="extraFromSwap"> Podana strata na zmianę jest dodatkowa, poza wykrytym odpadem.</label>
 <details id="excludedObjects" hidden>
 <summary>Pominięte obiekty</summary>
 <p>Wpisz pierwszą warstwę pominiętą w całości dla danego obiektu. Puste pole oznacza druk bez pominięcia. Rozliczenie nie steruje drukarką. Sprawdź osobno podpory i odpady.</p>

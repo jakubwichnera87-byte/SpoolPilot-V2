@@ -497,6 +497,23 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.locator(".refill").filter(has_text="pozostanie 950 g").wait_for()
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     p.click("#slice > summary")
+    from test_slices import MaterialRegions
+    p.set_input_files("#model",dict(name="Start.gcode",mimeType="application/octet-stream",buffer=MaterialRegions.payload))
+    p.get_by_text("Rozlicz warstwy i zmiany szpul").click()
+    p.select_option("#segments select","2")
+    p.locator("#auxInfo").filter(has_text="płukanie · 20 mm ≈ 2 g").wait_for()
+    p.locator("#estimateResult").filter(has_text="2/2 · 40 g").wait_for()
+    p.check("#startFromFile")
+    assert p.is_disabled("#startup")
+    p.locator("#estimateResult").filter(has_text="2/2 · 40,").wait_for()
+    p.fill("#segments .changes","1")
+    p.fill("#purge","0.1")
+    assert p.is_disabled("#reviewUsage")
+    p.check("#extraFromSwap")
+    assert p.is_enabled("#reviewUsage")
+    p.fill("#stopAt","1")
+    assert not p.is_checked("#extraFromSwap")
+    assert p.is_disabled("#reviewUsage")
     gcode=b"""; filament used [g] = 100
 ; layer_count = 4
 M83

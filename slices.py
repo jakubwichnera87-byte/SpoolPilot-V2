@@ -10,7 +10,7 @@ import zlib
 LIMIT = 64 * 1024 * 1024
 PLATE = re.compile(r"(?:Metadata/)?plate_([0-9]{1,6})\.gcode", re.I)
 MASS = re.compile(r";\s*(total )?filament used \[g\]\s*[:=]\s*(.*)", re.I)
-LAYER = re.compile(r";\s*(?:layer num/total_layer_count|layer)\s*[:=]\s*(\d{1,7})(?:/(\d{1,7}))?",re.I)
+LAYER = re.compile(r";\s*(?:layer num/total_layer_(?:count|num)|layer)\s*[:=]\s*(\d{1,7})(?:/(\d{1,7}))?",re.I)
 LAYER_COUNT = re.compile(r";\s*(?:total layer number|total layer count|layer_count)\s*[:=]\s*(\d{1,7})",re.I)
 TOOL = re.compile(r"T(\d{1,5})(?:\s|;|$)",re.I)
 
@@ -141,6 +141,56 @@ class ObjectTracker:
                 for name,rows in self.entries.items() if rows]
 
 
+class AuxiliaryMoves:
+    """Divide feed into a preamble and classified on-plate motion.
+
+    Nesting is legal. Only the innermost section owns a move. Even while
+    printing an object, shared maintenance paths survive its omission.
+    """
+    regions={"FLUSH": "flush", "WIPE_TOWER": "tower", "FILAMENTCHANGEGCODE": "change"}
+
+    def __init__(self):
+        self.before={}
+        self.sections={}
+        self.stack=[]
+        self.incomplete=False
+        self.flow=False
+
+    def marker(self,comment):
+        marker=comment.upper()
+        for key,kind in self.regions.items():
+            separator="" if kind=="change" else "_"
+            if marker==key+separator+"START":
+                if kind in self.stack:
+                    self.incomplete=True
+                else:
+                    self.stack.append(kind)
+                return
+            if marker==key+separator+"END":
+                if not self.stack or self.stack[-1]!=kind:
+                    self.incomplete=True
+                else:
+                    self.stack.pop()
+                return
+
+    def record(self,tool,layer,length):
+        if layer is None:
+            self.before[tool]=self.before.get(tool,0)+length
+        elif self.stack and not self.incomplete:
+            key=(tool,layer,self.stack[-1])
+            if key not in self.sections and len(self.sections)>=100000:
+                self.incomplete=True
+            else:
+                self.sections[key]=self.sections.get(key,0)+length
+
+    def report(self,valid):
+        complete=not self.incomplete and not self.stack and valid
+        return dict(start=[[t,round(n,6)] for t,n in sorted(self.before.items())] if valid else [],
+                    flowCommand=self.flow,
+                    shared=[[t,l,k,round(n,6)] for (t,l,k),n in sorted(self.sections.items())] if complete else [],
+                    uncertain=bool(not complete and (self.before or self.sections or self.stack or self.incomplete)))
+
+
 class Extrusion:
     """Track net forward movement in mm. Never credit an unretraction twice."""
     def __init__(self):
@@ -149,6 +199,7 @@ class Extrusion:
         self.debt={}
         self.weights={}
         self.objects=ObjectTracker()
+        self.aux=AuxiliaryMoves()
         self.invalid=False
         self.last=0
 
@@ -186,14 +237,18 @@ class Extrusion:
             return
         amount=delta-self.debt.get(tool,0)
         self.debt[tool]=max(0,-amount)
-        if amount<=0 or layer is None:
+        if amount<=0:
+            return
+        self.aux.record(tool,layer,amount)
+        if layer is None:
             return
         key=(tool,layer)
         if len(self.weights)>=100000 and key not in self.weights:
             self.invalid=True
             return
         self.weights[key]=self.weights.get(key,0)+amount
-        self.objects.add(key,amount)
+        if not self.aux.stack:
+            self.objects.add(key,amount)
         return True
 
     def report(self,layers,tools):
@@ -218,6 +273,8 @@ def analyze(stream,target=1):
     motion = Extrusion()
     densities = []
     count = size = 0
+    numbered=False
+    pending_boundary=False
     while raw := stream.readline(65537):
         size += len(raw)
         digest.update(raw)
@@ -226,6 +283,8 @@ def analyze(stream,target=1):
         line = raw.decode("utf-8","replace").strip()
         if line.startswith(("M","m","G","g")):
             command=line.partition(";")[0].strip().upper()
+            if layer is None and re.match(r"M983(?:\.\d+)?(?:\s|$)",command):
+                motion.aux.flow=True
             if match:=MOTION.match(command):
                 op=match[1]+str(int(match[2]))
                 forward=motion.move(command,op,previous or 0,layer)
@@ -240,6 +299,17 @@ def analyze(stream,target=1):
             continue
         if not line.startswith((";","T","t")):
             continue
+        if line.startswith(";"):
+            tag=line[1:].strip()
+            if tag.upper() in ("CHANGE_LAYER","LAYER_CHANGE"):
+                # Some slicers write both a boundary and an explicit index.
+                if not numbered:
+                    layer=(layer or 0)+1
+                    motion.mark(layer)
+                pending_boundary=True
+                continue
+            if len(tag)<40:
+                motion.aux.marker(tag)
         if match := DENSITY.fullmatch(line):
             values=re.split("[,;]",match[1])
             if len(values)<=64 and all(re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,6})?",v.strip()) for v in values):
@@ -260,7 +330,12 @@ def analyze(stream,target=1):
         elif match := LAYER_COUNT.fullmatch(line):
             layers = int(match[1])
         elif match := LAYER.fullmatch(line):
-            layer = int(match[1]) + (1 if "/" not in line else 0)
+            index = int(match[1]) + (1 if "/" not in line else 0)
+            if pending_boundary and not numbered and index!=layer:
+                motion.invalid=True
+            numbered=True
+            pending_boundary=False
+            layer=index
             motion.mark(layer)
             if match[2]:
                 layers = int(match[2])
@@ -281,8 +356,9 @@ def analyze(stream,target=1):
     if not tools and mass and not count and previous in (None,0):
         tools=[float(mass)]
     extrusion=motion.report(layers,tools)
-    return dict(objects=motion.objects.report() if extrusion else [],
-                objectWarning=bool(motion.objects.invalid or motion.objects.open),
+    aux=motion.aux.report(bool(extrusion))
+    return dict(auxiliary=aux,objects=motion.objects.report() if extrusion and not aux["uncertain"] else [],
+                objectWarning=bool(motion.objects.invalid or motion.objects.open or (aux["uncertain"] and motion.objects.entries)),
                 path=dict(drawing.report(),uncertain=motion.invalid),digest=digest.hexdigest(),grams=float(mass) if mass is not None else None,
                 tools=[float(g) for g in per_tool or []],layers=layers,
                 changes=changes,count=count,extrusion=extrusion,densities=densities)
