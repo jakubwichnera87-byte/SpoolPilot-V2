@@ -83,6 +83,25 @@ class Migration(TestCase):
             with self.assertRaisesRegex(ValueError,"koszt"):
                 reconcile(db,self.data,{-5:1,14:2})
 
+    def test_archive_only_export_and_long_offline_id(self):
+        key = -9007199254740993
+        self.data = {"archived_spools": [dict(id=key, brand="Fil", material="PLA", remaining_g=5)]}
+        self.write()
+        preview = migrate(self.source)
+        self.assertEqual(preview, migrate(self.source, self.target))
+        self.assertEqual(preview["spool_ids"], {str(key): 1})
+        self.assertEqual(preview["renumbered"], 1)
+        self.assertEqual(preview["verified"]["archived_g"], 5)
+        with closing(connect(self.target)) as db:
+            self.assertTrue(snapshot(db)["reels"][0]["archived"])
+
+    def test_id_map_includes_unchanged_and_deduplicated_archive(self):
+        self.data["spools"].insert(0,dict(id=1,material="PETG",remaining_g=1))
+        self.write()
+        report = migrate(self.source)
+        self.assertEqual(report["spool_ids"], {"1": 1, "-5": 2, "14": 3})
+        self.assertEqual(report["renumbered"], 2)
+
     def test_conflict_never_creates_database(self):
         self.data["archived_spools"]=[dict(self.data["archived_spools"][0],remaining_g=4)]
         self.write()

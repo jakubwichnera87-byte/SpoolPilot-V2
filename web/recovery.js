@@ -125,6 +125,7 @@ apply.onclick=async()=>{
 
 const legacyFile=$('#legacyFile'), legacyStatus=$('#legacyStatus'), importButton=$('#applyLegacy')
 const reportNames={
+  renumbered:'Zmienione numery szpul',
   creation_dates:'Wydruki z datą utworzenia zamiast zakończenia',
   cost_defaults:'Domyślne ustawienia kosztów',dry_intervals:'Odstępy kontroli suszenia',refills:'Wkłady',reserves:'Progi zapasu',skipped_settings:'Pominięte ustawienia',
   weigh_dates:'Daty ważeń',invalid_weigh_dates:'Błędne daty ważeń',
@@ -139,6 +140,27 @@ const reportNames={
   locked_slots:'Blokady podajników',linked_tags:'Powiązane RFID',skipped_tags:'Pominięte RFID',
   service_tasks:'Zadania serwisowe', service_logs:'Wpisy serwisu', detached_logs:'Wpisy bez zadania',
   unknown_meters:'Brak licznika godzin', unsupported_sections:'Pominięte sekcje'
+}
+function idLookup(ids){
+  const area=document.createElement('section')
+  area.id='legacyLookup'
+  const label=document.createElement('label')
+  label.textContent='Numer szpuli w eksporcie 20.0.3'
+  const input=document.createElement('input')
+  input.type='search'
+  input.placeholder='np. 34 lub -27'
+  input.autocomplete='off'
+  label.append(input)
+  const output=document.createElement('output')
+  const note=document.createElement('p')
+  note.textContent='Numery dotyczą tego podglądu. Po imporcie sprawdź każdą starą etykietę przed ważeniem lub rozliczeniem.'
+  input.oninput=()=>{
+    const old=input.value.trim()
+    output.textContent=!old?'':Object.prototype.hasOwnProperty.call(ids,old)?
+      'Po imporcie V2 · SP-'+ids[old]:'Brak numeru w eksporcie.'
+  }
+  area.append(label,output,note)
+  return area
 }
 let staged=null
 legacyFile.onchange=async()=>{
@@ -176,6 +198,7 @@ legacyFile.onchange=async()=>{
       'Archiwum '+grams(v.archived_g),'Wydruki '+grams(v.printed_g),
       'Znane koszty materiału '+cost(v.material_pln,v.missing_material),
       'Znane koszty energii '+cost(v.energy_pln,v.missing_energy)].join(' · ')
+    if(result.report.active+result.report.archived) panel.prepend(idLookup(result.report.spool_ids))
     panel.prepend(totals,verified)
     staged=result.document?result:null
     legacyStatus.textContent=result.blocked||(staged?'Sprawdź raport przed importem.':'Baza była już używana. Dostępny tylko podgląd.')

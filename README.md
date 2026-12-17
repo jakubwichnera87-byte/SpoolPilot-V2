@@ -41,6 +41,8 @@ Testy planera uruchom przez `node planner.test.mjs`.
 
 ## Próbny import z 20.0.3
 
+W podglądzie wpisz numer z pola `id` szpuli w eksporcie, także ujemny. Odczytasz odpowiadający mu numer SP w planowanej bazie V2. Dotyczy to również eksportu z samym archiwum. CLI zwraca mapę `spool_ids` i liczbę zmienionych numerów `renumbered`. Zestawienie dotyczy konkretnego importu do pustej bazy. Przed rozliczeniem wydruku sprawdź oznaczenia fizycznych szpul i wydrukuj nowe etykiety, jeżeli stare wskazują inny wpis.
+
 W ustawieniach wybierz „Import z wersji 20.0.3” i wskaż własny eksport JSON do 16 MiB. Podgląd tworzy tymczasową bazę w pamięci, pokazuje liczniki i nie zmienia lokalnego magazynu. Przed potwierdzeniem sprawdź braki i zachowaj oryginał. Zapis obsługiwanych danych jest możliwy tylko w pustej bazie. Jeśli magazyn był już używany, możesz wyświetlić raport. Nie kasuj istniejących danych, aby odblokować import. Na komputerze możesz utworzyć osobną bazę poniższym poleceniem.
 
 Pracuj na prywatnej kopii eksportu JSON poza katalogiem projektu. Nie publikuj pliku, bo może zawierać dane logowania. Najpierw uruchom podgląd w pamięci, następnie wskaż **nowy** plik docelowy. Poniższe polecenia działają w powłoce Bash.

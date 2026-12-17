@@ -196,3 +196,5 @@ body:not([data-view=plan]) #split{display:none}
 
 #legacyReport>p{grid-column:1/-1;margin:4px 0}
 #finder,#pairFinder{width:100%;max-height:42vh;object-fit:contain;background:#121417;border-radius:10px}
+#legacyLookup{grid-column:1/-1}
+#legacyLookup output{font-weight:700}

@@ -151,7 +151,8 @@ def reconcile(db,data,reel_ids):
 
 
 def build(db, data):
-    if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data or "shopping_items" in data):
+    sections = {"spools", "archived_spools", "prints", "maintenance_items", "maintenance_logs", "shopping_items"}
+    if not isinstance(data, dict) or sections.isdisjoint(data):
         raise ValueError("Brak sekcji szpul, historii, zakupów lub serwisu")
     report = dict(creation_dates=0,dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
@@ -220,6 +221,9 @@ def build(db, data):
                 change(db,"archive",dict(id=rid,version=1))
             report["archived" if inactive else "active"] += 1
             report["slots"] += int(bool(feed))
+    # String keys preserve offline IDs outside JavaScript's safe integer range.
+    report["spool_ids"] = {str(old): new for old, new in reel_ids.items()}
+    report["renumbered"] = sum(old != new for old, new in reel_ids.items())
     report["missing_links"] += len(slots)
     fingerprints={k:fingerprint(r.get("tag_uid")) for k,r in originals.items() if r.get("tag_uid")}
     counts=Counter(fingerprints.values())

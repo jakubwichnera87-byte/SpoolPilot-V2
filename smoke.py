@@ -395,6 +395,9 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.locator("#legacyReport").filter(has_text="1.2 zł/kWh").wait_for()
     p.locator("#verifiedImport").filter(has_text="Wydruki 32,5 g").wait_for()
     assert "1,60 zł (brak danych dla 1 wydr.)" in p.inner_text("#verifiedImport")
+    for old, expected in [("34","SP-1"), ("constructor","Brak numeru"), ("35","Brak numeru")]:
+        p.fill("#legacyLookup input",old)
+        assert expected in p.inner_text("#legacyLookup output")
     for label in ("Daty ważeń","Rozpoznane zadania Cloud"):
         assert p.locator("#legacyReport div").filter(has_text=re.compile("^"+label)).locator("b").inner_text()=="1"
     assert p.locator("#legacyReport div").filter(has_text="Wydruki z korektą").locator("b").inner_text()=="1"
