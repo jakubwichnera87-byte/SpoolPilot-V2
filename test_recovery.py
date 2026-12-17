@@ -148,8 +148,12 @@ class Recovery(TestCase):
             with self.assertRaisesRegex(ValueError,"Ponów podgląd"):
                 handle(target,"/recover",self.backup,monitor,first["ticket"])
             current=preview()
-            with self.assertRaises(ValueError):
-                handle(target,"/recover",export(self.db),monitor,current["ticket"])
+            # Two exports can share a timestamp on a low-resolution clock.
+            with closing(connect(":memory:")) as other:
+                change(other,"add",dict(self.reel,name="Inna szpula"))
+                alternate=export(other)
+            with self.assertRaisesRegex(ValueError,"Ponów podgląd"):
+                handle(target,"/recover",alternate,monitor,current["ticket"])
             self.assertEqual(snapshot(target)["reels"],[])
             handle(target,"/recover",self.backup,monitor,current["ticket"])
             self.assertEqual(snapshot(target),snapshot(self.db))
