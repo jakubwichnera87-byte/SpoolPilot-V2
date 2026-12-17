@@ -11,6 +11,29 @@ class Inventory(TestCase):
         change(self.db,'add',self.reel)
         self.job = dict(id=1,version=1,title='Wydruk',grams=125,wh=250,rate='1.20',request_id='j1')
 
+    def test_disjoint_text_edits_after_weighing_and_retry(self):
+        def patch(**fields):
+            change(self.db, "edit", dict(id=1,patch=fields))
+        patch(shelf=dict(before="",after="B2"))
+        change(self.db,"weigh",dict(id=1,version=2,gross=700))
+        for _ in range(2):
+            patch(memo=dict(before="",after="Nowa"),barcode=dict(before="",after="123"))
+        item,=snapshot(self.db)["reels"]
+        self.assertEqual((item["shelf"],item["memo"],item["barcode"]),("B2","Nowa","123"))
+        self.assertEqual((item["version"],item["grams"],item["reference"]["grams"]),(4,516,516))
+        with self.assertRaisesRegex(ValueError,"Konflikt"):
+            patch(name=dict(before="A",after="B"),memo=dict(before="",after="Inna"))
+        self.assertEqual(snapshot(self.db)["reels"],[item])
+
+    def test_partial_edit_rejects_archive_invalid_and_missing_fields(self):
+        for patch in [{}, {"grams":dict(before=608,after=10)}, {"memo":{"before":""}},
+                      {"name":dict(before="A",after=" ")}, {"shelf":"B2"}]:
+            with self.assertRaises(ValueError):
+                change(self.db,"edit",dict(id=1,patch=patch))
+        change(self.db,"archive",dict(id=1,version=1))
+        with self.assertRaisesRegex(ValueError,"aktywnej"):
+            change(self.db,"edit",dict(id=1,patch=dict(memo=dict(before="",after="A"))))
+
     def test_initial_weighing_reference(self):
         change(self.db,"add",dict(self.reel,slot="A2",weighed=True,tare=171.2,grams=750.03))
         change(self.db,"job",dict(self.job,id=2,grams=12.5))

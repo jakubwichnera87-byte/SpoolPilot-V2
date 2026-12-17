@@ -587,6 +587,7 @@ function previewEnergy(){
 $('#job').oninput=previewEnergy
 function openForm(mode,r={},run=null){
   form.reset()
+  $('#editConflict').hidden=true
   resetCalibration()
   $('#calibration').open=false
   $('#palette').hidden=mode!=='add'
@@ -652,13 +653,60 @@ function openForm(mode,r={},run=null){
   fields.slot.onchange()
   if(correction) $('dialog h2').textContent='Korekta · '+r.title
   if(editing) $('dialog h2').textContent=r.title
+  if(mode==='edit'){
+    editBase={...r}
+    originalForm=Object.fromEntries(new FormData(form))
+  }
   modal.showModal()
 }
 fields.slot.onchange=()=>{
   fields.locked.disabled=!fields.slot.value
   if(fields.locked.disabled) fields.locked.checked=false
 }
+let editBase,originalForm
+const textLabels={name:'Nazwa',shelf:'Lokalizacja',memo:'Notatka',barcode:'EAN'}
+function changedText(data){
+  if(data.weighed||data.forgetTag||data.locked!==Boolean(editBase.locked)) return
+  const patch={}
+  for(const [key,value] of Object.entries(Object.fromEntries(new FormData(form)))){
+    if(value===originalForm[key]) continue
+    if(!Object.hasOwn(textLabels,key)) return
+    patch[key]={before:editBase[key]??'',after:value}
+  }
+  if(Object.keys(patch).length) return {id:data.id,patch}
+}
+async function resolveTextConflict(payload,editor){
+  const response=await api('/state')
+  if(!response.ok) throw Error('Nie można pobrać zmian.')
+  const state=await response.json()
+  if(current!==editor||!modal.open) return
+  if(state.epoch!==window.databaseEpoch) throw Error('Baza została zastąpiona. Odśwież stronę.')
+  const latest=state.reels.find(r=>r.id===payload.id&&!r.archived)
+  if(!latest) throw Error('Brak aktywnej szpuli.')
+  if(Object.entries(payload.patch).some(([key,pair])=>fields[key].value!==pair.after))
+    throw Error('Szkic zmienił się podczas porównywania. Zapisz ponownie.')
+  const area=$('#conflictValues')
+  area.replaceChildren()
+  for(const [key,pair] of Object.entries(payload.patch)){
+    const value=latest[key]??''
+    if(value===pair.before||value===pair.after.trim()) continue
+    area.append(node('strong',textLabels[key]),node('p','Serwer · '+(value||'—')),
+      node('p','Twój szkic · '+(pair.after||'—')))
+  }
+  if(!area.childElementCount) throw Error('Stan ponownie się zmienił. Spróbuj zapisać jeszcze raz.')
+  $('#useServer').onclick=()=>openForm('edit',latest)
+  $('#useMine').onclick=()=>{
+    for(const key of Object.keys(payload.patch)) editBase[key]=latest[key]
+    save('edit')
+  }
+  $('#warning').textContent='Ktoś zmienił te same pola. Wybierz wersję.'
+  $('#editConflict').hidden=false
+  $('#editConflict').scrollIntoView({block:'nearest'})
+}
+form.addEventListener('input',()=>{$('#editConflict').hidden=true})
 async function save(mode){
+  const editor=current
+  $('#editConflict').hidden=true
   try {
     const data={...current,...Object.fromEntries(new FormData(form))}
     if(mode==='edit'||mode==='add'){
@@ -674,13 +722,22 @@ async function save(mode){
           data.usage.push({id:input.dataset.id,grams:input.value,[mode==='correct'?'revision':'version']:input.dataset.version})
       }
     }
-    const response=await api('/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
-    if(!response.ok) throw Error((await response.json()).error)
+    const payload=(mode==='edit'&&changedText(data))||data
+    const response=await api('/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+    if(!response.ok){
+      const {error}=await response.json()
+      if(payload.patch&&error==='Konflikt edycji szpuli'){
+        await resolveTextConflict(payload,editor)
+        return
+      }
+      throw Error(error)
+    }
+    if(current!==editor||!modal.open) return refresh()
     if(mode==='job') saveRates()
     if(data.cloud) resetCloud()
     modal.close()
     await refresh()
-  } catch(e){$('#warning').textContent=e.message}
+  } catch(e){if(current===editor) $('#warning').textContent=e.message}
 }
 form.onsubmit=e=>{e.preventDefault();save(action)}
 function resetCalibration(){

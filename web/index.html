@@ -368,6 +368,12 @@
 <label id="weighLabel"><input type="checkbox" id="weighed"> Potwierdzam ważenie bez zmiany masy</label>
 <details id="extras"><summary>Inne szpule w tym wydruku</summary><div id="amounts"></div></details>
 <p role="alert" id="warning"></p>
+<section id="editConflict" hidden>
+<h3>Porównaj zmiany szpuli</h3>
+<div id="conflictValues"></div>
+<button type="button" id="useServer">Wczytaj wersję serwera i odrzuć szkic</button>
+<button type="button" id="useMine">Zachowaj moje zmiany</button>
+</section>
 <div class="line"><button class="accent">Zapisz</button><button type="button" id="remove">Usuń szpulę</button></div>
 </form></dialog>
 <dialog id="scale" aria-labelledby="scaleTitle"><form>

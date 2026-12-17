@@ -10,6 +10,12 @@ Domyślna baza to `~/.spoolpilot-v2.sqlite`. Zmienna SPOOL_DB pozwala wybrać in
 
 Szpulę dodasz przez formularz w magazynie. Możesz podać pozostałą masę netto bezpośrednio lub wpisać masę brutto i tarę. Rezerwa dotyczy całej szpuli. Przypisanie podajnika służy ewidencji lokalnej. Po wydruku wpisz faktyczne zużycie łącznie z odpadem. Zapis odejmuje materiał także dla nieudanego wydruku.
 
+## Jednoczesna edycja szpuli
+
+Jeśli w formularzu zmieniasz wyłącznie nazwę, lokalizację, notatkę lub EAN, aplikacja wysyła tylko zmienione pola z ich poprzednimi wartościami. Zmiana półki w drugim oknie pozostaje zachowana przy zapisie notatki. Gdy ktoś edytuje to samo pole, formularz pokaże obie wartości. „Wczytaj wersję serwera i odrzuć szkic” zastępuje cały formularz. „Zachowaj moje zmiany” ponawia zapis zmienionych pól po porównaniu. Kolejna rozbieżność zatrzyma zapis ponownie.
+
+Edycje obejmujące ważenie, zmianę przypisania lub inne pola nadal wymagają zgodnej wersji całej szpuli. Sparowany telefon używa oddzielnej kolejki lokalizacji i ważeń.
+
 ## Testy
 
 - `python3 -m unittest -v` uruchamia testy bez zewnętrznych zależności.

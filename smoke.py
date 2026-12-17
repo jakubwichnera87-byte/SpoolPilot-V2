@@ -775,6 +775,50 @@ G1 E400"""
     assert '30,01' in report and 'Utworzenie' in report and 'Poprzedni' not in report
     p.click('#clear')
     assert p.locator('#comparison').is_hidden()
+    server.DB=tmp+'/concurrent.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        build(db,dict(spools=[dict(id=101,brand="Test",material="PLA",remaining_g=300)]))
+    peer=browser.new_page()
+    peer.set_default_timeout(6000)
+    peer.goto(p.url)
+    def edit(page,field,value):
+        page.locator('#items article').get_by_text('Edytuj').click()
+        page.fill('dialog [name='+field+']',value)
+    def submit_text(page,field):
+        with page.expect_request(lambda r:r.url.endswith('/edit')) as req:
+            page.click('form .accent')
+        assert set(req.value.post_data_json['patch'])=={field}
+        page.wait_for_selector('dialog[open]',state='hidden')
+    p.reload()
+    edit(p,'memo','Moja notatka')
+    edit(peer,'shelf','Półka B')
+    submit_text(peer,'shelf')
+    submit_text(p,'memo')
+    edit(p,'memo','Druga')
+    assert p.input_value('dialog [name=shelf]')=='Półka B'
+    peer.reload()
+    edit(peer,'memo','Pierwsza')
+    submit_text(peer,'memo')
+    p.click('form .accent')
+    p.locator('#conflictValues').filter(has_text='Pierwsza').wait_for()
+    assert 'Druga' in p.inner_text('#conflictValues')
+    edit(peer,'memo','Nowsza')
+    submit_text(peer,'memo')
+    p.click('#useMine')
+    p.locator('#conflictValues').filter(has_text='Nowsza').wait_for()
+    p.click('#useServer')
+    assert p.input_value('dialog [name=memo]')=='Nowsza'
+    p.fill('dialog [name=memo]','Ostateczna')
+    edit(peer,'memo','Konflikt')
+    submit_text(peer,'memo')
+    p.click('form .accent')
+    p.locator('#conflictValues').filter(has_text='Konflikt').wait_for()
+    p.click('#useMine')
+    p.wait_for_selector('dialog[open]',state='hidden')
+    peer.reload()
+    edit(peer,'name','Test 2')
+    assert peer.input_value('dialog [name=memo]')=='Ostateczna'
+    peer.close()
     assert not errors, errors
     browser.close()
     http.shutdown()

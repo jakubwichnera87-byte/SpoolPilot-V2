@@ -432,6 +432,36 @@ def weigh(db, item, data, measured=None):
     mark_measurement(db,rid,net/100,measured)
 
 
+def update_text_fields(db, data):
+    """Compare only edited fields under the same lock as the write."""
+    changes = data["patch"]
+    allowed = {"name", "shelf", "memo", "barcode"}
+    if not isinstance(changes, dict) or not changes or changes.keys() - allowed:
+        raise ValueError("Niepoprawna lista zmian szpuli")
+    rid = number(data, "id")
+    item = db.execute("""SELECT r.name,r.shelf,coalesce(d.memo,'') AS memo,
+                         coalesce(d.barcode,'') AS barcode FROM reels r
+                         LEFT JOIN material_details d ON d.reel_id=r.id
+                         WHERE r.id=? AND NOT EXISTS (SELECT 1 FROM archive WHERE reel_id=r.id)""",
+                      (rid,)).fetchone()
+    if not item:
+        raise ValueError("Brak aktywnej szpuli")
+    updates = {}
+    for key, pair in changes.items():
+        if not isinstance(pair,dict) or not isinstance(pair.get("before"),str) or "after" not in pair:
+            raise ValueError("Niepełna zmiana szpuli")
+        value = field(pair,"after",key=="name",1000 if key=="memo" else 80)
+        if item[key] == value:
+            continue
+        if item[key] != pair["before"]:
+            raise ValueError("Konflikt edycji szpuli")
+        updates[key] = value
+    if updates:
+        store_details(db, rid, updates)
+        db.execute("""UPDATE reels SET name=?,shelf=?,version=version+1 WHERE id=?""",
+                   (updates.get("name",item["name"]),updates.get("shelf",item["shelf"]),rid))
+
+
 def change(db, action, data):
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -449,6 +479,8 @@ def change(db, action, data):
             return link_usage(db,data)
         if action == "correct":
             return correct_job(db, data)
+        if action == "edit" and "patch" in data:
+            return update_text_fields(db, data)
         if action != "add":
             item = get_reel(db, data)
         if action == "weigh":
