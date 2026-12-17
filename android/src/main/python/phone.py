@@ -17,7 +17,7 @@ LINK = re.compile(r"spoolpilot://([0-9.]{7,15}):([0-9]{1,5})/([a-f0-9]{64})/([A-
 
 def fetch(link, action, data=None):
     match = LINK.fullmatch(link)
-    if not match or action not in ("pair","inventory","shelf","weigh","telemetry"):
+    if not match or action not in ("pair","inventory","shelf","weigh","telemetry","memo"):
         raise ValueError("Niepoprawny link")
     ip, port, fingerprint, token = match.groups()
     addr = ipaddress.IPv4Address(ip)
@@ -34,7 +34,7 @@ def fetch(link, action, data=None):
             digest = hashlib.sha256(channel.getpeercert(binary_form=True)).hexdigest()
             if not hmac.compare_digest(digest,fingerprint):
                 raise ValueError("Certyfikat nie pasuje do linku parowania")
-            body = json.dumps(data).encode() if data else b""
+            body = json.dumps(data,ensure_ascii=False).encode() if data else b""
             channel.sendall((f"POST /{action} HTTP/1.1\r\nHost: {ip}:{port}\r\n"
                              f"Authorization: Bearer {token}\r\nContent-Length: {len(body)}\r\n"
                              "Connection: close\r\n\r\n").encode("ascii")+body)
@@ -66,6 +66,7 @@ def inventory(session):
     fresh["uptimeMs"]=uptime_ms()
     fresh.setdefault("serverMs",None)
     fresh.setdefault("printer",None)
+    fresh.setdefault("notes",False)
     return fresh
 
 
@@ -75,14 +76,31 @@ def persist(path, state):
     temp.replace(path)
 
 
+def operation_kind(entry):
+    if "gross" in entry:
+        return "weigh"
+    return "memo" if entry.get("memo") is True else "shelf"
+
+
+def permitted(state, kind):
+    return state.get({"memo":"notes","weigh":"weighing","shelf":"writable"}[kind]) is True
+
+
+def pending_view(state):
+    for key, entry in state["pending"].items():
+        if operation_kind(entry)=="memo" and not permitted(state,"memo"):
+            yield dict(id=entry["id"],operation=entry["operation"],memo=True,outcome="denied")
+        else:
+            yield dict(entry,outcome=state.get("outcomes",{}).get(key))
+
+
 def view(state, **extra):
     if not state:
         return json.dumps(dict(paired=False,**extra))
     return json.dumps(dict(paired=True,host=LINK.fullmatch(state["session"])[1],
                            reels=state["reels"],writable=state["writable"],
                            weighing=state.get("weighing",False),printer=state.get("printer"),
-                           pending=[dict(item,outcome=state.get("outcomes",{}).get(key))
-                                    for key,item in state["pending"].items()],**extra))
+                           notes=permitted(state,"memo"),pending=list(pending_view(state)),**extra))
 
 
 def remote(directory,action,link):
@@ -114,7 +132,7 @@ def remote(directory,action,link):
             return view(None)
         pending = state["pending"]
         outcomes=state.setdefault("outcomes",{})
-        if action in ("queue","weigh","discard","resolve"):
+        if action in ("queue","memo","weigh","discard","resolve"):
             data = json.loads(link)
             rid = str(data["id"])
             row = next((r for r in state["reels"] if str(r["id"])==rid),None)
@@ -132,18 +150,21 @@ def remote(directory,action,link):
                 if action=="discard":
                     del pending[key]
                 else:
-                    if (not row or not state["writable"] or "gross" in prior
-                            or data.get("server")!=row["shelf"]):
-                        return view(state,error="Odśwież lokalizacje przed rozstrzygnięciem konfliktu.",cached=True)
-                    pending[key]=dict(prior,before=row["shelf"],operation=secrets.token_hex(16))
+                    kind=operation_kind(prior)
+                    if (not row or kind=="weigh" or not permitted(state,kind)
+                            or data.get("server")!=row[kind]):
+                        return view(state,error="Odśwież dane przed rozstrzygnięciem konfliktu.",cached=True)
+                    pending[key]=dict(prior,before=row[kind],operation=secrets.token_hex(16))
             else:
-                weighing=action=="weigh"
-                if not row or any(("gross" in item)==weighing for item in entries.values()):
+                kind="shelf" if action=="queue" else action
+                if not row or any(operation_kind(item)==kind for item in entries.values()):
                     return view(state,error="Sprawdź szpulę i kolejkę.",cached=True)
-                if entries and (not row.get("scaleToken") or
-                                any("gross" in item and not item.get("scaleToken") for item in entries.values())):
+                # Older pairs cannot distinguish a physical change from metadata.
+                if entries and ((kind=="weigh" and not row.get("scaleToken")) or
+                                any("gross" in item and not (item.get("scaleToken") and row.get("scaleToken"))
+                                    for item in entries.values())):
                     return view(state,error="Najpierw zsynchronizuj poprzednią zmianę.",cached=True)
-                key=("weigh:" if weighing else "shelf:")+rid
+                key=kind+":"+rid
                 entry=dict(id=row["id"],operation=secrets.token_hex(16),database=state["database"])
                 if action=="weigh":
                     if not state.get("weighing"):
@@ -167,10 +188,12 @@ def remote(directory,action,link):
                                       measuredMs=state["serverMs"]+elapsed)
                 else:
                     value = data["after"].strip()
-                    if not state["writable"] or len(value)>80:
+                    if not permitted(state,kind) or len(value)>(1000 if kind=="memo" else 80):
                         return view(state,error="Nie można dodać zmiany.",cached=True)
-                    if row["shelf"]!=value:
-                        pending[key]=dict(entry,before=row["shelf"],after=value)
+                    if kind=="memo":
+                        entry["memo"]=True
+                    if row[kind]!=value:
+                        pending[key]=dict(entry,before=row[kind],after=value)
             outcomes.pop(key,None)
             persist(path,state)
             return view(state,cached=True)
@@ -178,9 +201,8 @@ def remote(directory,action,link):
         summary = {}
         if action=="sync":
             for rid,entry in list(pending.items()):
-                weighing="gross" in entry
-                allowed=state.get("weighing") if weighing else state["writable"]
-                outcome=fetch(session,"weigh" if weighing else "shelf",entry)["status"] if allowed else "denied"
+                kind=operation_kind(entry)
+                outcome=fetch(session,kind,entry)["status"] if permitted(state,kind) else "denied"
                 summary[outcome] = summary.get(outcome,0)+1
                 if outcome in ("applied","duplicate"):
                     del pending[rid]

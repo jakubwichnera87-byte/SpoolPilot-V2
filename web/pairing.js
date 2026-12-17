@@ -24,13 +24,13 @@ if(mobile){
     rows.replaceChildren()
     const queue=data.pending??[]
     pending=queue.length
-    $('#sync').hidden=!pending||!(data.writable||data.weighing)
+    $('#sync').hidden=!pending||!(data.writable||data.weighing||data.notes)
     if(!data.paired){
       status.textContent=data.error??'Brak sparowanego serwera'
       return
     }
     const parts=[data.host,data.cached?'Kopia lokalna':'Odczyt '+new Date().toLocaleTimeString('pl-PL'),
-      [data.writable?'Edycja lokalizacji':'',data.weighing?'Ważenie':''].filter(Boolean).join(' + ')||'Tylko odczyt','W kolejce: '+pending]
+      [data.writable?'Edycja lokalizacji':'',data.weighing?'Ważenie':'',data.notes?'Notatki':''].filter(Boolean).join(' + ')||'Tylko odczyt','W kolejce: '+pending]
     if(data.printer){
       const p=data.printer
       const info=p.status==='receiving'?[p.values.state,p.values.mc_percent==null?'':p.values.mc_percent+'%',p.values.active].filter(Boolean).join(' · '):'brak aktualnych odczytów'
@@ -53,13 +53,21 @@ if(mobile){
           row.append(' · Dane zmieniły się. Po synchronizacji sprawdź stan i w razie konfliktu odrzuć wpis oraz zważ ponownie.')
         }
       }else{
-        row.textContent=prefix+(entry.before||'—')+' → '+(entry.after||'—')+
-          (reel?' · ostatni odczyt: '+(reel.shelf||'—'):' · brak aktywnej szpuli')
-        if(data.writable&&reel&&reel.shelf!==entry.before&&reel.shelf!==entry.after){
-          row.append(button('Zachowaj lokalizację z telefonu',()=>{
-            if(confirm('Przy następnej synchronizacji zmienić lokalizację SP-'+entry.id+' z „'+reel.shelf+'” na „'+entry.after+'”?'))
-              remote('resolve',{id:entry.id,operation:entry.operation,server:reel.shelf})
-          }))
+        const field=entry.memo?'memo':'shelf'
+        const allowed=entry.memo?data.notes:data.writable
+        const title=entry.memo?'Notatka':'Lokalizacja'
+        const label=entry.memo?'notatkę':'lokalizację'
+        if(entry.memo&&!allowed){
+          row.textContent=prefix+'Notatka · sparuj ponownie z dostępem do notatek.'
+        }else{
+          row.textContent=prefix+title+' · '+(entry.before||'—')+' → '+(entry.after||'—')+
+            (reel?' · ostatni odczyt: '+(reel[field]||'—'):' · brak aktywnej szpuli')
+          if(allowed&&reel&&reel[field]!==entry.before&&reel[field]!==entry.after){
+            row.append(button('Zachowaj '+label+' z telefonu',()=>{
+              if(confirm('Przy następnej synchronizacji zmienić '+label+' SP-'+entry.id+' z „'+reel[field]+'” na „'+entry.after+'”?'))
+                remote('resolve',{id:entry.id,operation:entry.operation,server:reel[field]})
+            }))
+          }
         }
       }
       row.append(button('Odrzuć zmianę',()=>remote('discard',{id:entry.id,operation:entry.operation})))
@@ -69,15 +77,28 @@ if(mobile){
       const row=document.createElement('div')
       row.textContent=['SP-'+reel.id,reel.material,reel.name,reel.grams+' g',reel.shelf,reel.slot].filter(Boolean).join(' · ')
       const pendingHere=queue.filter(x=>x.id===reel.id)
-      const independent=reel.scaleToken&&pendingHere.every(x=>x.gross==null||x.scaleToken)
-      if(data.writable&&(!pendingHere.length||independent&&pendingHere.every(x=>x.gross!=null))){
+      const measurement=pendingHere.find(x=>x.gross!=null)
+      const canAddText=!measurement||(reel.scaleToken&&measurement.scaleToken)
+      if(data.writable&&canAddText&&!pendingHere.some(x=>x.gross==null&&!x.memo)){
         const input=document.createElement('input')
         input.setAttribute('aria-label','Lokalizacja SP-'+reel.id)
         input.value=reel.shelf
         input.maxLength=80
         row.append(input,button('Do kolejki',()=>remote('queue',{id:reel.id,after:input.value})))
       }
-      if(data.weighing&&(!pendingHere.length||independent&&pendingHere.every(x=>x.gross==null))){
+      if(data.notes&&canAddText&&!pendingHere.some(x=>x.memo)){
+        const note=document.createElement('details')
+        const summary=document.createElement('summary')
+        summary.textContent='Notatka SP-'+reel.id
+        const input=document.createElement('textarea')
+        input.setAttribute('aria-label',summary.textContent)
+        input.value=reel.memo
+        input.maxLength=1000
+        input.rows=3
+        note.append(summary,input,button('Dodaj notatkę do kolejki',()=>remote('memo',{id:reel.id,after:input.value})))
+        row.append(note)
+      }
+      if(data.weighing&&!measurement&&(!pendingHere.length||reel.scaleToken)){
         const label=document.createElement('label')
         label.textContent='Brutto SP-'+reel.id+' (g) · tara '+reel.tare+' g'
         const gross=document.createElement('input')
@@ -143,17 +164,18 @@ if(mobile){
   }
   async function share(action){
     clear()
-    for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing'),$('#shareTelemetry')]) b.disabled=true
+    for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#shareNotes'),$('#weighing'),$('#shareTelemetry')]) b.disabled=true
     try{
-      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Database':window.databaseEpoch??''},body:JSON.stringify({writable:$('#writable').checked,weighing:$('#weighing').checked,telemetry:$('#shareTelemetry').checked})})
+      const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Database':window.databaseEpoch??''},body:JSON.stringify({writable:$('#writable').checked,notes:$('#shareNotes').checked,weighing:$('#weighing').checked,telemetry:$('#shareTelemetry').checked})})
       if(!response.ok) throw Error()
       const data=await response.json()
       if(data.link&&box.open){
-        const permissions=[$('#writable').checked?'zmiana lokalizacji':'',$('#weighing').checked?'ważenie':'',$('#shareTelemetry').checked?'stan drukarki':''].filter(Boolean)
+        const permissions=[$('#writable').checked?'zmiana lokalizacji':'',$('#shareNotes').checked?'odczyt i zmiana notatek':'',$('#weighing').checked?'ważenie':'',$('#shareTelemetry').checked?'stan drukarki':''].filter(Boolean)
         status.textContent=permissions.length?'Link · '+permissions.join(' i ')+'.':'Link tylko do odczytu.'
         $('#weighing').checked=false
         $('#shareTelemetry').checked=false
         $('#writable').checked=false
+        $('#shareNotes').checked=false
         $('#pairCode').replaceChildren(graphic(data.link))
         ticket.value=data.link
         ticket.hidden=false
@@ -162,7 +184,7 @@ if(mobile){
         expiry=setTimeout(()=>{clear();status.textContent='Link wygasł.'},300000)
       }else if(data.ok) status.textContent='Dostępy cofnięte.'
     }catch{status.textContent='Nie można zmienić dostępu.'}
-    finally{for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#weighing'),$('#shareTelemetry')]) b.disabled=false}
+    finally{for(const b of [$('#invite'),$('#revoke'),$('#writable'),$('#shareNotes'),$('#weighing'),$('#shareTelemetry')]) b.disabled=false}
   }
   box.ontoggle=()=>{if(!box.open){clear();status.textContent=''}}
   $('#invite').onclick=()=>share('invite')

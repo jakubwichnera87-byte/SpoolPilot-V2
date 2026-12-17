@@ -11,7 +11,7 @@ from threading import RLock, Thread
 from time import monotonic, time_ns
 from datetime import datetime, timezone, timedelta
 
-from inventory import connect, field, weigh
+from inventory import EditConflict, connect, field, update_text_fields, weigh
 
 
 def prepare(db):
@@ -30,7 +30,10 @@ def prepare(db):
         BEGIN
             INSERT INTO scale_tokens VALUES(NEW.id,lower(hex(randomblob(16))));
         END;
-        CREATE TRIGGER IF NOT EXISTS revise_scale_token AFTER UPDATE ON reels
+        -- A change to notes, barcode or shelf does not invalidate a weighing.
+        DROP TRIGGER IF EXISTS revise_scale_token;
+        CREATE TRIGGER IF NOT EXISTS revise_scale_token_v2
+        AFTER UPDATE OF grams,tare,name,material,color,slot,price ON reels
         WHEN OLD.shelf IS NEW.shelf OR OLD.grams IS NOT NEW.grams OR OLD.tare IS NOT NEW.tare
           OR OLD.name IS NOT NEW.name OR OLD.material IS NOT NEW.material
           OR OLD.color IS NOT NEW.color OR OLD.slot IS NOT NEW.slot OR OLD.price IS NOT NEW.price
@@ -50,9 +53,11 @@ def apply_shelf(db,data):
 
 
 def apply_change(db,data,kind):
-    if kind not in ("weigh","shelf"):
+    if kind not in ("weigh","shelf","memo"):
         raise ValueError("Nieznana operacja")
-    fields={"before","after"} if kind=="shelf" else {"version","gross"}
+    fields={"version","gross"} if kind=="weigh" else {"before","after"}
+    if kind=="memo":
+        fields.add("memo")
     if kind=="weigh" and isinstance(data,dict):
         fields.update({"measuredMs","scaleToken"}.intersection(data))
     if not isinstance(data,dict) or set(data)!={"id","operation","database"}|fields:
@@ -60,9 +65,12 @@ def apply_change(db,data,kind):
     rid = data["id"]
     if type(rid) is not int or not 1<=rid<=2**53-1:
         raise ValueError("Niepoprawna szpula")
-    if kind=="shelf":
-        before = field(data,"before",False)
-        after = field(data,"after",False)
+    if kind!="weigh":
+        if kind=="memo" and data["memo"] is not True:
+            raise ValueError("Niepoprawna notatka")
+        limit = 1000 if kind=="memo" else 80
+        before = field(data,"before",False,limit)
+        after = field(data,"after",False,limit)
     elif type(data["version"]) is not int:
         raise ValueError("Niepoprawna wersja szpuli")
     operation = field(data,"operation")
@@ -96,10 +104,11 @@ def apply_change(db,data,kind):
                                  AND julianday(created)>julianday(?)""",(rid,measured)).fetchone():
                     return "clock"
             weigh(db,current,data,measured)
-        elif current["shelf"]!=before and current["shelf"]!=after:
-            return "conflict"
-        elif current["shelf"]!=after:
-            db.execute("UPDATE reels SET shelf=?,version=version+1 WHERE id=?",(after,rid))
+        else:
+            try:
+                update_text_fields(db,dict(id=rid,patch={kind:dict(before=before,after=after)}))
+            except EditConflict:
+                return "conflict"
         db.execute("INSERT INTO mobile_operations VALUES(?,?)",(operation,digest))
         return "applied"
 
@@ -113,10 +122,10 @@ class Access:
         self.pending = None
         self.authorized = {}
 
-    def invite(self, writable=False, weighing=False, telemetry=False):
+    def invite(self, writable=False, weighing=False, telemetry=False, notes=False):
         with self.lock:
             ticket = secrets.token_urlsafe(32)
-            roles=(("shelf",writable),("weigh",weighing),("telemetry",telemetry))
+            roles=(("shelf",writable),("weigh",weighing),("telemetry",telemetry),("memo",notes))
             self.pending = (ticket,self.clock()+300,frozenset(k for k,v in roles if v is True))
             return f"spoolpilot://{self.address}/{self.fingerprint}/{ticket}"
 
@@ -157,7 +166,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
         pass
 
     def respond(self, obj, status=200):
-        body = json.dumps(obj).encode()
+        body = json.dumps(obj,ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type","application/json")
         self.send_header("Cache-Control","no-store")
@@ -183,21 +192,24 @@ class PhoneHandler(BaseHTTPRequestHandler):
                         db.execute("SELECT uuid FROM share_identity").fetchone()[0]!=self.server.identity):
                     return self.respond({},403)
                 weighing=self.server.access.can_edit(credential,"weigh")
+                notes=self.server.access.can_edit(credential,"memo")
                 columns="id,name,material,color,grams,slot,shelf"
+                if notes:
+                    columns+=",COALESCE((SELECT memo FROM material_details WHERE reel_id=reels.id),'') AS memo"
                 if weighing:
                     columns+=",tare,version,(SELECT token FROM scale_tokens WHERE reel_id=reels.id) AS scaleToken"
                 rows = db.execute(f"""SELECT {columns} FROM reels
                                      WHERE id NOT IN (SELECT reel_id FROM archive) ORDER BY id""")
                 payload={"reels":[dict(row) for row in rows],
-                                     "database":self.server.identity,"weighing":weighing,
+                                     "database":self.server.identity,"weighing":weighing,"notes":notes,
                                      "serverMs":time_ns()//1000000,
                                      "printer":self.server.readings() if self.server.access.can_edit(credential,"telemetry") else None,
                                      "writable":self.server.access.can_edit(credential)}
             return self.respond(payload)
-        elif self.path in ("/shelf","/weigh") and self.server.access.can_edit(credential,self.path[1:]):
+        elif self.path in ("/shelf","/weigh","/memo") and self.server.access.can_edit(credential,self.path[1:]):
             try:
                 length = int(self.headers.get("Content-Length",0))
-                if not 0<length<=4096:
+                if not 0<length<=(16384 if self.path=="/memo" else 4096):
                     return self.respond({},400)
                 data = json.loads(self.rfile.read(length))
                 with closing(connect(self.server.database)) as db:

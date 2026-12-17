@@ -69,7 +69,7 @@ if __name__=="__main__":
             run("adb","reverse",channel,channel)
             server.start()
             try:
-                link = server.access.invite(writable=True,weighing=True)
+                link = server.access.invite(writable=True,weighing=True,notes=True)
                 with (socket.create_server(("127.0.0.1",0)) as listener,
                       socket.create_server(("127.0.0.1",0)) as files):
                     run("adb","reverse","tcp:19990",f"tcp:{files.getsockname()[1]}")
@@ -90,6 +90,7 @@ if __name__=="__main__":
                             subprocess.run(["adb","reverse","--remove",f"tcp:{port}"],check=False)
                 with closing(connect(db)) as conn:
                     assert conn.execute("SELECT shelf FROM reels WHERE id=1").fetchone()[0]=="Półka 7"
+                    assert conn.execute("SELECT memo FROM material_details WHERE reel_id=1").fetchone()[0]=="Żółta próbka"
                     assert conn.execute("SELECT grams FROM reels WHERE id=1").fetchone()[0]==387.25
                     assert conn.execute("SELECT COUNT(*) FROM measurements WHERE reel_id=1").fetchone()[0]==1
                 assert server.access.pending is None, "Emulator did not claim pairing link"

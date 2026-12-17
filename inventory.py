@@ -432,6 +432,10 @@ def weigh(db, item, data, measured=None):
     mark_measurement(db,rid,net/100,measured)
 
 
+class EditConflict(ValueError):
+    """The same field was modified by a different client."""
+
+
 def update_text_fields(db, data):
     """Compare only edited fields under the same lock as the write."""
     changes = data["patch"]
@@ -454,12 +458,16 @@ def update_text_fields(db, data):
         if item[key] == value:
             continue
         if item[key] != pair["before"]:
-            raise ValueError("Konflikt edycji szpuli")
+            raise EditConflict("Konflikt edycji szpuli")
         updates[key] = value
     if updates:
         store_details(db, rid, updates)
-        db.execute("""UPDATE reels SET name=?,shelf=?,version=version+1 WHERE id=?""",
-                   (updates.get("name",item["name"]),updates.get("shelf",item["shelf"]),rid))
+        if "name" in updates:
+            db.execute("UPDATE reels SET name=?,shelf=?,version=version+1 WHERE id=?",
+                       (updates["name"],updates.get("shelf",item["shelf"]),rid))
+        else:
+            db.execute("UPDATE reels SET shelf=?,version=version+1 WHERE id=?",
+                       (updates.get("shelf",item["shelf"]),rid))
 
 
 def change(db, action, data):

@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data,dict):
             raise ValueError("Niepoprawne dane")
         if phone and self.path == "/invite":
-            return {"link":phone.access.invite(data.get("writable"),data.get("weighing"),data.get("telemetry"))}
+            return {"link":phone.access.invite(data.get("writable"),data.get("weighing"),data.get("telemetry"),data.get("notes"))}
         if phone and self.path == "/revoke":
             phone.access.revoke()
         elif self.path in ("/ams-preview","/ams-apply"):

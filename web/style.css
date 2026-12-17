@@ -199,3 +199,4 @@ body:not([data-view=plan]) #split{display:none}
 #legacyLookup{grid-column:1/-1}
 #legacyLookup output{font-weight:700}
 #conflictValues p{overflow-wrap:anywhere;white-space:pre-wrap}
+#remoteItems p{white-space:pre-wrap;overflow-wrap:anywhere}

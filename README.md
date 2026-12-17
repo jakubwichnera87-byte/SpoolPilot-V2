@@ -14,7 +14,7 @@ Szpulę dodasz przez formularz w magazynie. Możesz podać pozostałą masę net
 
 Jeśli w formularzu zmieniasz wyłącznie nazwę, lokalizację, notatkę lub EAN, aplikacja wysyła tylko zmienione pola z ich poprzednimi wartościami. Zmiana półki w drugim oknie pozostaje zachowana przy zapisie notatki. Gdy ktoś edytuje to samo pole, formularz pokaże obie wartości. „Wczytaj wersję serwera i odrzuć szkic” zastępuje cały formularz. „Zachowaj moje zmiany” ponawia zapis zmienionych pól po porównaniu. Kolejna rozbieżność zatrzyma zapis ponownie.
 
-Edycje obejmujące ważenie, zmianę przypisania lub inne pola nadal wymagają zgodnej wersji całej szpuli. Sparowany telefon używa oddzielnej kolejki lokalizacji i ważeń.
+Edycje obejmujące ważenie, zmianę przypisania lub inne pola nadal wymagają zgodnej wersji całej szpuli. Sparowany telefon używa oddzielnej kolejki lokalizacji, notatek i ważeń. Każde z tych uprawnień nadaje się osobno przy tworzeniu linku. Zgoda na notatki udostępnia telefonowi treść notatek wszystkich aktywnych szpul.
 
 ## Testy
 

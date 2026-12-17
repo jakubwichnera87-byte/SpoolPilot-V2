@@ -64,6 +64,31 @@ class MobileChanges(TestCase):
             self.db.execute("INSERT INTO archive VALUES(1)")
         self.assertEqual(apply_shelf(self.db,self.op),"rejected")
 
+    def test_note_and_weight_are_independent_but_not_interchangeable(self):
+        from pairing import apply_change, apply_shelf
+        from inventory import snapshot, change
+        def guard():
+            return self.db.execute("SELECT token FROM scale_tokens").fetchone()[0]
+        token = guard()
+        note = dict(self.op,memo=True,before="",after="Żółta")
+        with self.assertRaises(ValueError):
+            apply_shelf(self.db,note)
+        with self.assertRaises(ValueError):
+            apply_change(self.db,self.op,"memo")
+        with self.assertRaises(ValueError):
+            apply_change(self.db,dict(note,after="a"*1001),"memo")
+        self.assertEqual(apply_change(self.db,note,"memo"),"applied")
+        self.assertEqual(apply_change(self.db,note,"memo"),"duplicate")
+        self.assertEqual(apply_shelf(self.db,self.op),"rejected")
+        self.assertEqual(apply_change(self.db,dict(note,operation="other",after="C"),"memo"),"conflict")
+        change(self.db,"edit",dict(id=1,patch=dict(memo=dict(before="Żółta",after="Nowa"))))
+        self.assertEqual(guard(),token)
+        op=dict(id=1,version=1,gross="855",database=self.op["database"],operation="reading",scaleToken=token)
+        self.assertEqual(apply_change(self.db,op,"weigh"),"applied")
+        self.assertNotEqual(guard(),token)
+        item,=snapshot(self.db)["reels"]
+        self.assertEqual((item["memo"],item["shelf"],item["version"]),("Nowa","A",4))
+
     def test_scoped_weighing(self):
         from pairing import apply_change
         op=dict(id=1,version=1,gross="700.45",database=self.op["database"],operation="m")

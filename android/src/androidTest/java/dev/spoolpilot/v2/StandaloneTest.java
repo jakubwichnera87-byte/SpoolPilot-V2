@@ -169,16 +169,21 @@ public class StandaloneTest {
             waitUntil(app,"!!document.querySelector('#remoteItems input[type=number]')");
             evaluate(app,"window.confirm=()=>true;"+
                     "document.querySelector('#remoteItems input[type=number]').value='397.25';"+
-                    "document.querySelector('#remoteItems div button:last-child').click()");
+                    "document.querySelector('#remoteItems div > button:last-child').click()");
             waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('brutto 397.25 g')");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 2')");
+            evaluate(app,"document.querySelector('#remoteItems details').open=true;"+
+                    "document.querySelector('#remoteItems textarea').value='Żółta próbka';"+
+                    "document.querySelector('#remoteItems details button').click()");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 3')");
             app.recreate();
             waitUntil(app,"!!document.querySelector('#join')?.onclick");
             evaluate(app,"document.querySelector('#settings').click();document.querySelector('#pairing').open=true");
-            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 2')");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('W kolejce: 3')");
             evaluate(app,"document.querySelector('#sync').click()");
-            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('zapisano 2')");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('zapisano 3')");
             waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('387.25 g')");
+            waitUntil(app,"document.querySelector('#remoteItems textarea')?.value==='Żółta próbka'");
             evaluate(app,"document.querySelector('#forget').click()");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
         }
