@@ -68,6 +68,22 @@ public class StandaloneTest {
         }
     }
 
+    @Test public void cloudPreviewInPackage() throws Exception {
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"!!document.querySelector('#cloudFile')?.onchange");
+            evaluate(app,"document.querySelector('#log').click();"+
+                "document.querySelector('#cloudImport').open=true;"+
+                "const input=document.querySelector('#cloudFile');"+
+                "const transfer=new DataTransfer();"+
+                "const data={id:123,deviceId:'DEMO01',title:'Test Cloud',status:2,weight:45,"+
+                "endTime:'2026-01-01T14:00:00.500+01:00',amsDetailMapping:[{ams:0,weight:30},{ams:1,weight:15}]};"+
+                "transfer.items.add(new File([JSON.stringify(data)],'test.json',{type:'application/json'}));"+
+                "input.files=transfer.files;input.dispatchEvent(new Event('change'))");
+            waitUntil(app,"document.querySelectorAll('#cloudPreview select').length===2");
+            waitUntil(app,"document.querySelector('#cloudPreview').innerText.includes('A2 · 15 g')");
+        }
+    }
+
     @Test public void legacyPreviewInPackage() throws Exception {
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#legacyFile')?.onchange");
@@ -75,10 +91,11 @@ public class StandaloneTest {
                 "document.querySelector('#legacy').open=true;"+
                 "const input=document.querySelector('#legacyFile');"+
                 "const transfer=new DataTransfer();"+
-                "const data={spools:[{id:12,material:'PLA',label_weight:750,weight_used:20}]};"+
+                "const data={spools:[{id:12,material:'PLA',label_weight:750,weight_used:20,last_weighed_at:'2025-03-30 11:10:00'}]};"+
                 "transfer.items.add(new File([JSON.stringify(data)],'test.json',{type:'application/json'}));"+
                 "input.files=transfer.files;input.dispatchEvent(new Event('change'))");
-            waitUntil(app,"document.querySelector('#legacyReport b')?.textContent==='1'");
+            waitUntil(app,"document.querySelector('#legacyReport [data-metric=weigh_dates]')?.textContent==='1'");
+            waitUntil(app,"document.querySelector('#legacyReport [data-metric=active]')?.textContent==='1'");
         }
     }
 

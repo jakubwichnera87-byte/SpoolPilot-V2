@@ -95,6 +95,7 @@ legacyFile.onchange=async()=>{
     for(const [key,name] of Object.entries(reportNames)){
       const row=document.createElement('div')
       const count=document.createElement('b')
+      count.dataset.metric=key
       count.textContent=result.report[key]
       if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs','locked_slots','linked_tags','weigh_dates','cloud_ids'].includes(key))
         row.className='review'
