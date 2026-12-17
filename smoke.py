@@ -1,3 +1,5 @@
+import os
+from shutil import which
 from tempfile import TemporaryDirectory
 from threading import Thread
 from playwright.sync_api import sync_playwright
@@ -6,10 +8,12 @@ import server
 with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler) as http, sync_playwright() as pw:
     server.DB = tmp+'/test.sqlite'
     Thread(target=http.serve_forever,daemon=True).start()
-    browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
+    binary = os.getenv('SPOOL_BROWSER', which('chromium'))
+    browser = pw.chromium.launch(executable_path=None if binary == 'bundled' else binary)
     p = browser.new_page(viewport=dict(width=375,height=812))
-    p.set_default_timeout(3000)
-    p.on('pageerror',lambda e: print(e))
+    p.set_default_timeout(10000)
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(f'http://127.0.0.1:{http.server_port}')
     p.click('#add')
     p.fill('[name=name]','PLA biały')
@@ -86,5 +90,6 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert len(rows)==2 and 'Dwie szpule' in rows[1] and 'Model' not in rows[1]
     p.click('#clear')
     assert p.locator('#jobs article').count()==2
+    assert not errors, errors
     browser.close()
     http.shutdown()

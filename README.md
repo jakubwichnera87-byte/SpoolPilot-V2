@@ -13,7 +13,7 @@ Szpulę dodasz przez formularz w magazynie. Możesz podać pozostałą masę net
 ## Testy
 
 - `python3 -m unittest -v` uruchamia testy bez zewnętrznych zależności.
-- `python3 -m pip install playwright` oraz `python3 smoke.py` wykonują test interfejsu na Linuksie z Chromium w /usr/bin/chromium. Test używa osobnej bazy tymczasowej.
+- Zainstaluj Playwright przez `python3 -m pip install playwright==1.58.0` i `python3 -m playwright install chromium`. Wykonaj `python3 smoke.py`. Test wybiera systemowy Chromium, jeśli jest dostępny. Zmienna SPOOL_BROWSER ustawiona na `bundled` wymusza wersję Playwright. Test używa osobnej bazy tymczasowej.
 
 ## Rozliczenie kilku szpul
 
