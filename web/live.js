@@ -59,14 +59,19 @@ function render({status,age,values:v,captureError}){
   }
 }
 async function poll(){
+  // Slow down only after an explicit disabled status. A failed initial
+  // request must recover even while the panel is still hidden.
+  let delay=3000
   try{
     const response=await fetch('/telemetry',{signal:AbortSignal.timeout(4000)})
     if(!response.ok) throw Error()
-    render(await response.json())
+    const report=await response.json()
+    render(report)
+    if(report.status==='disabled') delay=15000
   }catch{
     if(!panel.hidden) render({status:'offline'})
   }finally{
-    setTimeout(poll,panel.hidden?15000:3000)
+    setTimeout(poll,delay)
   }
 }
 const mobile=window.SpoolPilotMobile

@@ -4,12 +4,15 @@ import json
 from shutil import which
 from tempfile import TemporaryDirectory
 from threading import Thread
+from contextlib import closing
 from playwright.sync_api import sync_playwright
 import server
 from test_slices import project
 
 with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler) as http, sync_playwright() as pw:
     server.DB = tmp+'/test.sqlite'
+    with closing(server.connect(server.DB)):
+        pass
     Thread(target=http.serve_forever,daemon=True).start()
     binary = os.getenv('SPOOL_BROWSER', which('chromium'))
     browser = pw.chromium.launch(executable_path=None if binary == 'bundled' else binary)
@@ -17,10 +20,12 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.set_default_timeout(10000)
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
+    # Simulate a first-poll network failure before the LAN panel has appeared.
+    p.route("**/telemetry",lambda route:route.abort(),times=1)
     server.monitor.update({"print":{"gcode_state":"RUNNING","mc_percent":46,
                            "bed_temper":62,"ams":{"tray_now":"254"}}})
     p.goto(f'http://127.0.0.1:{http.server_port}')
-    p.get_by_text('Aktywny podajnik · EXT').wait_for()
+    p.get_by_text('Aktywny podajnik · EXT').wait_for(timeout=12000)
     p.get_by_text('Stół 62 °C').wait_for()
     assert p.locator('#live progress').get_attribute('value')=='46'
     server.monitor.connection('offline')
@@ -636,7 +641,6 @@ G1 E400"""
     p.locator("#repairStatus").filter(has_text="Zapisano naprawę").wait_for()
     p.click("#log")
     p.locator("#jobs article").filter(has_text="Druk LAN").filter(has_text="46.9 g").wait_for()
-    from contextlib import closing
     from types import SimpleNamespace
     from pairing import Access, prepare
     server.monitor=server.Monitor()
