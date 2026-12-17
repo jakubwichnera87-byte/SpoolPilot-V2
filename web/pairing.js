@@ -52,8 +52,19 @@ if(mobile){
       [data.writable?'Edycja lokalizacji':'',data.weighing?'Ważenie':'',data.notes?'Notatki':''].filter(Boolean).join(' + ')||'Tylko odczyt','W kolejce: '+pending]
     if(data.printer){
       const p=data.printer
-      const info=p.status==='receiving'?[p.values.state,p.values.mc_percent==null?'':p.values.mc_percent+'%',p.values.active,p.values.platePlan?.grams?'Płyta · '+p.values.platePlan.grams.toLocaleString('pl-PL')+' g':''].filter(Boolean).join(' · '):'brak aktualnych odczytów'
-      parts.push('Drukarka · '+info+' · '+new Date(p.time).toLocaleString('pl-PL'))
+      const v=p.values,plan=v.cloudPlan??v.platePlan
+      const info=p.status==='receiving'?[v.cooling?'Chłodzenie':v.state,v.cooling||v.mc_percent==null?'':v.mc_percent+'%',v.active,
+        plan?.grams?'Płyta · '+plan.grams.toLocaleString('pl-PL')+' g':''].filter(Boolean).join(' · '):'brak aktualnych odczytów'
+      parts.push((data.cached?'Ostatni odczyt serwera · ':'Drukarka · ')+info+(p.time?' · '+new Date(p.time).toLocaleString('pl-PL'):''))
+      const f=v.forecast
+      if(p.phoneResult==='failed') parts.push('Telefon zarejestrował przerwanie. Sprawdź faktyczne zużycie.')
+      else if(p.phoneResult==='review') parts.push('Sprawdź wymiany szpul, ważenia i przebieg wydruku.')
+      else if(f&&Number.isFinite(f.after)){
+        if(p.phoneResult==='finished') parts.push('Telefon potwierdził koniec tego wydruku.')
+        const amount=Math.abs(f.after).toLocaleString('pl-PL',{minimumFractionDigits:2})
+        parts.push(f.slot+' · SP-'+f.reel+(f.after<0?' · planowany niedobór ':' · po wydruku około ')+amount+' g')
+        if(data.cached) parts.push('Szacunek z planu. Stan serwera wymaga odświeżenia.')
+      }
     }
     if(data.error) parts.unshift(data.error)
     for(const [key,value] of Object.entries(data.summary??{}))

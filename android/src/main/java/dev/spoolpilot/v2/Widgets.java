@@ -96,7 +96,12 @@ public class Widgets extends AppWidgetProvider {
             if(printer) detail+="\nDysza "+v.optString("nozzle_temper","—")+" °C · Stół "+
                     v.optString("bed_temper","—")+" °C"+(active.isEmpty()?"":" · "+active);
             JSONObject plan=v.optJSONObject("platePlan");
-            if(printer && plan!=null && plan.optDouble("grams",0)>0)
+            if(plan==null) plan=v.optJSONObject("cloudPlan");
+            JSONObject forecast=v.optJSONObject("forecast");
+            if(printer && forecast!=null && !forecast.isNull("after")) {
+                double left=forecast.optDouble("after");
+                detail+=String.format(Locale.getDefault(),left<0?"\nBrakuje ok. %.2f g":"\nPo wydruku ok. %.2f g",Math.abs(left));
+            } else if(printer && plan!=null && plan.optDouble("grams",0)>0)
                 detail+=String.format(Locale.getDefault(),"\nPlan płyty · %.2f g",plan.optDouble("grams"));
             if(ams) detail=feeds(v);
         }

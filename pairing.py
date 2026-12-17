@@ -3,6 +3,7 @@ from contextlib import closing
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
+import hmac
 import json
 from pathlib import Path
 import secrets
@@ -203,7 +204,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 payload={"reels":[dict(row) for row in rows],
                                      "database":self.server.identity,"weighing":weighing,"notes":notes,
                                      "serverMs":time_ns()//1000000,
-                                     "printer":self.server.readings() if self.server.access.can_edit(credential,"telemetry") else None,
+                                     "printer":self.server.readings(credential) if self.server.access.can_edit(credential,"telemetry") else None,
                                      "writable":self.server.access.can_edit(credential)}
             return self.respond(payload)
         elif self.path in ("/shelf","/weigh","/memo") and self.server.access.can_edit(credential,self.path[1:]):
@@ -224,7 +225,8 @@ class PhoneHandler(BaseHTTPRequestHandler):
 
 
 class PhoneServer(ThreadingHTTPServer):
-    def __init__(self, ip, port, cert, key, database, monitor=None):
+    def __init__(self, ip, port, cert, key, database, monitor=None, recorder=None):
+        self.recorder=recorder
         self.monitor=monitor
         address = ipaddress.IPv4Address(ip)
         if not (address.is_private and not address.is_unspecified and
@@ -240,12 +242,19 @@ class PhoneServer(ThreadingHTTPServer):
         super().__init__((str(address),port),PhoneHandler)
         self.access = Access(f"{address}:{self.server_port}",sha256(der).hexdigest())
 
-    def readings(self):
-        report=self.monitor.read() if self.monitor else dict(status="disabled",values={})
+    def readings(self,credential=None):
+        import lan
+        binding={}
+        current=self.recorder() if self.recorder else None
+        report=(lan.local_readings(self.monitor,current,binding=binding) if self.monitor
+                else dict(status="disabled",values={}))
         allowed=("state","cooling","mc_percent","layer_num","total_layer_num","mc_remaining_time",
-                 "nozzle_temper","bed_temper","chamber_temper","active","slots","platePlan")
-        return dict(status=report["status"],time=report.get("time",0),etaMs=report.get("etaMs"),
+                 "nozzle_temper","bed_temper","chamber_temper","active","slots","platePlan","cloudPlan","forecast")
+        result=dict(status=report["status"],time=report.get("time",0),etaMs=report.get("etaMs"),
                     values={k:v for k,v in report["values"].items() if k in allowed})
+        if credential and "identity" in binding:
+            result["match"]=hmac.new(credential.encode(),binding["identity"].encode(),sha256).hexdigest()
+        return result
 
     def get_request(self):
         sock,peer = super().get_request()

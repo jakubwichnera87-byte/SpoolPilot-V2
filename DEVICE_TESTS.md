@@ -61,3 +61,7 @@ Oba testy używają tymczasowych baz i fikcyjnych danych. Raporty trafiają do m
 `python check_cloud_session.py` uruchamia lokalny serwer MQTT z TLS i dwie osobne próby po 225 warstw. Weryfikuje subskrypcję, odrzucenie zapamiętanego wyniku, pauzę, wznowienie transmisji przy warstwie 113 i chłodzenie przy 95%. Po trzech FINISH symuluje zatwierdzenie masy z REST, powtórne rozliczenie i odtworzenie kopii. Oba obiekty mają ten sam tytuł. Pierwszy korzysta z PLA w A2, drugi z PETG w A3. Opcje `--cycles` i `--interval` regulują liczbę prób i odstęp między warstwami w sekundach.
 
 W drugim scenariuszu `python smoke.py` pomija końcowy raport MQTT. Potwierdzenie w interfejsie łączy wynik z symulowanego konta Cloud z otwartym wpisem. Przy późniejszym FINISH pozostaje jedno rozliczenie i 728,13 g z początkowych 924 g. Przed próbą na własnym urządzeniu zabezpiecz kopię magazynu.
+
+### Telefon z kopią planu
+
+W `python check_pairing.py` lokalny serwer TLS przekazuje prognozę A2 wyłącznie sparowanemu telefonowi z uprawnieniami do stanu drukarki. Po zatrzymaniu serwera niezależny rejestr na telefonie otrzymuje wynik. Próba obejmuje obcy numer drukarki, opóźniony FINISH, dwa identyczne raporty zakończenia i szybkie IDLE przed powiadomieniem, anulowanie, pominięcie obiektu i zmianę podajnika. Powiadomienie wolno wypełnić tylko przy zgodności zapisów. Żadna z tych operacji nie może zmienić stanu magazynu.

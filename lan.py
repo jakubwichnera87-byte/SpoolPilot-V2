@@ -84,7 +84,7 @@ def settings(path,db,data):
     return None
 
 
-def local_readings(monitor,recorder):
+def local_readings(monitor,recorder,*,binding=None):
     import sqlite3
     projection={}
     report=monitor.read(projection=projection)
@@ -95,6 +95,9 @@ def local_readings(monitor,recorder):
             estimate=dict(reason="verify")
         if estimate:
             report["values"]["forecast"]=estimate
+            if binding is not None and "after" in estimate:
+                from capture import identity
+                binding["identity"]=identity(recorder.device,projection["task"])
     return report
 
 

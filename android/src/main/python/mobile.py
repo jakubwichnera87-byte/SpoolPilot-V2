@@ -36,14 +36,14 @@ class Outcomes:
     def clear(self):
         with self.lock:
             self.enabled=False
-            self.pending=""
+            self.pending=("",None)
             self.active=None
             self.finished.clear()
 
     def enable(self,value):
         with self.lock:
             self.enabled=bool(value)
-            self.pending=""
+            self.pending=("",None)
 
     def __call__(self,report):
         state,task=report.get("state"),report.get("task")
@@ -55,13 +55,16 @@ class Outcomes:
             elif state in ("FINISH","FAILED"):
                 if self.enabled and task and self.active==task and task not in self.finished:
                     self.finished.append(task)
-                    self.pending=state
+                    self.pending=(state,task)
                 self.active=None
 
     def take(self):
+        return self.take_event()[0]
+
+    def take_event(self):
         with self.lock:
             result=self.pending
-            self.pending=""
+            self.pending=("",None)
             return result
 
 
@@ -72,8 +75,23 @@ def configure_alerts(enabled):
     _outcomes.enable(enabled)
 
 
-def take_outcome():
-    return _outcomes.take()
+def _paired_estimate(recorder,task):
+    from pathlib import Path
+    from capture import identity
+    if __package__:
+        from .phone import finished_projection
+    else:
+        from phone import finished_projection
+    if recorder and task:
+        return finished_projection(Path(recorder.path).parent,identity(recorder.device,task))
+
+
+def notification():
+    # FINISH can be followed by IDLE before Android's ten-second polling tick.
+    with _local_lock:
+        state,task=_outcomes.take_event()
+        estimate=_paired_estimate(_recorder,task) if state=="FINISH" else None
+        return json.dumps(dict(state=state,forecast=estimate))
 
 
 def printer(path, body):
@@ -118,8 +136,15 @@ def readings(path=None):
 
 
 def widget():
-    report=_monitor.read()
+    report=lan.local_readings(_monitor,_recorder)
     values=report["values"]
+    current=_recorder
+    if values.get("state")=="FINISH" and current:
+        sample=_monitor.read(private=True)
+        if sample["time"]==report["time"] and sample["values"].get("state")=="FINISH":
+            forecast=_paired_estimate(current,sample["values"].get("task"))
+            if forecast:
+                values["forecast"]=dict(forecast,cached=True)
     values.pop("name",None)
     return json.dumps(dict(status=report["status"],values=values,time=report["time"],
                            etaMs=report["etaMs"],lan=report["source"]=="lan",cloud=report["source"]=="cloud"))

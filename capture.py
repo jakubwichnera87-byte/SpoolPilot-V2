@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS runs(
   finished TEXT, measurement INTEGER, job_id INTEGER UNIQUE REFERENCES jobs(id),
   revision INTEGER NOT NULL DEFAULT 1);
 -- A user decision for one local task. Never copy consent to another installation.
+CREATE TABLE IF NOT EXISTS local_skips(
+  run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS lan_approval(
   run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
   reel INTEGER NOT NULL, version INTEGER NOT NULL, mass INTEGER NOT NULL);
@@ -86,7 +88,9 @@ def keep_plan(db,rid,report,layers):
     # silently replace a plate that has already been seen by the operator.
     plan=report.get("platePlan") or {}
     previous=db.execute("SELECT * FROM run_plans WHERE run_id=?",(rid,)).fetchone()
-    omitted=bool(report.get("omitted") or plan.get("skipped"))
+    if report.get("omitted") or plan.get("skipped"):
+        db.execute("INSERT OR IGNORE INTO local_skips VALUES(?)",(rid,))
+    omitted=bool(db.execute("SELECT 1 FROM local_skips WHERE run_id=?",(rid,)).fetchone())
     grams=plan.get("grams")
     plate=plan.get("plate")
     valid=(type(grams) in (float,int) and .005<=grams<=100000 and round(grams*100)>0
@@ -258,6 +262,7 @@ class Recorder:
                 JOIN feed_events e ON e.run_id=u.id JOIN reels r ON r.id=e.reel_id AND r.slot=e.slot
                 WHERE u.identity=? AND e.slot=? AND u.job_id IS NULL AND u.finished IS NULL
                 AND NOT EXISTS(SELECT 1 FROM run_plans WHERE run_id=u.id AND (skipped OR conflict))
+                AND NOT EXISTS(SELECT 1 FROM local_skips WHERE run_id=u.id)
                 AND NOT EXISTS(SELECT 1 FROM feed_issues WHERE event=e.id)
                 AND NOT EXISTS(SELECT 1 FROM archive WHERE reel_id=r.id)
                 AND NOT EXISTS(SELECT 1 FROM measurements m WHERE m.reel_id=r.id AND m.created>=u.started)

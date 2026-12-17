@@ -14,6 +14,102 @@ from android.src.main.python.phone import remote
 
 
 class ReadOnly(TestCase):
+    def test_phone_with_cached_plan_after_pc_shutdown(self):
+        from capture import Recorder
+        from inventory import snapshot
+        tmp=self.enterContext(TemporaryDirectory())
+        root=Path(tmp)
+        db=root/"server.sqlite"
+        handset=root/"inventory.sqlite"
+        with closing(connect(db)) as conn:
+            change(conn,"add",dict(name="Blue Gray",slot="A2",material="PLA",grams=924,
+                                   price=60,color="#333333",tare=180))
+        subprocess.run(["openssl","req","-newkey","rsa:2048","-nodes","-x509","-days","1",
+                        "-subj","/CN=test","-keyout","test.key","-out","test.pem"],
+                       cwd=root,capture_output=True,check=True)
+        monitor=Monitor()
+        monitor.connection("waiting","DEVICE123")
+        monitor.update(dict(print=dict(gcode_state="RUNNING",layer_num=1,total_layer_num=225,
+                            subtask_id="11223344",mc_percent=2,ams=dict(tray_now=1))))
+        with monitor.lock:
+            monitor.file_key=(monitor.job,(),225)
+            monitor.file_info=dict(plate=2,grams=195.87,layers=225,single=True,material="PLA")
+        server_capture=Recorder(db,"DEVICE123")
+        server_capture(monitor.read(private=True)["values"])
+        with PhoneServer("127.0.0.1",0,root/"test.pem",root/"test.key",db,monitor,lambda:server_capture) as server:
+            server.start()
+            try:
+                limited=json.loads(remote(tmp,"pair",server.access.invite()))
+                self.assertIsNone(limited["printer"])
+                self.assertNotIn("match",json.loads((root/"phone-session").read_text())["printer"] or {})
+                online=json.loads(remote(tmp,"pair",server.access.invite(telemetry=True)))
+                self.assertNotIn("match",online["printer"])
+                self.assertNotIn("11223344",str(online))
+                self.assertEqual(online["printer"]["values"]["forecast"]["after"],728.13)
+                self.assertNotIn("DEVICE123",(root/"phone-session").read_text())
+                self.assertNotIn("match",server.readings())
+            finally:
+                server.shutdown()
+
+        def last():
+            result=json.loads(remote(tmp,"refresh",""))
+            self.assertTrue(result["cached"])
+            self.assertNotIn("match",result["printer"])
+            self.assertEqual(result["reels"][0]["grams"],924)
+            return result["printer"].get("phoneResult")
+
+        self.assertIsNone(last())
+        phone=Recorder(handset,"DEVICE123")
+        other=Recorder(handset,"OTHER")
+        first=dict(state="RUNNING",task="11223344",active="A2",layer_num=58,total_layer_num=225)
+        other(first)
+        other(dict(first,state="FINISH",layer_num=225))
+        self.assertIsNone(last())
+        phone(first)
+        self.assertIsNone(last())
+        phone(dict(first,state="FINISH",layer_num=225))
+        self.assertEqual(last(),"finished")
+        self.assertEqual(last(),"finished")
+        from android.src.main.python import mobile
+        device=Monitor()
+        device.connection("waiting","DEVICE123")
+        device.source="cloud"
+        def notice():
+            with patch.object(mobile,"_recorder",phone),patch.object(mobile,"_monitor",device):
+                return json.loads(mobile.widget())["values"].get("forecast")
+        device.update(dict(print=dict(gcode_state="FINISH",subtask_id="11223344")))
+        self.assertEqual(notice(),dict(after=728.13,before=924.0,slot="A2",reel=1,cached=True))
+        events=mobile.Outcomes()
+        events.enable(True)
+        for phase in ("RUNNING","FINISH","FINISH","IDLE"):
+            events(dict(first,state=phase))
+        with patch.object(mobile,"_recorder",phone),patch.object(mobile,"_outcomes",events):
+            alert=json.loads(mobile.notification())
+            self.assertEqual(alert["state"],"FINISH")
+            self.assertEqual(alert["forecast"]["after"],728.13)
+            self.assertNotIn("11223344",str(alert))
+            self.assertEqual(json.loads(mobile.notification()),dict(state="",forecast=None))
+        device.update(dict(print=dict(gcode_state="FINISH",subtask_id="11223345")))
+        self.assertIsNone(notice())
+        device.update(dict(print=dict(gcode_state="FINISH",subtask_id="11223344")))
+        with closing(connect(handset)) as db_phone,closing(connect(db)) as db_server:
+            self.assertFalse(snapshot(db_phone)["jobs"])
+            self.assertEqual(snapshot(db_server)["reels"][0]["grams"],924)
+            with db_phone:
+                db_phone.execute("UPDATE runs SET phase='FAILED'")
+            self.assertEqual(last(),"failed")
+            self.assertIsNone(notice())
+            with db_phone:
+                db_phone.execute("UPDATE runs SET phase='FINISH'")
+                db_phone.execute("INSERT INTO local_skips SELECT id FROM runs")
+            self.assertEqual(last(),"review")
+            self.assertIsNone(notice())
+            with db_phone:
+                db_phone.execute("DELETE FROM local_skips")
+                db_phone.execute("UPDATE feed_events SET slot='A3'")
+            self.assertEqual(last(),"review")
+            self.assertIsNone(notice())
+
     def test_pairing_round_trip(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

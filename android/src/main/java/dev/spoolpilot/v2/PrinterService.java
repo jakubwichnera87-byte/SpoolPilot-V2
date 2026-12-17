@@ -10,7 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** Keep an existing in-memory LAN session visible while the app is in the background. */
+/** Keep an existing printer session visible while the app is in the background. */
 public final class PrinterService extends Service {
     private static final String CHANNEL="printer_lan";
     private static final int NOTICE=488;
@@ -31,17 +31,23 @@ public final class PrinterService extends Service {
         Python.getInstance().getModule("mobile").callAttr("configure_alerts",on);
     }
 
-    private void notifyOutcome() {
-        String state=Python.getInstance().getModule("mobile").callAttr("take_outcome").toString();
+    private void notifyOutcome(JSONObject report) throws org.json.JSONException {
+        JSONObject event=new JSONObject(Python.getInstance().getModule("mobile").callAttr("notification").toString());
+        String state=event.optString("state");
         if(!enabled(this)||!("FINISH".equals(state)||"FAILED".equals(state))) return;
         NotificationManager nm=getSystemService(NotificationManager.class);
         if(!nm.areNotificationsEnabled()) return;
         PendingIntent open=PendingIntent.getActivity(this,5,new Intent(this,MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        String result="FINISH".equals(state)?"Wydruk zakończony":"Wydruk przerwany";
+        JSONObject f=event.optJSONObject("forecast");
+        if("FINISH".equals(state) && f!=null && f.optDouble("after",-1)>=0)
+            result+=String.format(java.util.Locale.getDefault()," · %s ok. %.2f g wg planu PC",
+                    f.optString("slot"),f.optDouble("after"));
         Notification n=new Notification.Builder(this,RESULTS)
             .setSmallIcon(android.R.drawable.stat_notify_more)
-            .setContentTitle("SpoolPilot · Bambu LAN")
-            .setContentText("FINISH".equals(state)?"Wydruk zakończony":"Wydruk przerwany")
+            .setContentTitle(report.optBoolean("cloud")?"SpoolPilot · Bambu Cloud":"SpoolPilot · Bambu LAN")
+            .setContentText(result)
             .setAutoCancel(true).setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE).build();
         nm.notify(OUTCOME,n);
@@ -58,7 +64,7 @@ public final class PrinterService extends Service {
                 PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("SpoolPilot · Bambu LAN").setContentText(status)
+                .setContentTitle("SpoolPilot · Bambu").setContentText(status)
                 .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).build();
     }
@@ -66,8 +72,8 @@ public final class PrinterService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager manager=getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Drukarka LAN",NotificationManager.IMPORTANCE_LOW));
-        manager.createNotificationChannel(new NotificationChannel(RESULTS,"Zakończenie wydruku LAN",NotificationManager.IMPORTANCE_DEFAULT));
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Drukarka Bambu",NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(new NotificationChannel(RESULTS,"Zakończenie wydruku",NotificationManager.IMPORTANCE_DEFAULT));
         startForeground(NOTICE,notice("Monitorowanie w tle"));
         configure(enabled(this));
         current=this;
@@ -75,7 +81,7 @@ public final class PrinterService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
-        // No stored credentials. A process restart requires an explicit connection.
+        // Even with an optional saved profile, reconnect only on request.
         return START_NOT_STICKY;
     }
 
@@ -90,8 +96,9 @@ public final class PrinterService extends Service {
             String text="Oczekiwanie na aktualny raport";
             if("receiving".equals(report.optString("status"))) {
                 JSONObject v=report.getJSONObject("values");
-                text=Widgets.phase(v.optString("state"));
-                if(!v.isNull("mc_percent")) text+=" · "+v.optInt("mc_percent")+"%";
+                boolean cooling=v.optBoolean("cooling");
+                text=(report.optBoolean("cloud")?"Cloud · ":"LAN · ")+(cooling?"Chłodzenie":Widgets.phase(v.optString("state")));
+                if(!cooling&&!v.isNull("mc_percent")) text+=" · "+v.optInt("mc_percent")+"%";
                 if(!v.isNull("layer_num")) text+=" · warstwa "+v.optInt("layer_num");
             }
             synchronized(this) {
@@ -100,7 +107,7 @@ public final class PrinterService extends Service {
                     getSystemService(NotificationManager.class).notify(NOTICE,notice(text));
                     previous=text;
                 }
-                notifyOutcome();
+                notifyOutcome(report);
                 Widgets.fromLan(this,report);
             }
         } catch(Exception error) { stopSelf(); }

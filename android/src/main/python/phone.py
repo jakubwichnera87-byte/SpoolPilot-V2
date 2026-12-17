@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import secrets
 import socket
+import sqlite3
+from contextlib import closing
 import ssl
 import time
 
@@ -94,6 +96,55 @@ def pending_view(state):
             yield dict(entry,outcome=state.get("outcomes",{}).get(key))
 
 
+def cached_result(directory,printer,expected=None):
+    """Match only the same printer and job observed independently on the phone."""
+    digest=printer.pop("match",None)
+    if not digest:
+        return
+    path=Path(directory)/"inventory.sqlite"
+    if not path.is_file():
+        return
+    try:
+        state=json.loads((Path(directory)/"phone-session").read_text(encoding="ascii"))
+        key=LINK.fullmatch(state["session"])[4].encode()
+        if expected and not hmac.compare_digest(digest,hmac.new(key,expected.encode(),hashlib.sha256).hexdigest()):
+            return
+        if not 0<=clock_ms()-state["receivedMs"]<=7*86400000:
+            return "review"
+        estimate=printer["values"]["forecast"]
+        if any(row.get("id")==estimate["reel"] and "gross" in row for row in state["pending"].values()):
+            return "review"
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as db:
+            db.execute("BEGIN")
+            for rid,identity,phase in db.execute("""SELECT id,identity,phase FROM runs
+                    WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 100"""):
+                if not hmac.compare_digest(digest,hmac.new(key,identity.encode(),hashlib.sha256).hexdigest()):
+                    continue
+                if phase=="FAILED":
+                    return "failed"
+                events=db.execute("""SELECT e.slot,i.issue FROM feed_events e LEFT JOIN feed_issues i
+                                     ON i.event=e.id WHERE e.run_id=?""",(rid,)).fetchall()
+                slot=printer["values"]["forecast"]["slot"]
+                skipped=db.execute("""SELECT 1 FROM run_plans WHERE run_id=? AND (skipped OR conflict)
+                                      UNION ALL SELECT 1 FROM local_skips WHERE run_id=?""",(rid,rid)).fetchone()
+                if phase=="FINISH" and events==[(slot,None)] and not skipped:
+                    return "finished"
+                return "review"
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error):
+        return
+
+
+def finished_projection(directory,expected):
+    """Provide an estimate to a local notification, without connecting to the PC."""
+    try:
+        state=json.loads((Path(directory)/"phone-session").read_text(encoding="ascii"))
+        printer=state.get("printer")
+        if printer and expected and cached_result(directory,printer,expected)=="finished":
+            return printer["values"]["forecast"]
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        return
+
+
 def view(state, **extra):
     if not state:
         return json.dumps(dict(paired=False,**extra))
@@ -138,6 +189,18 @@ def send_pending(path, state):
 
 
 def remote(directory,action,link):
+    data=json.loads(_remote(directory,action,link))
+    printer=data.get("printer")
+    if printer and "match" in printer:
+        if data.get("cached"):
+            result=cached_result(directory,printer)
+            if result:
+                printer["phoneResult"]=result
+        printer.pop("match",None)
+    return json.dumps(data)
+
+
+def _remote(directory,action,link):
     path = Path(directory)/"phone-session"
     state = None
     try:

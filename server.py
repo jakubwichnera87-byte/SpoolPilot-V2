@@ -214,7 +214,7 @@ if __name__ == "__main__":
         try:
             if args.share:
                 from pairing import PhoneServer
-                phone = PhoneServer(args.share,8443,args.cert,args.key,DB,monitor)
+                phone = PhoneServer(args.share,8443,args.cert,args.key,DB,monitor,lambda:recorder)
                 phone.start()
             print(f"SpoolPilot V2 - {url}", flush=True)
             if args.browser:
