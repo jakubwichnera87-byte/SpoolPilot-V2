@@ -30,9 +30,32 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     server.monitor.connection('disabled')
     p.reload()
     p.click('#plan')
-    p.click('#slice summary')
+    p.click('#slice > summary')
     model = project({'Metadata/plate_1.gcode':'; filament used [g] = 900',
                      'Metadata/plate_2.gcode':'; filament used [g] = 125, 6.5'})
+    from unittest.mock import patch
+    from printer_files import PrinterFiles
+    from io import BytesIO
+    from slices import inspect_stream
+    server.files_source=PrinterFiles('127.0.0.1','fixture',None)
+    p.click('#printerFiles summary')
+    def remote(folder,name=None):
+        if not name:
+            return dict(files=['test.3mf'])
+        server.files_source.stream=BytesIO(model)
+        server.files_source.token='demo'
+        return dict(inspect_stream(server.files_source.stream),token='demo')
+    with patch.object(server.files_source,'remote',side_effect=remote):
+        p.click('#listFiles')
+        p.click('#readFile')
+        p.select_option('#plates select','2')
+        p.get_by_text('Użyj T1 · 6.5 g').wait_for()
+        p.click('#clearFile')
+        p.locator('#clearFile').wait_for(state='hidden')
+        p.locator('#listFiles:enabled').wait_for()
+        assert server.files_source.stream is None
+    server.files_source=None
+    p.click('#printerFiles summary')
     p.set_input_files('#model',dict(name='test.3mf',mimeType='application/octet-stream',buffer=model))
     p.select_option('#plates select','2')
     p.get_by_text('Użyj T1 · 6.5 g').click()

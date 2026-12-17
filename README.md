@@ -104,9 +104,17 @@ W Historii wybierz zadania LAN do sprawdzenia. Otwórz wydruk w planerze, podaj 
 
 Do testu lokalnego użyj `python3 check_lan.py -v` z zainstalowanymi OpenSSL oraz zależnościami LAN. Test używa tymczasowych certyfikatów i symulowanego brokera na localhost. Zgodność z rzeczywistymi certyfikatami i firmware wymaga weryfikacji sprzętowej.
 
+## Pliki drukarki przez FTPS
+
+Skonfiguruj Bambu LAN na komputerze, Pi lub w samodzielnej aplikacji Android. W planerze rozwiń „Sprawdź G-code lub 3MF”, następnie „Pobierz z drukarki przez FTPS”. Wybierz katalog główny, `/cache` lub `/model`. Kliknij „Pokaż pliki”, wybierz nazwę i kliknij „Pobierz i sprawdź”. Przy kilku płytach wybierz właściwą. Dostępność katalogów i plików zależy od firmware i miejsca przechowywania wydruku.
+
+V2 używa implicit FTPS na porcie 990, trybu pasywnego, loginu `bblp` i kodu z bieżącej konfiguracji LAN. Oba kanały TLS muszą przedstawić certyfikat skonfigurowanej drukarki. V2 pobiera listę i odczytuje G-code lub 3MF do 64 MiB. Jeżeli serwer zwraca rozmiar, aplikacja sprawdza długość pobranego pliku. Pliki na drukarce pozostają bez zmian.
+
+Proces przechowuje jedną tymczasową kopię. „Zamknij kopię” zwalnia plik. Kopia wygasa po 15 minutach od ostatniego odczytu i jest usuwana także przy zamknięciu sesji LAN. Wybór nowego pliku w innej karcie może wymagać ponownego pobrania. Test `python3 check_ftps.py -v` uruchamia lokalny symulator z tymczasowymi certyfikatami OpenSSL.
+
 ## Planowanie z pliku
 
-W planerze rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub pocięty projekt z plikami `Metadata/plate_N.gcode`. Jeśli projekt ma kilka płyt, wskaż jedną. Limit pliku wejściowego i rozpakowanej płyty wynosi po 64 MiB. Serwer odczytuje dane w pamięci, bez zapisywania pliku ani wysyłania go do drukarki.
+W planerze rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub pocięty projekt z plikami `Metadata/plate_N.gcode`. Jeśli projekt ma kilka płyt, wskaż jedną. Limit pliku wejściowego i rozpakowanej płyty wynosi po 64 MiB. Plik przesłany z lokalnej przeglądarki serwer analizuje w pamięci. Nie wysyła go do drukarki.
 
 Analiza korzysta z komentarzy slicera `filament used [g]`, `total filament used [g]`, liczników warstw i jawnych komend T0–T63. Pokazuje maksymalnie 100 pierwszych zmian. Rozszerzenia producenta i makra mogą zmieniać rzeczywistą kolejność. Przed drukiem sprawdź wybraną płytę, mapowanie narzędzi i masy w slicerze.
 

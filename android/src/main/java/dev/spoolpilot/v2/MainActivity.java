@@ -91,6 +91,17 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void files(String body) {
+            parser.execute(() -> {
+                String result = Python.getInstance().getModule("mobile").callAttr("files",body).toString();
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing())
+                        view.evaluateJavascript("window.filesResult("+org.json.JSONObject.quote(result)+")",null);
+                });
+            });
+        }
+
+        @JavascriptInterface
         public void cloud(String body) {
             worker.execute(() -> {
                 String value;

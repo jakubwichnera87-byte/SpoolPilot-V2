@@ -6,6 +6,7 @@ import ipaddress
 import re
 import feeders
 import lan
+import printer_files
 from capture import Recorder
 from telemetry import Monitor
 from threading import Lock
@@ -22,17 +23,20 @@ _local_lock=Lock()
 
 _printer_lock=Lock()
 _monitor=Monitor()
+_files=None
 _disconnect=None
 _recorder=None
 
 
 def printer(path, body):
     """One local session per Android process. Never persist LAN credentials."""
-    global _disconnect, _recorder
+    global _disconnect, _recorder, _files
     with _printer_lock:
         if not body:
             if _disconnect:
                 _disconnect()
+                _files.close()
+                _files=None
                 _disconnect=_recorder=None
             return ""
         if _disconnect:
@@ -52,9 +56,14 @@ def printer(path, body):
             record=Recorder(path,serial)
             _disconnect=lan.start(_monitor,str(addr),serial,code,tls,on_report=record)
             _recorder=record
+            _files=printer_files.PrinterFiles(str(addr),code,tls)
             return ""
         except (ValueError,TypeError,KeyError,AttributeError,OSError,RecursionError):
             return "Sprawdź lokalny adres IPv4, numer seryjny, kod i certyfikat PEM."
+
+
+def files(body):
+    return printer_files.request(_files,body)
 
 
 def readings():

@@ -65,6 +65,16 @@
 <details id="slice">
 <summary>Sprawdź G-code lub 3MF</summary>
 <label>Plik z programu do cięcia modeli (do 64 MiB)<input type="file" id="model" accept=".gcode,.3mf"></label>
+<details id="printerFiles">
+<summary>Pobierz z drukarki przez FTPS</summary>
+<p>Wymaga konfiguracji LAN i dostępu do plików. Kopia tymczasowa wygasa po 15 minutach bez odczytu. Drukarka może przechowywać część zadań poza dostępnymi katalogami.</p>
+<label>Katalog drukarki<select id="printerFolder"><option>/</option><option>/cache</option><option>/model</option></select></label>
+<button id="listFiles">Pokaż pliki</button>
+<label>Plik z drukarki<select id="printerName" disabled></select></label>
+<button id="readFile" disabled>Pobierz i sprawdź</button>
+<button id="clearFile" hidden>Zamknij kopię</button>
+<p role="status" id="fileStatus"></p>
+</details>
 <div id="plates"></div>
 <div id="report" aria-live="polite"></div>
 </details>

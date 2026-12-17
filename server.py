@@ -7,6 +7,7 @@ import sys
 import recovery
 import cloud
 import bambu
+import printer_files
 import feeders
 from capture import Recorder
 from pathlib import Path
@@ -14,6 +15,7 @@ from telemetry import Monitor
 from slices import LIMIT, inspect_file
 from inventory import connect, change, snapshot
 
+files_source=None
 admin_lock = Lock()
 monitor = Monitor()
 recorder = None
@@ -84,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
                 target=int(self.headers.get("X-Layer","1"))
                 return self.reply(inspect_file(self.rfile.read(size),plate,target))
             body = self.rfile.read(size).decode("utf-8-sig")
+            if self.path=="/printer-files":
+                return self.reply(printer_files.request(files_source,body).encode())
             if self.path=="/bambu":
                 return self.reply(bambu.request(body).encode())
             with admin_lock, closing(connect(DB)) as db:
@@ -146,7 +150,7 @@ if __name__ == "__main__":
         url = f"http://127.0.0.1:{server.server_port}"
         shutdown = None
         if os.getenv("SPOOL_HOST"):
-            from lan import start
+            from lan import start, printer_tls
             from getpass import getpass
             recorder = Recorder(DB,os.environ["SPOOL_SERIAL"])
             if args.desktop:
@@ -157,8 +161,10 @@ if __name__ == "__main__":
                 del line
             else:
                 code=getpass("Kod LAN drukarki: ")
+            tls=printer_tls(os.environ["SPOOL_CERT"])
+            files_source=printer_files.PrinterFiles(os.environ["SPOOL_HOST"],code,tls)
             shutdown = start(monitor, os.environ["SPOOL_HOST"], os.environ["SPOOL_SERIAL"],
-                             code, os.environ["SPOOL_CERT"],port=int(os.getenv("SPOOL_MQTT_PORT","8883")),
+                             code, tls,port=int(os.getenv("SPOOL_MQTT_PORT","8883")),
                              on_report=recorder)
             del code
         try:
@@ -185,3 +191,4 @@ if __name__ == "__main__":
                 phone.server_close()
             if shutdown:
                 shutdown()
+                files_source.close()

@@ -16,6 +16,7 @@ on:
       - 'combine.py'
       - 'cloud.py'
       - 'bambu.py'
+      - 'printer_files.py'
       - 'workshop.py'
       - 'recovery.py'
       - 'migrate.py'
