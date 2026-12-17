@@ -1,7 +1,25 @@
 """Read an individual Bambu task without credentials or network access."""
 from datetime import datetime, timezone
+from hashlib import sha256
 import re
 from capture import identity
+
+
+TABLES=("legacy_weighings","legacy_cloud")
+SCHEMA="""
+CREATE TABLE IF NOT EXISTS legacy_weighings(
+    reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+    measured TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS legacy_cloud(
+    job_id INTEGER PRIMARY KEY REFERENCES jobs(id), digest TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS legacy_task ON legacy_cloud(digest);
+"""
+
+
+def task_digest(value):
+    if type(value) not in (str,int) or not re.fullmatch("[1-9][0-9]{0,30}",str(value)):
+        return None
+    return sha256(("cloud-task:"+str(value)).encode()).hexdigest()
 
 
 def slot_key(item):
@@ -37,7 +55,7 @@ def instant(value,local_db=False):
 
 
 def protected(db,end):
-    return [rid for rid,stamp in db.execute("SELECT reel_id,created FROM measurements ORDER BY id DESC")
+    return [rid for rid,stamp in db.execute("SELECT reel_id,created FROM measurements UNION ALL SELECT reel_id,measured FROM legacy_weighings")
             if instant(stamp,True)>end]
 
 
@@ -47,9 +65,11 @@ def parse(db,task):
         raise ValueError("Wybierz pojedyncze zakończone zadanie Cloud")
     device=field(task,"deviceId")
     key=task.get("id")
-    if (type(key) not in (str,int) or not re.fullmatch("[1-9][0-9]{0,30}",str(key))
+    if (not task_digest(key)
             or not re.fullmatch("[A-Za-z0-9_-]+",device)):
         raise ValueError("Brak identyfikatora drukarki lub zadania")
+    if db.execute("SELECT 1 FROM legacy_cloud WHERE digest=?",(task_digest(key),)).fetchone():
+        raise ValueError("Ten identyfikator zadania Cloud występuje w historii z 20.0.3")
     digest=identity(device,str(key))
     if db.execute("SELECT 1 FROM jobs WHERE request_id=?",("lan-"+digest,)).fetchone():
         raise ValueError("To zadanie LAN lub Cloud jest już w historii")

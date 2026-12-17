@@ -8,6 +8,7 @@ import sqlite3
 import maintenance
 import feeders
 import capture
+import cloud
 
 from inventory import connect
 
@@ -24,6 +25,7 @@ GENERATIONS = (
     feeders.TABLES,
     ("variants",),
     capture.TABLES,
+    cloud.TABLES,
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]

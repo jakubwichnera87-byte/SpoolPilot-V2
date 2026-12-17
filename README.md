@@ -74,7 +74,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 8 zawierają dziennik zadań LAN, warianty materiałów, blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 7.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 9 zawierają daty ważenia i skróty identyfikatorów zadań Cloud z migracji, dziennik zadań LAN, warianty materiałów, blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 8.
 
 ## Eksperymentalny odczyt Bambu LAN
 
@@ -155,7 +155,7 @@ Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje za
 3. Na komputerze uruchom serwer z nową ścieżką bazy, np. `SPOOL_DB="$HOME/proba-odzyskania.sqlite" python3 server.py` w Bash. Na Androidzie użyj czystej instalacji na urządzeniu testowym. Wskaż kopię i wybierz „Odtwórz w pustej bazie”. Program ponownie sprawdzi pustą bazę przed zapisem. Nie kasuj dotychczasowych danych w celu zwolnienia miejsca na import.
 4. Porównaj szpule, powiązania, ceny, historię i ostatnie pomiary z oryginałem. Sprawdź stan minutników na urządzeniu, ponieważ kopia zawiera też cykle będące w toku. Po odtworzeniu utwórz nowe powiązanie telefonu z nową bazą.
 
-Format SpoolPilot-V2/8 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+Format SpoolPilot-V2/9 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ## Ważenie seryjne
 
@@ -236,4 +236,4 @@ W Historii wybierz „Wczytaj raport Bambu Cloud”. V2 czyta lokalnie pojedyncz
 
 Podaj rzeczywiste przypisania szpul z czasu drukowania. Kilka pozycji może wskazywać tę samą szpulę. Możesz poprawić podział przed zatwierdzeniem, zachowując sumę gramów. Brak podziału AMS wymaga ręcznego przypisania całej masy. Aplikacja zaokrągla czas do minut w formularzu. Sprawdź energię i stawkę. Każdą szpulę zważoną w V2 później niż koniec wydruku program uwzględnia wyłącznie w historii. W przypadku zgodnych czasów rozlicza zużycie w magazynie.
 
-Pojedynczy plik ma limit 1 MiB. Ograniczony zestaw pól trafia do lokalnego serwera lub modułu Androida. Wymagane są masa z dokładnością do 0,01 g i data zakończenia ze strefą czasową. V2 rozpoznaje duplikat, gdy zgadzają się identyfikatory drukarki i zadania z raportu Cloud lub LAN. Sprawdź wpisy ręczne, inne identyfikatory i historię przeniesioną ze starszej wersji przed zatwierdzeniem. Wcześniejsze ważenia z 20.0.3 nie są pomiarami V2.
+Pojedynczy plik ma limit 1 MiB. Ograniczony zestaw pól trafia do lokalnego serwera lub modułu Androida. Wymagane są masa z dokładnością do 0,01 g i data zakończenia ze strefą czasową. V2 rozpoznaje duplikat, gdy zgadzają się identyfikatory drukarki i zadania z raportu Cloud lub LAN. Sprawdź wpisy ręczne, inne identyfikatory i historię przeniesioną ze starszej wersji przed zatwierdzeniem. Przy nowym imporcie z 20.0.3 V2 porównuje także datę `last_weighed_at` z końcem wydruku i blokuje zapis zadania o rozpoznanym `cloud_task_id`. Data z eksportu bez strefy jest interpretowana jako UTC. Importer zachowuje datę ważenia oddzielnie od pomiarów masy, bo obecna masa w magazynie może się różnić od wyniku ostatniego ważenia. Kopie V2 w formatach 1–8 nie zawierają tych dwóch dodatkowych danych migracji.

@@ -1,3 +1,4 @@
+import re
 import os
 import json
 from shutil import which
@@ -282,7 +283,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     legacy=dict(name='export.json',mimeType='application/json',buffer=json.dumps(dict(
         spools=[dict(id=34,brand="Test importu",material="PLA",label_weight=750,weight_used=20,
                      cost_per_kg=80,last_weighed_at="2025-03-30 11:10:00")],
-        prints=[dict(id=2,title="Wspornik",status="completed",completed_at="2025-03-29T23:15:00Z",
+        prints=[dict(id=2,title="Wspornik",cloud_task_id="802",status="completed",completed_at="2025-03-29T23:15:00Z",
                      filament_grams=20,cost_pln=1.6,energy_cost_pln=0,
                      slot_breakdown=[dict(spool_id=34,grams=20)])])).encode())
     p.click("#settings")
@@ -296,6 +297,8 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click("#legacy summary")
     p.set_input_files("#legacyFile",legacy)
     p.locator("#applyLegacy").wait_for()
+    for label in ("Daty ważeń","Rozpoznane zadania Cloud"):
+        assert p.locator("#legacyReport div").filter(has_text=re.compile("^"+label)).locator("b").inner_text()=="1"
     assert p.locator("#legacyReport div").filter(has_text="Wydruki z korektą").locator("b").inner_text()=="1"
     p.once("dialog",lambda d:d.accept())
     with p.expect_navigation():
@@ -432,6 +435,9 @@ G1 E400"""
     p.locator("#jobs").get_by_text("Test Cloud",exact=True).wait_for()
     p.set_input_files("#cloudFile",data)
     p.locator("#cloudStatus").filter(has_text="już w historii").wait_for()
+    report["id"]=802
+    p.set_input_files("#cloudFile",dict(data,buffer=json.dumps(report).encode()))
+    p.locator("#cloudStatus").filter(has_text="historii z 20.0.3").wait_for()
     assert not errors, errors
     browser.close()
     http.shutdown()

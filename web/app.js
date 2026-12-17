@@ -555,6 +555,7 @@ function showReading(){
   const ref=r.reference
   $('#reference').textContent=ref?
     'Ostatni zapis masy '+ref.grams+' g ('+ref.created+' UTC) · późniejsze wydruki '+ref.used+' g':
+    r.legacyWeighed?'Data ważenia z 20.0.3 · '+new Date(r.legacyWeighed).toLocaleString('pl-PL')+' · brak masy odniesienia':
     'Brak wcześniejszego pomiaru. Sprawdź masę na wadze.'
   reading.min=r.tare
   reading.max=r.tare+10000000

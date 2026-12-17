@@ -12,7 +12,7 @@ def connect(path):
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
-    db.executescript(capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
+    db.executescript(cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS reels(
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
@@ -132,6 +132,7 @@ def _snapshot(db):
           AND NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
                           AND i.reel_id=u.reel_id AND i.history_only=1)
         GROUP BY m.id""")}
+    weighed_dates=dict(db.execute("SELECT reel_id,measured FROM legacy_weighings"))
     variants=dict(db.execute("SELECT reel_id,subtype FROM variants"))
     locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
     tagged={row[0] for row in db.execute("SELECT reel_id FROM reel_tags")}
@@ -139,6 +140,7 @@ def _snapshot(db):
         reel["subtype"]=variants.get(reel["id"],"")
         reel["locked"]=reel["id"] in locked
         reel["tagged"]=reel["id"] in tagged
+        reel["legacyWeighed"]=weighed_dates.get(reel["id"])
         reel["reference"] = references.get(reel["id"])
         reel["archived"] = reel["id"] in archived
         detail = details.get(reel["id"])

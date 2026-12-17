@@ -65,6 +65,8 @@ apply.onclick=async()=>{
 
 const legacyFile=$('#legacyFile'), legacyStatus=$('#legacyStatus'), importButton=$('#applyLegacy')
 const reportNames={
+  weigh_dates:'Daty ważeń',invalid_weigh_dates:'Błędne daty ważeń',
+  cloud_ids:'Rozpoznane zadania Cloud',invalid_cloud_ids:'Błędne identyfikatory Cloud',
   active:'Aktywne szpule', archived:'Archiwum', slots:'Podajniki', prints:'Wydruki',
   drying:'Cykle suszenia', shopping:'Pozycje zakupowe', editable_jobs:'Wydruki z korektą',
   readonly_jobs:'Rozliczenia tylko do odczytu', summary_only:'Tylko podsumowania',
@@ -94,7 +96,7 @@ legacyFile.onchange=async()=>{
       const row=document.createElement('div')
       const count=document.createElement('b')
       count.textContent=result.report[key]
-      if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs','locked_slots','linked_tags'].includes(key))
+      if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs','locked_slots','linked_tags','weigh_dates','cloud_ids'].includes(key))
         row.className='review'
       row.append(name,count)
       panel.append(row)

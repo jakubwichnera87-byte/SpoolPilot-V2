@@ -96,6 +96,24 @@ class Migration(TestCase):
                 migrate(self.source,self.target)
             self.assertFalse(self.target.exists())
 
+    def test_prior_cloud_record_and_weigh_dates(self):
+        from cloud import parse
+        from test_cloud import task
+        from recovery import export, recover
+        self.data["prints"][0]["cloud_task_id"]="99998888777"
+        self.data["spools"][0]["last_weighed_at"]="2026-01-01T14:00:00.501+01:00"
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["cloud_ids"],report["weigh_dates"]),(1,1))
+        with closing(connect(self.target)) as source,closing(connect(":memory:")) as db:
+            document=export(source)
+            self.assertNotIn("99998888777",document)
+            recover(db,document,True)
+            with self.assertRaisesRegex(ValueError,"20.0.3"):
+                parse(db,dict(task(),id=99998888777))
+            self.assertEqual(parse(db,task())["protected"],[1])
+            self.assertIsNone(snapshot(db)["reels"][-1]["reference"])
+
     def test_usage_rules_survive_backup(self):
         from inventory import change
         from recovery import export, recover

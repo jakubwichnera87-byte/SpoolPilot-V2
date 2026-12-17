@@ -1,5 +1,6 @@
 """Offline import of supported 20.0.3 export fields into a new V2 database."""
 import argparse
+import cloud
 import maintenance
 from feeders import fingerprint
 from collections import Counter
@@ -156,7 +157,18 @@ def build(db, data):
     counts=Counter(fingerprints.values())
     report.update(locked_slots=db.execute("SELECT COUNT(*) FROM feed_locks").fetchone()[0],
                   linked_tags=0,skipped_tags=0)
+    report.update(weigh_dates=0,invalid_weigh_dates=0,cloud_ids=0,invalid_cloud_ids=0)
     with db:
+        for key,r in originals.items():
+            value=r.get("last_weighed_at")
+            if value in ("",None):
+                continue
+            measured=date(value) if isinstance(value,str) else None
+            if measured:
+                db.execute("INSERT INTO legacy_weighings VALUES(?,?)",(reel_ids[key],measured))
+                report["weigh_dates"]+=1
+            else:
+                report["invalid_weigh_dates"]+=1
         for key,digest in fingerprints.items():
             if not digest or counts[digest]>1:
                 report["skipped_tags"]+=1
@@ -216,6 +228,14 @@ def build(db, data):
                                 power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
                                 (created,title,", ".join(references) or "Brak przypisania",
                                  mass(job,"filament_grams"),*costs,status not in ("completed","finished"),f"legacy-{key}"))
+            task_id=job.get("cloud_task_id")
+            if task_id not in (None,""):
+                digest=cloud.task_digest(task_id)
+                if digest:
+                    db.execute("INSERT INTO legacy_cloud VALUES(?,?)",(result.lastrowid,digest))
+                    report["cloud_ids"]+=1
+                else:
+                    report["invalid_cloud_ids"]+=1
             mwh = None if job.get("energy_kwh") is None else number(job,"energy_kwh",1000000,0,10000000000)
             seconds = None if job.get("duration_seconds") is None else number(job,"duration_seconds")
             if mwh is not None or seconds is not None:
