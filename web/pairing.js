@@ -1,3 +1,4 @@
+import {graphic,readPhoto} from './labels.js'
 const $=s=>document.querySelector(s)
 const status=$('#pairStatus')
 const mobile=window.SpoolPilotMobile
@@ -65,6 +66,15 @@ if(mobile){
     status.textContent='Przetwarzanie…'
     mobile.remote(action,data?JSON.stringify(data):link)
   }
+  $('#pairPhoto').onchange=async e=>{
+    try{
+      const code=await readPhoto(e.target.files[0])
+      if(!/^spoolpilot:\/\/[0-9.]+:\d+\/[0-9a-f]{64}\/[a-zA-Z0-9_-]{43}$/.test(code)) throw Error()
+      $('#secret').value=code
+      status.textContent='Serwer '+code.split('/')[2]+'. Sprawdź adres i naciśnij Połącz.'
+    }catch{status.textContent='Nie znaleziono kodu parowania V2.'}
+    finally{e.target.value=''}
+  }
   $('#join').onclick=()=>remote('pair')
   $('#pull').onclick=()=>remote('refresh')
   $('#sync').onclick=()=>remote('sync')
@@ -80,6 +90,7 @@ if(mobile){
   let expiry
   function clear(){
     clearTimeout(expiry)
+    $('#pairCode').replaceChildren()
     ticket.hidden=true
     ticket.value=''
   }
@@ -93,6 +104,7 @@ if(mobile){
       if(data.link&&box.open){
         status.textContent=$('#writable').checked?'Link umożliwia edycję lokalizacji.':'Link tylko do odczytu.'
         $('#writable').checked=false
+        $('#pairCode').replaceChildren(graphic(data.link))
         ticket.value=data.link
         ticket.hidden=false
         ticket.select()

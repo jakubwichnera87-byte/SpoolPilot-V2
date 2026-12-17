@@ -14,3 +14,4 @@ android/.gradle/
 android/build/
 android/local.properties
 android/generated/
+node_modules/

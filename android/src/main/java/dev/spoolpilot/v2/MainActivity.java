@@ -16,6 +16,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://app.spoolpilot.invalid/";
     private WebView view;
     private String pending;
+    private ValueCallback<Uri[]> images;
     private final java.util.concurrent.ExecutorService worker =
         java.util.concurrent.Executors.newSingleThreadExecutor();
 
@@ -41,18 +42,34 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void saveCsv(String text) {
+            saveDocument(text,"text/csv","wydruki.csv");
+        }
+
+        @JavascriptInterface
+        public void saveLabels(String text) {
+            saveDocument(text,"text/html","SpoolPilot-etykiety.html");
+        }
+
+        private void saveDocument(String text,String mime,String filename) {
             runOnUiThread(() -> {
                 if (pending != null) return;
                 pending = text;
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
-                        .putExtra(Intent.EXTRA_TITLE,"wydruki.csv"), 11);
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
+                        .putExtra(Intent.EXTRA_TITLE,filename), 11);
             });
         }
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
+        if (requestCode == 12 && images != null) {
+            Uri selected = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            images.onReceiveValue(selected != null && "content".equals(selected.getScheme())
+                    ? new Uri[]{selected} : null);
+            images = null;
+            return;
+        }
         if (requestCode != 11) return;
         String text = pending;
         pending = null;
@@ -62,9 +79,9 @@ public class MainActivity extends Activity {
         try (OutputStream out = getContentResolver().openOutputStream(uri,"wt")) {
             if (out == null) throw new IOException();
             out.write(text.getBytes(StandardCharsets.UTF_8));
-            Toast.makeText(this,"Zapisano CSV",Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,"Zapisano plik",Toast.LENGTH_SHORT).show();
         } catch (IOException | SecurityException ex) {
-            Toast.makeText(this,"Błąd zapisu CSV",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Błąd zapisu pliku",Toast.LENGTH_LONG).show();
         }
     }
 
@@ -82,7 +99,16 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setJavaScriptEnabled(true);
-        view.setWebChromeClient(new WebChromeClient());
+        view.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> result,
+                                                        FileChooserParams params) {
+                if (images != null) images.onReceiveValue(null);
+                images = result;
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),12);
+                return true;
+            }
+        });
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r) {
                 return true;
@@ -111,6 +137,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (images != null) images.onReceiveValue(null);
         worker.shutdownNow();
         view.removeJavascriptInterface("SpoolPilotMobile");
         view.destroy();

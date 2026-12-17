@@ -44,3 +44,5 @@ Domyślnie link pozwala tylko przeglądać stan magazynu. Aby upoważnić telefo
 4. Przy konflikcie porównaj planowaną lokalizację z ostatnim odczytem. Odrzuć oczekującą zmianę i w razie potrzeby wpisz nową po odświeżeniu. Wpisy dotyczące usuniętych lub zarchiwizowanych szpul zostają w kolejce z informacją o odrzuceniu.
 
 Synchronizacja obejmuje obecnie wyłącznie lokalizację aktywnych szpul. Użycie „Zapomnij” usuwa także kolejkę po potwierdzeniu.
+
+Zamiast wklejać link możesz wybrać zdjęcie prywatnego kodu QR z panelu parowania. Sprawdź adres i naciśnij „Połącz”. Zdjęcie traktuj jak jednorazowe hasło. Nie publikuj go i usuń po użyciu. Zdjęcia etykiet szpul odczytuj w osobnej sekcji magazynu. Wybór zdjęcia korzysta z systemowego selektora plików.

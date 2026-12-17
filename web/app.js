@@ -1,3 +1,4 @@
+import {labels} from './labels.js'
 import {estimate,gramsPerMeter,plan} from './planner.mjs'
 import {analyze, cost, timestamp, exportCSV} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
@@ -48,7 +49,8 @@ function draw() {
   $('#series').hidden=$('#archived').checked
   const q = $('#search').value.toLowerCase().trim()
   drawPlan()
-  const list = reels.filter(r=>r.archived===$("#archived").checked && [r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q))
+  const list = reels.filter(r=>r.archived===$("#archived").checked && (/^sp-\d+$/.test(q)?q==='sp-'+r.id:[r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q)))
+  labels(list)
   $('#summary').textContent = list.length+' szpul · '+Number(sum(list,r=>r.grams).toFixed(2))+' g · '+money(sum(list,r=>Math.round(r.price*r.grams/1000)))
   $('#items').replaceChildren()
   if (!list.length) $('#items').append(node('p',reels.length?'Brak wyników.':'Dodaj pierwszą szpulę, aby sprawdzić, na ile wydruków wystarczy.'))

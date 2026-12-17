@@ -47,6 +47,20 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert p.input_value('[name=grams]')=='608'
     p.click('form .accent')
     p.get_by_text('Liczba kopii przy tej rezerwie: 4').wait_for()
+    p.click('#labels summary')
+    image = p.locator('#sample svg').screenshot()
+    p.set_input_files('#labelPhoto',dict(name='qr.png',mimeType='image/png',buffer=image))
+    p.get_by_text('Odczytano SP-1').wait_for()
+    assert p.input_value('#search')=='SP-1'
+    p.fill('#search','')
+    for paper in ('a4','roll'):
+        p.select_option('#paper',paper)
+        with p.expect_download() as label_file:
+            p.click('#downloadLabels')
+        html = label_file.value.path().read_text(encoding="utf-8")
+        assert 'SP-1' in html and '<svg' in html and 'spoolpilot://' not in html
+        assert ('size:50mm 25mm' if paper=='roll' else 'size:A4') in html
+    p.click('#labels summary')
     p.get_by_label('Do serii · SP-1').check()
     p.select_option('#unit','m')
     p.fill('#need','10')

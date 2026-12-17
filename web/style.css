@@ -65,3 +65,9 @@ article label{margin:12px 0;cursor:pointer}
 #ticket{min-height:110px}
 #remoteItems{max-height:45vh;overflow:auto}
 #remoteItems>div{padding:10px 0;border-top:1px solid #cad6d1}
+#labels{background:white;border-radius:14px;padding:16px 20px}
+#labels label,#downloadLabels{margin-top:12px}
+#labelPhoto,#pairPhoto{height:auto}
+#sample article{display:flex;align-items:center;gap:12px;margin:12px 0;padding:10px;width:min(100%,320px);color:black}
+#sample svg{width:110px;flex:none}
+#pairCode svg{width:min(100%,300px);display:block}

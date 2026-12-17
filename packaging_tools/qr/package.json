@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "esbuild": "^0.25.12",
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^2.0.4"
+  }
+}
