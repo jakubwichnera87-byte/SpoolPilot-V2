@@ -75,11 +75,15 @@ else{
   const form=document.querySelector('#printerForm'), stop=document.querySelector('#stopLAN')
   const message=document.querySelector('#lanMessage'), submit=form.querySelector('button')
   document.querySelector('#directLAN').hidden=false
+  const toggle=document.querySelector('#toggleLAN')
+  toggle.onclick=()=>mobile.background(!mobile.monitoring())
   function update(){
     const report=JSON.parse(mobile.readings())
     render(report)
     form.hidden=report.status!=='disabled'
     stop.hidden=!form.hidden
+    document.querySelector('#lanBackground').hidden=stop.hidden
+    toggle.textContent=mobile.monitoring()?'Wyłącz monitorowanie w tle':'Monitoruj w tle'
     if(form.hidden) message.textContent=link.textContent
   }
   window.printerResult=error=>{

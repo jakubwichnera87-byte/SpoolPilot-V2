@@ -50,6 +50,11 @@ public class StandaloneTest {
     @Test public void directPrinter() throws Exception {
         String cert=androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pem");
         org.junit.Assume.assumeNotNull(cert);
+        if(android.os.Build.VERSION.SDK_INT>=33) {
+            android.app.Instrumentation inst=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+            inst.getUiAutomation().grantRuntimePermission(inst.getTargetContext().getPackageName(),
+                    android.Manifest.permission.POST_NOTIFICATIONS);
+        }
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#printerForm')?.onsubmit && !!document.querySelector('#settings').onclick");
             evaluate(app,"document.querySelector('#settings').click();document.querySelector('#directLAN').open=true;"+
@@ -61,7 +66,17 @@ public class StandaloneTest {
             assertEquals("true",evaluate(app,"document.querySelector('#printerForm [name=code]').value===''"));
             evaluate(app,"document.querySelector('#stock').click()");
             waitUntil(app,"document.querySelector('#readings').innerText.includes('214 °C')");
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#toggleLAN').click()");
+            waitUntil(app,"SpoolPilotMobile.monitoring()");
+            app.recreate();
+            waitUntil(app,"SpoolPilotMobile.monitoring() && document.querySelector('#readings')?.innerText.includes('214 °C')");
+            app.onActivity(activity -> {
+                android.app.NotificationManager nm=activity.getSystemService(android.app.NotificationManager.class);
+                assertTrue(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(item ->
+                    "printer_lan".equals(item.getNotification().getChannelId())));
+            });
             evaluate(app,"document.querySelector('#settings').click();document.querySelector('#stopLAN').click()");
+            waitUntil(app,"!SpoolPilotMobile.monitoring()");
             waitUntil(app,"document.querySelector('#stopLAN').hidden && document.querySelector('#live').hidden");
         }
     }

@@ -61,6 +61,15 @@ def readings():
     return json.dumps(dict(_monitor.read(),captureError=bool(_recorder and _recorder.error)))
 
 
+def widget():
+    import time
+    report=_monitor.read()
+    values=report["values"]
+    values.pop("name",None)
+    timestamp=0 if report["age"] is None else int((time.time()-report["age"])*1000)
+    return json.dumps(dict(status=report["status"],values=values,time=timestamp,lan=True))
+
+
 def request(path, action, body, epoch="",ticket=None):
     try:
         with _local_lock, closing(connect(path)) as db:

@@ -58,6 +58,20 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean monitoring() { return PrinterService.active(); }
+
+        @JavascriptInterface
+        public void background(boolean enable) {
+            runOnUiThread(() -> {
+                if(!enable) stopService(new Intent(MainActivity.this,PrinterService.class));
+                else if(android.os.Build.VERSION.SDK_INT>=33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},14);
+                else startMonitoring();
+            });
+        }
+
+        @JavascriptInterface
         public void printer(String body) {
             worker.execute(() -> {
                 String db = new File(getFilesDir(),"inventory.sqlite").getAbsolutePath();
@@ -67,6 +81,7 @@ public class MainActivity extends Activity {
                 } catch (RuntimeException e) {
                     message = "Nie udało się uruchomić połączenia LAN.";
                 }
+                if(body.isEmpty()) stopService(new Intent(MainActivity.this,PrinterService.class));
                 final String result = org.json.JSONObject.quote(message);
                 runOnUiThread(() -> {
                     if (!isDestroyed() && !isFinishing())
@@ -184,6 +199,20 @@ public class MainActivity extends Activity {
         } catch (IOException | SecurityException ex) {
             Toast.makeText(this,"Błąd zapisu pliku",Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void startMonitoring() {
+        try { startForegroundService(new Intent(this,PrinterService.class)); }
+        catch(IllegalStateException | SecurityException ex) {
+            Toast.makeText(this,"Nie można uruchomić monitorowania w tle.",Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code!=14) return;
+        if(results.length>0 && results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED) startMonitoring();
+        else Toast.makeText(this,"Włącz powiadomienia, aby korzystać z monitorowania w tle.",Toast.LENGTH_LONG).show();
     }
 
     @Override protected void onCreate(Bundle state) {

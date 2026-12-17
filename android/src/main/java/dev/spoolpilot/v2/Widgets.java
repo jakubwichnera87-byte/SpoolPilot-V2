@@ -31,7 +31,7 @@ public class Widgets extends AppWidgetProvider {
         if (!Python.isStarted()) Python.start(new AndroidPlatform(context.getApplicationContext()));
     }
 
-    private static String phase(String value) {
+    static String phase(String value) {
         switch(value) {
             case "RUNNING": return "Drukowanie";
             case "FINISH": return "Ukończono";
@@ -89,6 +89,10 @@ public class Widgets extends AppWidgetProvider {
                     v.optString("bed_temper","—")+" °C"+(active.isEmpty()?"":" · "+active);
             if(ams) detail=feeds(v);
         }
+        if(report!=null && report.optBoolean("lan")) {
+            title="LAN · "+title;
+            if(!ok) detail="Sprawdź połączenie z drukarką w aplikacji.";
+        }
         ui.setTextViewText(R.id.headline,title);
         ui.setTextViewText(R.id.time,stamp);
         ui.setTextViewText(R.id.detail,detail);
@@ -111,7 +115,12 @@ public class Widgets extends AppWidgetProvider {
         }
     }
 
+    static void fromLan(Context context,JSONObject data) {
+        publish(context,generation.incrementAndGet(),data);
+    }
+
     static void fromPhone(Context context,String value) {
+        if(PrinterService.active()) return;
         try {
             JSONObject data=new JSONObject(value);
             if(!data.optBoolean("cached")) publish(context,generation.incrementAndGet(),data.optJSONObject("printer"));
@@ -130,7 +139,9 @@ public class Widgets extends AppWidgetProvider {
             JSONObject report=null;
             try {
                 startPython(app);
-                String raw=Python.getInstance().getModule("phone").callAttr("widget",
+                String raw=PrinterService.active()?
+                        Python.getInstance().getModule("mobile").callAttr("widget").toString():
+                        Python.getInstance().getModule("phone").callAttr("widget",
                         app.getFilesDir().getAbsolutePath()).toString();
                 if(!"null".equals(raw)) report=new JSONObject(raw);
             } catch(Exception ignored) {

@@ -177,6 +177,10 @@
 <label>Zweryfikowany certyfikat drukarki PEM<input type="file" name="pem" required accept="application/x-pem-file"></label>
 <button>Połącz przez LAN</button>
 </form>
+<div id="lanBackground" hidden>
+<p>Monitorowanie w tle wyświetla powiadomienie i zastępuje odczyt serwera na widżetach telefonu. Widżety mogą pokazywać dane drukarki osobom widzącym ekran.</p>
+<button id="toggleLAN"></button>
+</div>
 <button id="stopLAN" hidden>Rozłącz drukarkę</button>
 <p id="lanMessage" role="status"></p>
 </details>
