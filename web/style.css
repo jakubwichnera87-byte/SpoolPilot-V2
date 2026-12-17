@@ -44,3 +44,10 @@ summary{cursor:pointer;font-weight:600}
 textarea{width:100%;resize:vertical;border-radius:10px;border:1px solid #cad6d1;color:inherit;padding:12px;font:inherit}
 .note{white-space:pre-wrap}
 @media(max-width:720px){#selection,#cost{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.filters{grid-template-columns:2fr repeat(4,1fr)}
+#series{padding:18px 22px;background:#dcefe4;border-radius:16px;margin-bottom:20px;overflow-wrap:anywhere}
+#series p{margin:8px 0}
+#series button{padding:6px 12px}
+#series strong{font-size:20px}
+article label{margin:12px 0;cursor:pointer}
+@media(max-width:850px){.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:span 2}}

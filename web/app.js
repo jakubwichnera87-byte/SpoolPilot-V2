@@ -1,3 +1,4 @@
+import {estimate,gramsPerMeter,plan} from './planner.mjs'
 import {analyze, cost, timestamp, exportCSV} from './analysis.mjs'
 const $ = s => document.querySelector(s)
 const form = $('form'), modal = $('dialog'), fields = form.elements
@@ -13,9 +14,33 @@ function node(tag, value) {
   return el
 }
 
+const selectedReels=new Set()
+function options(){
+  return {need:$('#need').valueAsNumber, unit:$('#unit').value,
+    reserve:$('#reserve').valueAsNumber, count:$('#count').valueAsNumber}
+}
+function drawPlan(){
+  const chosen=reels.filter(r=>selectedReels.has(r.id))
+  const result=plan(chosen,options())
+  const box=$('#allocation')
+  $('#unpick').hidden=!chosen.length
+  box.replaceChildren()
+  if(result.error){
+    box.append(node('p',result.error))
+    return
+  }
+  const status=result.remaining?'Brakuje materiału na '+result.remaining+' szt.':'Materiał wystarczy na całą serię'
+  box.append(node('strong',status),node('p','Szacowany koszt zaplanowanego materiału · '+money(result.cents)))
+  for(const a of result.allocations){
+    const r=chosen.find(x=>x.id===a.id)
+    box.append(node('div','SP-'+a.id+' · '+r.name+' · '+a.quantity+' szt. · '+a.used+' g · pozostanie '+a.left+' g'))
+  }
+  box.append(node('p','Wybrane szpule: '+chosen.map(x=>'SP-'+x.id).join(', ')+'. Sprawdź kolory i profile. Plan nie zmienia stanu magazynu.'))
+}
+$('#unpick').onclick=()=>{selectedReels.clear();draw()}
 function draw() {
   const q = $('#search').value.toLowerCase().trim()
-  const need = Number($('#need').value), reserve = Number($('#reserve').value)
+  drawPlan()
   const list = reels.filter(r=>[r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q))
   $('#summary').textContent = list.length+' szpul · '+sum(list,r=>r.grams)+' g · '+money(sum(list,r=>Math.round(r.price*r.grams/1000)))
   $('#items').replaceChildren()
@@ -28,10 +53,21 @@ function draw() {
     edit.onclick = ()=>openForm('edit',r)
     job.onclick = ()=>openForm('job',r)
     job.disabled = !r.grams
-    const copies = need>0 && reserve>=0 ? Math.floor(Math.max(0,r.grams-reserve)/need) : '—'
+    const copies=estimate(r,options())?.copies??'—'
+    const factor=gramsPerMeter(r)
+    const choice=node('label','')
+    const pick=node('input','')
+    pick.type='checkbox'
+    pick.checked=selectedReels.has(r.id)
+    pick.onchange=()=>{
+      if(pick.checked) selectedReels.add(r.id)
+      else selectedReels.delete(r.id)
+      drawPlan()
+    }
+    choice.append(pick,' Do serii · SP-'+r.id)
     card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')),
       node('h2',r.material+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
-      node('strong',r.grams+' g'),node('p','Liczba kopii przy tej rezerwie: '+copies),job,edit)
+      node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,node('p','Liczba kopii przy tej rezerwie: '+copies),job,edit)
     $('#items').append(card)
   }
   drawHistory()
@@ -145,9 +181,9 @@ function openForm(mode,r={}){
   $('#mass').textContent=job?'Zużycie (g), dostępne '+r.grams+' g':'Pozostało netto (g)'
   fields.grams.min=job?1:0
   fields.grams.max=job?r.grams:10000000
-  fields.grams.value=job?$('#need').value:1000
+  fields.grams.value=job?(estimate(r,options())?.grams??''):1000
   if(mode==='edit'){
-    for(const key of ['name','material','color','shelf','slot','grams','tare']) fields[key].value=r[key]??''
+    for(const key of ['name','material','color','shelf','slot','grams','tare','diameter','density']) fields[key].value=r[key]??''
     fields.price.value=r.price/100
   }
   if(correction) $('dialog h2').textContent='Korekta · '+r.title

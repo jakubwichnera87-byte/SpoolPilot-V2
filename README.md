@@ -28,3 +28,11 @@ Przy rozliczaniu możesz wpisać nazwę drukarki, dodać notatkę i oznaczyć wy
 Wybierz zakres dat, aby porównać wyniki z poprzednim okresem o tej samej liczbie dni. Daty uwzględniają cały dzień w lokalnej strefie urządzenia. Oba okresy korzystają z tych samych filtrów. CSV obejmuje wyłącznie bieżący wybór. Brakujące koszty wyłączają wyliczenie różnicy.
 
 Testy logiki analizy i eksportu uruchom przez `node analysis.test.mjs` (sprawdzono na Node.js 24).
+
+## Plan serii
+
+W magazynie wybierz jednostkę i podaj zużycie jednej kopii razem z odpadem, liczbę sztuk i rezerwę w gramach na każdej szpuli. Zaznacz „Do serii” przy zgodnych szpulach. Wyszukiwanie nie usuwa wyboru. Przed drukowaniem sprawdź listę identyfikatorów, kolory oraz profile.
+
+Dla metrów wpisz średnicę i gęstość z karty materiału. Plan zaokrągla zużycie jednej sztuki w górę do pełnego grama. Każda kopia mieści się na jednej szpuli. Plan zaczyna od szpuli o największej liczbie możliwych kopii, by ograniczyć liczbę zmian. Koszt obejmuje materiał dla zaplanowanych sztuk. Rozliczenie rzeczywistego zużycia jest oddzielne.
+
+Testy planera uruchom przez `node planner.test.mjs`.

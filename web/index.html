@@ -12,9 +12,15 @@
 <p id="summary"></p>
 <div class="filters">
 <label>Wyszukaj<input id="search" type="search" placeholder="Marka, materiał, lokalizacja…"></label>
-<label>Na kopię (g)<input id="need" type="number" min="1" value="125"></label>
+<label>Na kopię<input id="need" type="number" step="0.001" min="0.001" value="125"></label>
+<label>Jednostka<select id="unit"><option value="g">Gramy</option><option value="m">Metry</option></select></label>
+<label>Seria (szt.)<input id="count" type="number" min="1" value="1"></label>
 <label>Rezerwa (g)<input id="reserve" type="number" min="0" value="45"></label>
 </div>
+<section id="series">
+<div class="line"><b>Plan serii</b><button id="unpick">Wyczyść wybór</button></div>
+<div id="allocation" aria-live="polite"></div>
+</section>
 <div id="items"></div>
 </section>
 <section hidden id="history"><div class="line"><h1>Wydruki</h1><button id="csv">Pobierz CSV</button></div>
@@ -39,6 +45,8 @@
 <label>Lokalizacja<input name="shelf" maxlength="80"></label>
 <label>Podajnik<select name="slot"><option value="">Bez przypisania</option><option>EXT</option></select></label>
 <label>Cena za kg (zł)<input type="number" min="0" step=".01" name="price" value="80" required></label>
+<label>Średnica (mm)<input type="number" min=".001" max="30" step=".001" name="diameter" placeholder="np. 1,75"></label>
+<label>Gęstość (g/cm³)<input type="number" min=".001" max="30" step=".001" name="density" placeholder="np. 1,24"></label>
 <label>Masa brutto (g)<input type="number" min="0" id="gross"></label>
 <label>Tara (g)<input type="number" min="0" name="tare" value="0" required></label>
 </fieldset>

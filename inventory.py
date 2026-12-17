@@ -12,6 +12,9 @@ def connect(path):
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
       tare INTEGER, version INTEGER DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS profiles(
+      reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+      diameter INTEGER, density INTEGER);
     CREATE TABLE IF NOT EXISTS jobs(
       id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
       title TEXT, reel TEXT, grams INTEGER, material_cost INTEGER,
@@ -53,6 +56,11 @@ def snapshot(db):
             for table in ("reels", "jobs")}
 
 
+    profiles = {r["reel_id"]:r for r in db.execute("SELECT * FROM profiles")}
+    for reel in state["reels"]:
+        profile = profiles.get(reel["id"])
+        for key in ("diameter","density"):
+            reel[key] = profile[key]/1000 if profile and profile[key] else None
     jobs = {j["id"]: j for j in state["jobs"]}
     for job in jobs.values():
         job.update(usage=[],note="",printer="",favorite=0,revision=0)
@@ -183,7 +191,7 @@ def change(db, action, data):
                       number(data, "price", 100), number(data, "tare"))
             try:
                 if action == "add":
-                    db.execute("INSERT INTO reels(name,material,color,shelf,slot,grams,price,tare) VALUES(?,?,?,?,?,?,?,?)", fields)
+                    added = db.execute("INSERT INTO reels(name,material,color,shelf,slot,grams,price,tare) VALUES(?,?,?,?,?,?,?,?)", fields)
                 else:
                     db.execute("""UPDATE reels SET name=?,material=?,color=?,shelf=?,slot=?,
                                grams=?,price=?,tare=?,version=version+1 WHERE id=?""", (*fields, item["id"]))
@@ -191,6 +199,18 @@ def change(db, action, data):
                         # IDs order manual jobs and weighings even in the same second.
                         db.execute("""INSERT INTO measurements(reel_id,grams,through_job)
                                    SELECT ?,?,COALESCE(MAX(id),0) FROM jobs""", (item["id"],fields[5]))
+                reel_id = added.lastrowid if action == "add" else item["id"]
+                if "diameter" in data or "density" in data:
+                    values = []
+                    for key in ("diameter","density"):
+                        value = None if data.get(key) in ("",None) else number(data,key,1000,1)
+                        if value and value>30000:
+                            raise ValueError(f"Sprawdź wartość {key}")
+                        values.append(value)
+                    db.execute("""INSERT INTO profiles(reel_id,diameter,density) VALUES(?,?,?)
+                                  ON CONFLICT(reel_id) DO UPDATE SET
+                                  diameter=excluded.diameter,density=excluded.density""",
+                               (reel_id,*values))
             except sqlite3.IntegrityError:
                 raise ValueError("Slot jest zajęty. Zwolnij go na poprzedniej szpuli.")
         elif action == "delete":

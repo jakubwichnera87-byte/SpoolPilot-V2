@@ -8,6 +8,7 @@ from inventory import connect, change, snapshot
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+         "/planner.mjs": ("planner.mjs", "text/javascript"),
          "/analysis.mjs": ("analysis.mjs", "text/javascript"), "/style.css": ("style.css", "text/css")}
 
 

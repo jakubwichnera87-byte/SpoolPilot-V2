@@ -89,3 +89,13 @@ class Inventory(TestCase):
         final=snapshot(self.db)['jobs'][0]
         self.assertEqual((final['note'],final['favorite']),('Próbka',0))
         self.assertEqual(final['usage'],first['usage'])
+
+    def test_profile(self):
+        change(self.db,'edit',dict(self.reel,id=1,version=1,diameter='1.75',density='1.24'))
+        reel=snapshot(self.db)['reels'][0]
+        self.assertEqual((reel['diameter'],reel['density']),(1.75,1.24))
+        with self.assertRaises(ValueError):
+            change(self.db,'edit',dict(self.reel,id=1,version=2,density=-1,grams=30))
+        self.assertEqual(snapshot(self.db)['reels'][0],reel)
+        change(self.db,'delete',dict(id=1,version=2))
+        self.assertIsNone(self.db.execute("SELECT * FROM profiles").fetchone())
