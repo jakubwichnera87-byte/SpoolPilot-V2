@@ -1,0 +1,126 @@
+"""Reconcile local reel assignments with a fresh, read-only printer report."""
+from collections import Counter
+import hashlib
+import hmac
+import json
+import re
+import secrets
+
+_KEY=secrets.token_bytes(32)
+SCHEMA="""
+CREATE TABLE IF NOT EXISTS feed_locks(
+  reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS reel_tags(
+  reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+  digest TEXT NOT NULL UNIQUE CHECK(length(digest)=64));
+"""
+TABLES=("feed_locks","reel_tags")
+
+
+def fingerprint(value):
+    if not isinstance(value,str):
+        return None
+    uid=value.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{6,64}",uid) or not uid.strip("0") or not uid.strip("F"):
+        return None
+    return hashlib.sha256(("SpoolPilot-V2/RFID/"+uid).encode()).hexdigest()
+
+
+def estimate(remain,weight):
+    capacity=weight if type(weight) is int and 1<=weight<=10000 else 1000
+    return capacity,round(capacity*remain/100,2) if type(remain) is int and 0<remain<=100 else capacity
+
+
+def describe(db,values):
+    trays=values.get("slots",{})
+    counts=Counter(t.get("digest") for t in trays.values())
+    reels=[dict(r) for r in db.execute("""SELECT r.id,r.slot,r.material,r.color,r.name,r.version,
+               t.digest,l.reel_id IS NOT NULL locked,a.reel_id IS NOT NULL archived,
+               EXISTS(SELECT 1 FROM drying WHERE reel_id=r.id AND status='running') drying
+               FROM reels r LEFT JOIN reel_tags t ON r.id=t.reel_id
+               LEFT JOIN feed_locks l ON r.id=l.reel_id LEFT JOIN archive a ON r.id=a.reel_id
+               ORDER BY r.id""")]
+    tags={r["digest"]:r for r in reels if r["digest"]}
+    slots={r["slot"]:r for r in reels if r["slot"]}
+    revision=hashlib.sha256(json.dumps([values.get("feed_generation"),trays,reels],sort_keys=True).encode()).hexdigest()
+    result=[]
+    for slot,tray in sorted(trays.items()):
+        uid=tray.get("digest")
+        current=slots.get(slot)
+        known=tags.get(uid)
+        row=dict(slot=slot,material=tray["material"],color=tray.get("color"),
+                 current=current["id"] if current else None,action=None)
+        result.append(row)
+        if current and current["material"].casefold()!=tray["material"].casefold():
+            row["reason"]="Niezgodny materiał w magazynie · "+current["material"]
+        elif current and current["locked"]:
+            row["reason"]="Przypisanie zablokowane"
+        elif not uid:
+            row["reason"]="Brak czytelnego RFID"
+        elif counts[uid]!=1:
+            row["reason"]="Ten sam RFID w kilku podajnikach"
+        elif known and known["archived"]:
+            row["reason"]="Szpula jest w archiwum"
+        elif known and known["material"].casefold()!=tray["material"].casefold():
+            row["reason"]="RFID wskazuje inny materiał. Sprawdź szpulę."
+        elif known and known["slot"]==slot:
+            row["reason"]="Przypisanie zgodne z RFID"
+        elif known and (known["locked"] or known["drying"]):
+            row["reason"]="Szpula zablokowana lub w suszeniu"
+        elif known and current:
+            row["reason"]="Zwolnij zajęty podajnik w magazynie"
+        elif known:
+            row.update(action="match",id=known["id"],previous=known["slot"],name=known["name"])
+        elif not tray.get("color"):
+            row["reason"]="Brak prawidłowego koloru"
+        elif current:
+            if current["digest"] or current["drying"] or not compatible(current,tray):
+                row["reason"]="Sprawdź przypisaną szpulę i jej kolor"
+            else:
+                row.update(action="bind",id=current["id"],name=current["name"])
+        elif any(not r["archived"] and not r["digest"] and compatible(r,tray) for r in reels):
+            row["reason"]="Możliwy duplikat. Przypisz pasującą szpulę ręcznie."
+        else:
+            capacity,grams=estimate(tray.get("remain"),tray.get("weight"))
+            name=tray.get("variant") or tray["material"]
+            row.update(action="create",name="Bambu Lab · "+name[:64],grams=grams,capacity=capacity)
+        if row["action"]:
+            state=json.dumps([row,revision],sort_keys=True).encode()
+            row["token"]=hmac.new(_KEY,state,"sha256").hexdigest()
+    return result
+
+
+def compatible(reel,tray):
+    return (reel["material"].casefold()==tray["material"].casefold()
+            and reel["color"].upper()=="#"+tray["color"].upper())
+
+
+def sync(db,monitor,request=None):
+    with db:
+        db.execute("BEGIN" if request is None else "BEGIN IMMEDIATE")
+        values=monitor.read(private=True)["values"]
+        if not values.get("slots"):
+            raise ValueError("Brak aktualnego odczytu AMS. Odśwież po połączeniu.")
+        changes=describe(db,values)
+        if request is None:
+            return dict(changes=changes)
+        row=next((x for x in changes if x["action"] and x["token"]==request.get("token")),None)
+        if row is None:
+            raise ValueError("Odczyt lub magazyn uległ zmianie. Odśwież propozycje.")
+        slot=row["slot"]
+        uid=values["slots"][slot]["digest"]
+        if row["action"]=="create":
+            from inventory import mass, number
+            grams=mass(request)
+            price=number(request,"price",100)
+            tare=mass(request,"tare")
+            rid=db.execute("""INSERT INTO reels(name,material,color,shelf,slot,grams,price,tare)
+                           VALUES(?,?,?,'',?,?,?,?)""",
+                           (row["name"],row["material"],"#"+row["color"],slot,grams,price,tare)).lastrowid
+            db.execute("INSERT INTO material_details VALUES(?,?,NULL,NULL,'','')",(rid,row["capacity"]*100))
+        else:
+            rid=row["id"]
+            db.execute("UPDATE reels SET slot=?,version=version+1 WHERE id=?",(slot,rid))
+        if row["action"]!="match":
+            db.execute("INSERT INTO reel_tags VALUES(?,?)",(rid,uid))
+        return dict(id=rid,slot=slot)

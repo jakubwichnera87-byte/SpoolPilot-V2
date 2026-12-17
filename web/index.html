@@ -22,6 +22,13 @@
 <section id="live" hidden>
 <div class="line"><b>Drukarka LAN</b><span role="status" id="link"></span></div>
 <div id="readings"></div>
+<details id="rfid" hidden>
+<summary>Dopasuj szpule AMS po RFID</summary>
+<p>Porównaj podajniki z drukarką. Zatwierdzaj tylko rozpoznane szpule. Zmiany dotyczą lokalnego magazynu.</p>
+<button id="previewTags">Sprawdź przypisania</button>
+<p id="tagStatus" role="status"></p>
+<div id="tagOptions"></div>
+</details>
 </section>
 <section id="inventory">
 <div class="line"><h1>Szpule</h1><button class="accent" id="add">＋ Dodaj szpulę</button></div>
@@ -149,6 +156,8 @@
 <label>Kolor<input name="color" type="color" value="#eb6540"></label>
 <label>Lokalizacja<input name="shelf" maxlength="80"></label>
 <label>Podajnik<select name="slot"><option value="">Bez przypisania</option><option>EXT</option></select></label>
+<label><input name="locked" type="checkbox"> Zablokuj przypisanie w AMS</label>
+<label class="wide" hidden><input name="forgetTag" type="checkbox"> Usuń powiązanie z RFID</label>
 <label>Cena za kg (zł)<input type="number" min="0" step=".01" name="price" value="80" required></label>
 <label>Średnica (mm)<input type="number" min=".001" max="30" step=".001" name="diameter" placeholder="np. 1,75"></label>
 <label>Gęstość (g/cm³)<input type="number" min=".001" max="30" step=".001" name="density" placeholder="np. 1,24"></label>

@@ -72,6 +72,7 @@ const reportNames={
   missing_price:'Brak ceny szpuli', missing_cost:'Niepełny koszt wydruku',
   unknown_color:'Zastępczy kolor', undated:'Brak daty wydruku',
   missing_links:'Brak powiązania', skipped_supply:'Pominięte zakupy i suszenie',
+  locked_slots:'Blokady podajników',linked_tags:'Powiązane RFID',skipped_tags:'Pominięte RFID',
   service_tasks:'Zadania serwisowe', service_logs:'Wpisy serwisu', detached_logs:'Wpisy bez zadania',
   unknown_meters:'Brak licznika godzin', unsupported_sections:'Pominięte sekcje'
 }
@@ -93,7 +94,7 @@ legacyFile.onchange=async()=>{
       const row=document.createElement('div')
       const count=document.createElement('b')
       count.textContent=result.report[key]
-      if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs'].includes(key))
+      if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs','locked_slots','linked_tags'].includes(key))
         row.className='review'
       row.append(name,count)
       panel.append(row)

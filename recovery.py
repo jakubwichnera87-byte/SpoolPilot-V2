@@ -6,15 +6,16 @@ import json
 import math
 import sqlite3
 import maintenance
+import feeders
 
 from inventory import connect
 
-FORMAT = "SpoolPilot-V2/5"
+FORMAT = "SpoolPilot-V2/6"
 LIMIT = 16 * 1024 * 1024
 # Order is also the insertion order for foreign keys. Never accept table or
 # column names from the uploaded file as SQL identifiers.
 TABLES = ("reels","archive","profiles","jobs","annotations","usage",
-          "measurements","shopping","receipts","drying","workshop_events","material_details","imported_usage") + maintenance.TABLES + ("energy",)
+          "measurements","shopping","receipts","drying","workshop_events","material_details","imported_usage") + maintenance.TABLES + ("energy",) + feeders.TABLES
 SEQUENCES = ("reels","jobs","shopping","drying")
 
 
@@ -42,14 +43,14 @@ def decode(document):
         raise ValueError("Kopia przekracza limit 16 MiB")
     try:
         envelope = json.loads(document)
-        if envelope["format"] not in (FORMAT,"SpoolPilot-V2/1","SpoolPilot-V2/2","SpoolPilot-V2/3","SpoolPilot-V2/4"):
+        if envelope["format"] not in (FORMAT,"SpoolPilot-V2/1","SpoolPilot-V2/2","SpoolPilot-V2/3","SpoolPilot-V2/4","SpoolPilot-V2/5"):
             raise ValueError()
         payload = envelope["content"]
         if not isinstance(payload,str) or sha256(payload.encode()).hexdigest()!=envelope["sha256"]:
             raise ValueError()
         content = json.loads(payload)
         version=int(envelope["format"].split("/")[1])
-        for since,names in ((2,("material_details",)),(3,("imported_usage",)),(4,maintenance.TABLES),(5,("energy",))):
+        for since,names in ((2,("material_details",)),(3,("imported_usage",)),(4,maintenance.TABLES),(5,("energy",)),(6,feeders.TABLES)):
             if version<since:
                 for name in names:
                     if not isinstance(content["tables"],dict) or name in content["tables"]:

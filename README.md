@@ -56,7 +56,7 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 - `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
 - `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
 - `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
-- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS i ustawienia.
+- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń i ustawienia.
 
 Raport importu rozdziela wydruki na trzy grupy.
 
@@ -74,7 +74,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 5 zawierają dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 4.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 6 zawierają blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 5.
 
 ## Eksperymentalny odczyt Bambu LAN
 
@@ -176,3 +176,16 @@ W „Rozlicz wydruk” podaj energię w Wh lub wybierz szacunek ze średniej moc
 G12 korzysta z dwóch konfigurowalnych przedziałów niższej stawki. Równe godziny początku i końca wyłączają dany przedział. G12w stosuje niższą stawkę także przez całe soboty i niedziele. Święta przypadające w dni robocze wymagają osobnego sprawdzenia. Rozliczenie przyjmuje koniec w chwili zapisu i równomierne zużycie w każdej minucie. Strefa czasowa pochodzi z urządzenia wyświetlającego formularz. Zapisuj wydruk bezpośrednio po zakończeniu. Dla starszych wydruków z odczytem kosztu można podać rzeczywistą średnią stawkę za kWh jako stałą.
 
 Opcja zapamiętania stawek zapisuje je lokalnie w przeglądarce lub WebView. Historia zachowuje użyte stawki, podział czasu i wynik rozliczenia. Import odczytuje pola `energy_kwh` i `duration_seconds`. W przypadku braków podsumowanie oznacza niepełne dane. CSV zawiera czas, energię, rodzaj taryfy, czas w niższej strefie i koszt energii.
+
+## Dopasowanie AMS i RFID
+
+Przy aktywnym połączeniu Bambu LAN na komputerze lub Pi otwórz „Dopasuj szpule AMS po RFID” i wybierz „Sprawdź przypisania”. Porównaj propozycję z rzeczywistym położeniem szpuli. Potwierdzenie zmienia lokalne dane. V2 nie steruje podajnikiem.
+
+- Znany znacznik pozwala przypisać szpulę do wolnego podajnika. V2 zachowa jej masę.
+- Przy zgodnym materiale i kolorze można powiązać znacznik z ręcznie przypisaną szpulą. Gdy w magazynie jest podobna szpula bez znacznika, najpierw sprawdź jej identyfikator i przypisz ją ręcznie.
+- Dla nowego znacznika sprawdź materiał, wpisz cenę i tarę oraz zweryfikuj szacowaną masę. V2 używa masy nominalnej i procentu z raportu. Przy braku wiarygodnej pojemności zakłada 1000 g. Przy braku prawidłowego dodatniego procentu proponuje masę nominalną. Skoryguj tę wartość przed zatwierdzeniem, szczególnie przy pustej szpuli.
+- W edycji szpuli możesz zablokować przypisanie lub usunąć powiązanie z RFID. Ręczna zmiana pozostaje możliwa. Archiwizacja zwalnia podajnik i usuwa blokadę, zachowując znacznik przy szpuli.
+
+Po utracie połączenia, zmianie raportu AMS lub zmianie stanu szpul ponów podgląd. V2 obsługuje cztery moduły po cztery pozycje i wyświetla osobny podajnik EXT. Poziom wilgotności 1–5 pochodzi z raportu AMS. Obsługa RFID dotyczy pozycji A1–D4. Android pozwala zarządzać blokadami lokalnie, a odczyt AMS wymaga serwera z monitorem LAN.
+
+Importer rozpoznaje `manual_lock` przy przypisaniu i zapisuje skrót `tag_uid`. Liczniki `locked_slots`, `linked_tags` i `skipped_tags` wskazują przeniesione blokady, zapisane znaczniki oraz pominięte identyfikatory, w tym duplikaty. Skrót pozwala skojarzyć znacznik w różnych kopiach. Przechowuj kopie prywatnie.

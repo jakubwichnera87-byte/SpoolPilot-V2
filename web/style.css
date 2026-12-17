@@ -145,3 +145,8 @@ body:not([data-view=stock]) :is(.stockTools,#batchStatus),#batchStatus:empty{dis
 #zones{background:var(--tint);padding:12px;border-radius:12px;margin:0}
 #zones input{min-width:0;padding-inline:5px}
 #energyPreview{margin:0;font-size:14px;color:var(--teal)}
+#rfid{background:var(--paper);color:var(--ink);padding:16px;border-radius:12px}
+#rfid p{color:var(--muted)}
+#tagOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
+#tagOptions form{padding:16px;border:1px solid var(--line);border-radius:12px}
+#tagOptions label,#tagOptions button{margin-top:10px}

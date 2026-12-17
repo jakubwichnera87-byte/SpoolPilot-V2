@@ -94,7 +94,7 @@ function draw() {
     const actions=node('div','')
     actions.className='actions'
     actions.append(job,edit)
-    card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')),
+    card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')+(r.locked?' · Blokada':'')+(r.tagged?' · RFID':'')),
       node('h2',r.material+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
       node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,copiesText,actions)
     const toggle=node('button',r.archived?'Przywróć':'Archiwizuj')
@@ -342,13 +342,24 @@ function openForm(mode,r={}){
     fillProfile(r)
     for(const key of ['shelf','slot','grams','memo']) fields[key].value=r[key]??''
   }
+  fields.locked.checked=Boolean(r.locked)
+  fields.forgetTag.parentNode.hidden=!r.tagged
+  fields.slot.onchange()
   if(correction) $('dialog h2').textContent='Korekta · '+r.title
   if(editing) $('dialog h2').textContent=r.title
   modal.showModal()
 }
+fields.slot.onchange=()=>{
+  fields.locked.disabled=!fields.slot.value
+  if(fields.locked.disabled) fields.locked.checked=false
+}
 async function save(mode){
   try {
     const data={...current,...Object.fromEntries(new FormData(form))}
+    if(mode==='edit'||mode==='add'){
+      data.locked=fields.locked.checked
+      data.forgetTag=fields.forgetTag.checked
+    }
     if(mode==='job'&&data.tariff!=='flat') data.lowMinutes=splitMinutes()
     if(mode==='edit') data.weighed=$('#gross').value!=='' || $('#weighed').checked
     if(mode==='job'||mode==='correct'){
@@ -484,4 +495,60 @@ $('#scale form').onsubmit=async e=>{
     return
   } finally {lockScale(false)}
   showReading()
+}
+
+const tagOptions=$('#tagOptions'),tagStatus=$('#tagStatus')
+async function tagRequest(path,data){
+  const response=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const result=await response.json()
+  if(!response.ok) throw Error(result.error)
+  return result
+}
+function proposal(row){
+  const panel=node('form','')
+  panel.append(node('b',[row.slot,row.material,row.color?'#'+row.color:'',row.current?'SP-'+row.current:''].filter(Boolean).join(' · ')))
+  if(!row.action){
+    panel.append(node('p',row.reason))
+    return panel
+  }
+  if(row.action==='create'){
+    panel.append(node('p',row.name+' · Sprawdź szacowaną masę i wpisz cenę oraz tarę.'))
+    for(const [name,title,value] of [['grams','Netto (g)',row.grams],['tare','Tara (g)',''],['price','Cena za kg (zł)','']]){
+      const label=node('label',title)
+      const input=node('input','')
+      input.type='number'
+      input.min='0'
+      input.step='.01'
+      input.required=true
+      input.name=name
+      input.value=value
+      label.append(input)
+      panel.append(label)
+    }
+  }else panel.append(node('p','SP-'+row.id+' · '+row.name+(row.previous?' · z '+row.previous:'')))
+  const caption={create:'Dodaj nową szpulę',bind:'Powiąż RFID',match:'Przypisz szpulę'}[row.action]
+  const button=node('button',caption+' · '+row.slot)
+  panel.append(button)
+  panel.onsubmit=async e=>{
+    e.preventDefault()
+    if(!confirm(caption+' · '+row.slot+' · '+row.name+'?')) return
+    button.disabled=true
+    try{
+      const data={token:row.token,...Object.fromEntries(new FormData(panel))}
+      const result=await tagRequest('/ams-apply',data)
+      tagOptions.replaceChildren()
+      tagStatus.textContent='Zapisano '+result.slot+' · SP-'+result.id
+      await refresh()
+    }catch(error){tagStatus.textContent=error.message}
+    finally{button.disabled=false}
+  }
+  return panel
+}
+$('#previewTags').onclick=async()=>{
+  tagOptions.replaceChildren()
+  tagStatus.textContent=''
+  try{
+    const {changes}=await tagRequest('/ams-preview',{})
+    tagOptions.replaceChildren(...changes.map(proposal))
+  }catch(error){tagStatus.textContent=error.message}
 }

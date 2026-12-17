@@ -1,4 +1,5 @@
 import maintenance
+import feeders
 import sqlite3
 import workshop
 from decimal import Decimal, DecimalException
@@ -9,7 +10,7 @@ def connect(path):
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
-    db.executescript(maintenance.SCHEMA + workshop.SCHEMA + """
+    db.executescript(feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS reels(
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
@@ -119,7 +120,11 @@ def snapshot(db):
           ON m.id=last.latest
         LEFT JOIN usage u ON u.reel_id=m.reel_id AND u.job_id>m.through_job
         GROUP BY m.id""")}
+    locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
+    tagged={row[0] for row in db.execute("SELECT reel_id FROM reel_tags")}
     for reel in state["reels"]:
+        reel["locked"]=reel["id"] in locked
+        reel["tagged"]=reel["id"] in tagged
         reel["reference"] = references.get(reel["id"])
         reel["archived"] = reel["id"] in archived
         detail = details.get(reel["id"])
@@ -322,6 +327,7 @@ def change(db, action, data):
                 db.execute("INSERT OR IGNORE INTO archive VALUES(?)",(item["id"],))
             else:
                 db.execute("DELETE FROM archive WHERE reel_id=?",(item["id"],))
+            db.execute("DELETE FROM feed_locks WHERE reel_id=?",(item["id"],))
             db.execute("UPDATE reels SET version=version+1,slot=NULL WHERE id=?",(item["id"],))
             return
         if action in ("add", "edit"):
@@ -346,6 +352,12 @@ def change(db, action, data):
                         mark_measurement(db,item["id"],fields[5])
                 reel_id = added.lastrowid if action == "add" else item["id"]
                 store_details(db,reel_id,data)
+                if not slot or data.get("locked") is False:
+                    db.execute("DELETE FROM feed_locks WHERE reel_id=?",(reel_id,))
+                elif data.get("locked") is True:
+                    db.execute("INSERT OR IGNORE INTO feed_locks VALUES(?)",(reel_id,))
+                if data.get("forgetTag") is True:
+                    db.execute("DELETE FROM reel_tags WHERE reel_id=?",(reel_id,))
                 if "diameter" in data or "density" in data:
                     values = []
                     for key in ("diameter","density"):

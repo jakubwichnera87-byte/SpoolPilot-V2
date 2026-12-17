@@ -1,4 +1,5 @@
 """One device's most recent measurements, independent of MQTT transport."""
+from feeders import fingerprint
 import math
 import re
 from threading import Lock
@@ -23,8 +24,11 @@ def tray(value):
     color = value.get("tray_color")
     if not isinstance(material, str) or not material.strip():
         return None
-    return dict(material=material.strip()[:48], remain=numeric(value.get("remain"), high=100),
-                color=color[:6] if isinstance(color,str) and re.fullmatch(r"[a-fA-F0-9]{6,8}",color) else None)
+    variant=value.get("tray_sub_brands")
+    return dict(digest=fingerprint(value.get("tag_uid")),weight=numeric(value.get("tray_weight"),high=10000),
+                variant=variant.strip()[:64] if isinstance(variant,str) else None,
+                material=material.strip()[:48], remain=numeric(value.get("remain"), high=100),
+                color=color[:6] if isinstance(color,str) and re.fullmatch(r"[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?",color) else None)
 
 
 def feeds(report):
@@ -38,20 +42,33 @@ def feeds(report):
         units = ams.get("ams")
         if isinstance(units,list):
             slots = {}
+            units_info = {}
+            ambiguous = set()
             for unit in units:
                 if not isinstance(unit,dict) or not isinstance(unit.get("tray"),list):
                     continue
                 bank = numeric(unit.get("id"),high=3)
+                if bank is None:
+                    continue
+                temp=numeric(unit.get("temp"),-50,150,False)
+                humidity=numeric(unit.get("humidity"),1,5)
+                if temp is not None or humidity is not None:
+                    units_info[chr(65+bank)]=dict(temp=temp,humidity=humidity)
                 for entry in unit["tray"]:
                     info = tray(entry)
                     if info and bank is not None:
                         pos = numeric(entry.get("id"),high=3)
                         if pos is not None:
-                            slots[chr(65+bank)+str(pos+1)] = info
-            if slots or not units or "active" in result:
-                result["slots"] = slots
+                            name=chr(65+bank)+str(pos+1)
+                            if name in slots:
+                                ambiguous.add(name)
+                            slots[name] = info
+            for name in ambiguous:
+                slots.pop(name)
+            result["units"]=units_info
+            result["slots"] = slots
     external = tray(report.get("vt_tray"))
-    if external:
+    if "vt_tray" in report:
         result["external"] = external
     return result
 
@@ -63,6 +80,7 @@ class Monitor:
         self.status = "disabled"
         self.last = None
         self.values = {}
+        self.feed_generation = 0
         self.job = None
         self.phase = None
 
@@ -121,12 +139,16 @@ class Monitor:
             name = data.get("subtask_name")
             if state!="IDLE" and isinstance(name,str) and name.strip():
                 patch["name"] = name[:160]
+            if "slots" in patch:
+                prior,seen=self.values.get("slots",(None,0))
+                if prior!=patch["slots"] or now-seen>=30:
+                    self.feed_generation+=1
             self.values.update({key:(value,now) for key,value in patch.items()})
             self.last = now
             self.status = "receiving"
             return True
 
-    def read(self):
+    def read(self, private=False):
         with self.lock:
             now = self.clock()
             age = None if self.last is None else int(now-self.last)
@@ -134,4 +156,13 @@ class Monitor:
             if state=="receiving" and age>=30:
                 state = "stale"
             values = {k:v for k,(v,t) in self.values.items() if now-t<30}
+            if private:
+                values["feed_generation"]=self.feed_generation
+            else:
+                def public(info):
+                    return {k:v for k,v in info.items() if k in ("material","color","remain")}
+                if "slots" in values:
+                    values["slots"]={s:public(t) for s,t in values["slots"].items()}
+                if values.get("external"):
+                    values["external"]=public(values["external"])
             return dict(status=state,age=age,values=values if state=="receiving" else {})

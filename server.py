@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import recovery
+import feeders
 from pathlib import Path
 from telemetry import Monitor
 from slices import LIMIT, inspect_file
@@ -82,6 +83,8 @@ class Handler(BaseHTTPRequestHandler):
                 phone.access.revoke()
                 return self.reply({"ok":True})
             with closing(connect(DB)) as db:
+                if self.path in ("/ams-preview","/ams-apply"):
+                    return self.reply(feeders.sync(db,monitor,data if self.path=="/ams-apply" else None))
                 change(db, self.path[1:], data)
                 self.reply({"ok": True})
         except (ValueError, RecursionError) as error:

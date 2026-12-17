@@ -9,6 +9,8 @@ import time
 from unittest import TestCase, main
 
 from lan import start
+from inventory import connect
+from feeders import sync
 from telemetry import Monitor
 
 
@@ -80,6 +82,23 @@ class Transport(TestCase):
                 break
             time.sleep(.02)
         self.assertEqual(self.device.read()["values"],{"nozzle_temper":201.5})
+        tray=dict(id=0,tray_type="PLA",tray_color="112233FF",tag_uid="AC1234EF",tray_weight="750",remain=60)
+        unit=dict(id="1",humidity=3,temp="26.5",tray=[tray])
+        report=dict(print=dict(ams=dict(ams=[unit],tray_now="4")))
+        payload=bytes([0,len(topic)])+topic+json.dumps(report).encode()
+        sock.sendall(bytes([48,len(payload)%128+128,len(payload)//128])+payload)
+        for _ in range(100):
+            values=self.device.read()["values"]
+            if "slots" in values:
+                break
+            time.sleep(.02)
+        self.assertEqual(values["active"],"B1")
+        self.assertEqual(values["units"]["B"],dict(temp=26.5,humidity=3))
+        self.assertNotIn("AC1234EF",str(values))
+        db=connect(":memory:")
+        self.addCleanup(db.close)
+        row=sync(db,self.device)["changes"][0]
+        self.assertEqual((row["action"],row["slot"],row["grams"]),("create","B1",450))
 
 
 if __name__=="__main__":

@@ -1,6 +1,8 @@
 """Offline import of supported 20.0.3 export fields into a new V2 database."""
 import argparse
 import maintenance
+from feeders import fingerprint
+from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -88,6 +90,7 @@ def build(db, data):
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
                       "maintenance_items","maintenance_logs","slots","printers_list","shopping_items","drying_logs","app_name","version","exported_at"}))
     slots = {}
+    locked=set()
     for slot in rows(data, "slots"):
         if slot.get("spool_id") is None:
             continue
@@ -99,6 +102,8 @@ def build(db, data):
         if key in slots:
             raise ValueError("Szpula przypisana do wielu podajników")
         slots[key] = title
+        if slot.get("manual_lock") in (True,1):
+            locked.add(key)
     labels = {}
     originals = {}
     reel_ids = {}
@@ -137,6 +142,7 @@ def build(db, data):
                            memo=reel.get("notes") or "",diameter=reel.get("diameter_mm"),
                            density=reel.get("density_g_cm3"),flow=reel.get("flow_ratio"),
                            pa=reel.get("pa_k"))
+            payload["locked"]=bool(feed and key in locked)
             change(db,"add",payload)
             rid = db.execute("SELECT MAX(id) FROM reels").fetchone()[0]
             reel_ids[key] = rid
@@ -146,6 +152,17 @@ def build(db, data):
             report["archived" if inactive else "active"] += 1
             report["slots"] += int(bool(feed))
     report["missing_links"] += len(slots)
+    fingerprints={k:fingerprint(r.get("tag_uid")) for k,r in originals.items() if r.get("tag_uid")}
+    counts=Counter(fingerprints.values())
+    report.update(locked_slots=db.execute("SELECT COUNT(*) FROM feed_locks").fetchone()[0],
+                  linked_tags=0,skipped_tags=0)
+    with db:
+        for key,digest in fingerprints.items():
+            if not digest or counts[digest]>1:
+                report["skipped_tags"]+=1
+                continue
+            db.execute("INSERT INTO reel_tags VALUES(?,?)",(reel_ids[key],digest))
+            report["linked_tags"]+=1
     printers = {identity(p.get("id")):p.get("name") for p in rows(data,"printers_list")}
     seen = set()
     with db:

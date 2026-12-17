@@ -14,6 +14,9 @@ function render({status,age,values:v}){
   panel.hidden=status==='disabled'
   link.textContent=(statuses[status]??'')+(age==null?'':' · ostatni raport '+age+' s temu')
   readings.replaceChildren()
+  const show=status==='receiving'&&Object.keys(v.slots??{}).length>0
+  document.querySelector('#rfid').hidden=!show
+  if(!show) document.querySelector('#tagOptions').replaceChildren()
   if(status!=='receiving') return
   line('h2',[phases[v.state]??v.state,v.name].filter(Boolean).join(' · '))
   if(v.mc_percent!=null){
@@ -32,6 +35,12 @@ function render({status,age,values:v}){
     if(temp!=null) metrics.push(title+' '+temp+' °C')
   }
   line('p',metrics.join(' · '))
+  for(const [bank,unit] of Object.entries(v.units??{})){
+    const info=['AMS '+bank]
+    if(unit.temp!=null) info.push(unit.temp+' °C')
+    if(unit.humidity!=null) info.push('wilgotność '+unit.humidity+'/5')
+    line('p',info.join(' · '))
+  }
   const slots={...v.slots}
   if(v.external) slots.EXT=v.external
   if(v.active) line('b','Aktywny podajnik · '+v.active)

@@ -6,6 +6,7 @@ on:
       - 'android/**'
       - 'inventory.py'
       - 'maintenance.py'
+      - 'feeders.py'
       - 'workshop.py'
       - 'recovery.py'
       - 'migrate.py'
