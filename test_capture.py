@@ -106,3 +106,59 @@ class Resumption(TestCase):
         self.assertNotIn("state",monitor.read(private=True)["values"])
         monitor.update(dict(print=dict(gcode_state="RUNNING",subtask_id="0")))
         self.assertNotIn("task",monitor.read(private=True)["values"])
+
+    def test_anonymous_job_guard_survives_restart_without_leaking_to_json(self):
+        from recovery import handle, preview_legacy
+        other=self.path.with_name("empty.sqlite")
+        backup=export(self.db)
+        device="test-one"
+        recorder=Recorder(other,device)
+        recorder(dict(state="PREPARE"))
+        recorder(dict(state="RUNNING",layer_num=2))
+        recorder(dict(state="PAUSE"))
+        self.assertFalse(recorder.error)
+        sample='{"spools":[{"id":1,"material":"PLA","remaining_g":500}]}'
+        with closing(connect(other)) as db:
+            self.assertEqual(pending(db),[])
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM lan_inflight").fetchone()[0],1)
+            self.assertNotIn(recorder.fingerprint,export(db))
+            self.assertNotIn(device,export(db))
+            self.assertNotIn("lan_inflight",export(db))
+        Recorder(other,"other-device")(dict(state="IDLE"))
+        again=Recorder(other,device)
+        again(dict(nozzle_temper=48))
+        with closing(connect(other)) as db:
+            view=handle(db,"/preview",backup,Monitor())
+            self.assertTrue(view["blocked"])
+            self.assertIsNone(view["ticket"])
+            self.assertIsNone(preview_legacy(db,sample)["document"])
+            with self.assertRaisesRegex(ValueError,"druku LAN"):
+                recover(db,backup,True)
+            self.assertFalse(snapshot(db)["reels"])
+        again(dict(state="IDLE"))
+        with closing(connect(other)) as db:
+            self.assertTrue(recover(db,backup,True)["restored"])
+            self.assertEqual(snapshot(db),snapshot(self.db))
+
+    def test_all_unconfirmed_devices_must_finish(self):
+        from capture import unconfirmed
+        other=Recorder(self.path,"other-device")
+        self.recorder(dict(state="RUNNING"))
+        other(dict(state="PAUSE"))
+        self.recorder(dict(state="FAILED"))
+        self.assertTrue(unconfirmed(self.db))
+        other(dict(state="FINISH"))
+        self.assertIsNone(unconfirmed(self.db))
+
+    def test_recorder_reconciles_marker_after_event_write_error(self):
+        from unittest.mock import patch
+        from capture import unconfirmed
+        import sqlite3
+        self.recorder(dict(state="IDLE"))
+        with patch("capture.observe",side_effect=sqlite3.OperationalError("test")):
+            self.recorder(self.msg)
+        self.assertTrue(self.recorder.error)
+        self.assertTrue(unconfirmed(self.db))
+        self.recorder(dict(state="IDLE"))
+        self.assertFalse(self.recorder.error)
+        self.assertIsNone(unconfirmed(self.db))

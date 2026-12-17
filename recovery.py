@@ -194,6 +194,9 @@ def recover(db, document, apply=False,monitor=None,ticket=None,replacement=None)
             ready = empty(db)
             target=fingerprint(db)
             current=summary(db)
+            pending=capture.unconfirmed(db)
+            if pending and apply:
+                raise ValueError(pending)
             reason=obstacle(db)
             if blank or source==target:
                 reason="Pusta lub identyczna kopia. Dostępny tylko podgląd."
@@ -215,6 +218,8 @@ def recover(db, document, apply=False,monitor=None,ticket=None,replacement=None)
             with window as guard:
                 if apply:
                     db.commit()
+        if pending:
+            guard=dict(guard,blocked=pending,ticket=None)
         tables = data["tables"]
         return dict(**guard,target=target,source=source,proof=proof(source),current=current,
                     obstacle=reason,details=details,backup=backup,created=data["created"],empty=ready,restored=apply,
@@ -265,7 +270,7 @@ def handle(db, action, body,monitor=None,ticket=None):
         return recover(db,document,True,monitor,ticket,request)
     if action in ("/preview","/recover"):
         result=recover(db,body,action=="/recover",monitor,ticket)
-        if monitor is None and action=="/preview":
+        if monitor is None and action=="/preview" and not result.get("blocked"):
             result["ticket"]=proof("local:"+body)
         return result
     raise ValueError("Nieznana operacja")

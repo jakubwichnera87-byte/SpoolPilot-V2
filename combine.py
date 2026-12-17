@@ -1,5 +1,6 @@
 """Consolidate two local entries for a single physical reel."""
 import sqlite3
+import capture
 
 from inventory import get_reel, number, snapshot, store_details, weigh
 
@@ -49,6 +50,9 @@ def review(db, data, apply, monitor=None):
 
 
 def validate(db,a,b):
+    pending=capture.unconfirmed(db)
+    if pending:
+        raise ValueError(pending)
     ids=(a["id"],b["id"])
     if a["archived"] or b["archived"]:
         raise ValueError("Najpierw przywróć wpisy z archiwum.")

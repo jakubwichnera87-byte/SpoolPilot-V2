@@ -79,6 +79,14 @@ class Combine(TestCase):
         with self.assertRaises(ValueError):
             self.apply(token)
 
+    def test_stale_preview_cannot_bypass_anonymous_print_guard(self):
+        token=self.preview()["token"]
+        with self.db:
+            self.db.execute("INSERT INTO lan_inflight VALUES(?)",("x"*64,))
+        with self.assertRaisesRegex(ValueError,"druku LAN"):
+            self.apply(token)
+        self.assertEqual(len(snapshot(self.db)["reels"]),2)
+
     def test_conflicts(self):
         db=self.db
         with db:

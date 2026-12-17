@@ -6,6 +6,8 @@ import sqlite3
 
 TABLES=("runs","feed_events")
 SCHEMA="""
+-- Local guard only. Keep device fingerprints out of portable JSON backups.
+CREATE TABLE IF NOT EXISTS lan_inflight(device TEXT PRIMARY KEY NOT NULL);
 CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY, identity TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
   phase TEXT NOT NULL, layer INTEGER NOT NULL, layers INTEGER NOT NULL,
@@ -80,21 +82,46 @@ def observe(db,device,report):
                        revision=revision+1 WHERE id=?""",(*values,row["id"]))
 
 
+def unconfirmed(db):
+    if db.execute("SELECT 1 FROM lan_inflight LIMIT 1").fetchone():
+        return "Brak potwierdzenia zakończenia druku LAN. Połącz ponownie tę samą drukarkę i poczekaj na jej stan."
+
+
 class Recorder:
     def __init__(self,path,device):
         self.path=path
         self.device=device
         self.error=False
+        self.fingerprint=sha256(device.encode()).hexdigest()
+        self.last_open=None
 
     def __call__(self,report):
-        if not report.get("task") or report.get("state") not in ACTIVE+FINAL:
+        phase=report.get("state")
+        if phase not in ACTIVE+FINAL+("PREPARE","IDLE"):
+            return
+        opened=phase in ACTIVE+("PREPARE",)
+        record=report.get("task") and phase in ACTIVE+FINAL
+        if opened==self.last_open and not record:
             return
         from inventory import connect
         try:
             with closing(connect(self.path)) as db:
-                observe(db,self.device,report)
+                # The guard covers prints without a stable ID as well. Write it
+                # before the first event and remove only after a successful end.
+                if opened and self.last_open is not True:
+                    with db:
+                        db.execute("INSERT OR IGNORE INTO lan_inflight VALUES(?)",(self.fingerprint,))
+                if record:
+                    observe(db,self.device,report)
+                if not opened and self.last_open is not False:
+                    with db:
+                        db.execute("DELETE FROM lan_inflight WHERE device=?",(self.fingerprint,))
+                self.last_open=opened
             self.error=False
         except (sqlite3.Error,UnicodeError):
+            # Reconcile the marker on the next state, even if an event failed
+            # after writing the marker but before the in-memory state changed.
+            self.last_open=None
             self.error=True
 
 
