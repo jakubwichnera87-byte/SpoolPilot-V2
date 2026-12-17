@@ -42,10 +42,32 @@ class ReadOnly(TestCase):
                 limited=json.loads(remote(tmp,"pair",server.access.invite()))
                 self.assertIsNone(limited["printer"])
                 self.assertNotIn("match",json.loads((root/"phone-session").read_text())["printer"] or {})
+                from android.src.main.python import phone as client, mobile
+                from capture import identity
+                with patch.object(client,"fetch",side_effect=AssertionError("scope")):
+                    self.assertFalse(client._fetch_plan(root,identity("DEVICE123","11223344")))
+                with monitor.lock:
+                    plan=monitor.file_info
+                    monitor.file_info=None
                 online=json.loads(remote(tmp,"pair",server.access.invite(telemetry=True)))
                 self.assertNotIn("match",online["printer"])
                 self.assertNotIn("11223344",str(online))
-                self.assertEqual(online["printer"]["values"]["forecast"]["after"],728.13)
+                self.assertNotIn("forecast",online["printer"]["values"])
+                original=json.loads((root/"phone-session").read_text())
+                with monitor.lock:
+                    monitor.file_info=plan
+                self.assertFalse(client._fetch_plan(root,identity("OTHER","11223344")))
+                self.assertEqual(original,json.loads((root/"phone-session").read_text()))
+                with patch.object(mobile,"_recorder",Recorder(handset,"DEVICE123")),patch.object(mobile,"_monitor",monitor):
+                    mobile.widget()
+                    self.assertTrue(client._background_lock.acquire(timeout=4))
+                    client._background_lock.release()
+                    self.assertEqual(json.loads(mobile.readings())["values"]["pairedPlan"],dict(slot="A2",after=728.13))
+                    self.assertIsNone(client.saved_plan(root,identity("DEVICE123","11223344"),"A3"))
+                cached=json.loads((root/"phone-session").read_text())
+                self.assertEqual(cached["printer"]["values"]["forecast"]["after"],728.13)
+                self.assertEqual(cached["reels"],original["reels"])
+                self.assertEqual(cached["receivedMs"],original["receivedMs"])
                 self.assertNotIn("DEVICE123",(root/"phone-session").read_text())
                 self.assertNotIn("match",server.readings())
             finally:

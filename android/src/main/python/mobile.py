@@ -1,6 +1,12 @@
 """Private in-process API. The WebView never receives the database path."""
 from contextlib import closing
 import json
+from pathlib import Path
+from capture import identity
+if __package__:
+    from . import phone
+else:
+    import phone
 import sqlite3
 import stations
 import feeders
@@ -76,14 +82,8 @@ def configure_alerts(enabled):
 
 
 def _paired_estimate(recorder,task):
-    from pathlib import Path
-    from capture import identity
-    if __package__:
-        from .phone import finished_projection
-    else:
-        from phone import finished_projection
     if recorder and task:
-        return finished_projection(Path(recorder.path).parent,identity(recorder.device,task))
+        return phone.finished_projection(Path(recorder.path).parent,identity(recorder.device,task))
 
 
 def notification():
@@ -129,22 +129,38 @@ def files(body):
     return printer_files.request(_files,body)
 
 
+def live_report(background=False):
+    current=_recorder
+    report=lan.local_readings(_monitor,current)
+    values=report["values"]
+    phase=values.get("state")
+    if current and phase in ("RUNNING","PAUSE","FINISH"):
+        sample=_monitor.read(private=True)
+        task=sample["values"].get("task")
+        if task and sample["time"]==report["time"] and sample["values"].get("state")==phase:
+            folder=Path(current.path).parent
+            expected=identity(current.device,task)
+            if phase=="FINISH":
+                forecast=phone.finished_projection(folder,expected)
+                if forecast:
+                    values["forecast"]=dict(forecast,cached=True)
+            elif not sample["values"].get("omitted"):
+                if background:
+                    phone.request_plan(folder,expected)
+                elif cached:=phone.saved_plan(folder,expected,values.get("active")):
+                    values["pairedPlan"]=cached
+    return report
+
+
 def readings(path=None):
     import printer_profile
-    return json.dumps(dict(lan.local_readings(_monitor,_recorder),captureError=bool(_recorder and _recorder.error),
+    return json.dumps(dict(live_report(),captureError=bool(_recorder and _recorder.error),
                        saved=bool(path and printer_profile.location(path).is_file()),saveError=getattr(_monitor,"save_error",False)))
 
 
 def widget():
-    report=lan.local_readings(_monitor,_recorder)
+    report=live_report(background=True)
     values=report["values"]
-    current=_recorder
-    if values.get("state")=="FINISH" and current:
-        sample=_monitor.read(private=True)
-        if sample["time"]==report["time"] and sample["values"].get("state")=="FINISH":
-            forecast=_paired_estimate(current,sample["values"].get("task"))
-            if forecast:
-                values["forecast"]=dict(forecast,cached=True)
     values.pop("name",None)
     return json.dumps(dict(status=report["status"],values=values,time=report["time"],
                            etaMs=report["etaMs"],lan=report["source"]=="lan",cloud=report["source"]=="cloud"))

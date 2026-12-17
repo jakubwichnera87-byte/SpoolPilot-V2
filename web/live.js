@@ -59,13 +59,18 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,so
     if(plan.skipped) line('p','Pominięto obiekty. Plan całej płyty wymaga korekty.')
     else if(plan.grams&&!v.forecast) line('p','Sprawdź podział na szpule w Historii.')
   }
+  if(v.pairedPlan){
+    const paired=v.pairedPlan
+    line('p','Plan z serwera zapisany na telefonie · '+paired.slot+
+      (paired.after>=0?' · po wydruku około '+mass(paired.after):' · niedobór '+mass(-paired.after)))
+  }
   if(v.forecast){
     const f=v.forecast
     const warnings={slot:'Aktywny podajnik różni się od planu.',material:'Materiał szpuli nie zgadza się z planem.',
       verify:'Sprawdź przypisanie szpuli, zmiany podajników i ważenia.'}
     if(f.reason) line('b',warnings[f.reason])
     else{
-      line('b',f.slot+' · SP-'+f.reel+' · w magazynie '+mass(f.before)+
+      line('b',(f.cached?'Według planu z serwera · ':'')+f.slot+' · SP-'+f.reel+(f.cached?' · przed drukiem ':' · w magazynie ')+mass(f.before)+
         (f.after<0?' · zabraknie około '+mass(-f.after):' · po wydruku około '+mass(f.after)))
       if(f.after>=0&&f.after<=5) line('p','Zapas do 5 g. Sprawdź szpulę.')
     }

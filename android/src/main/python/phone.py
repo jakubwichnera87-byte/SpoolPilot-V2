@@ -13,6 +13,7 @@ import sqlite3
 from contextlib import closing
 import ssl
 import time
+from threading import Lock, Thread
 
 LINK = re.compile(r"spoolpilot://([0-9.]{7,15}):([0-9]{1,5})/([a-f0-9]{64})/([A-Za-z0-9_-]{43})")
 
@@ -109,7 +110,8 @@ def cached_result(directory,printer,expected=None):
         key=LINK.fullmatch(state["session"])[4].encode()
         if expected and not hmac.compare_digest(digest,hmac.new(key,expected.encode(),hashlib.sha256).hexdigest()):
             return
-        if not 0<=clock_ms()-state["receivedMs"]<=7*86400000:
+        stamp=printer.get("receivedMs",state["receivedMs"])
+        if not 0<=clock_ms()-stamp<=7*86400000:
             return "review"
         estimate=printer["values"]["forecast"]
         if any(row.get("id")==estimate["reel"] and "gross" in row for row in state["pending"].values()):
@@ -188,8 +190,92 @@ def send_pending(path, state):
     return summary
 
 
+_session_lock=Lock()
+_background_lock=Lock()
+_last_lookup=None
+_next_lookup=0
+_attempts=0
+
+
+def _matches(printer,key,expected):
+    return (isinstance(printer,dict) and isinstance(printer.get("match"),str)
+            and hmac.compare_digest(printer["match"],hmac.new(key,expected.encode(),hashlib.sha256).hexdigest()))
+
+
+def saved_plan(directory,expected,slot):
+    """Match the cached task locally, without reading pairing credentials into the UI."""
+    path=Path(directory)/"phone-session"
+    try:
+        state=json.loads(path.read_bytes())
+        key=LINK.fullmatch(state["session"])[4].encode()
+        printer=state["printer"]
+        if not _matches(printer,key,expected):
+            return
+        stamp=printer.get("receivedMs",state["receivedMs"])
+        if not 0<=clock_ms()-stamp<=7*86400000:
+            return
+        estimate=printer["values"]["forecast"]
+        if slot==estimate["slot"] and not any("gross" in row and row.get("id")==estimate["reel"]
+                                                for row in state.get("pending",{}).values()):
+            return dict(slot=slot,after=estimate["after"])
+    except NETWORK_ERRORS:
+        return
+
+
+def _fetch_plan(directory,expected):
+    """Only copy a forecast for the observed task. No outbox writes or network sync."""
+    path=Path(directory)/"phone-session"
+    try:
+        # Atomic file replacement means the background read never sees a partial save.
+        original=path.read_bytes()
+        state=json.loads(original)
+        if not isinstance(state.get("printer"),dict) or state.get("pending"):
+            return False
+        session=state["session"]
+        key=LINK.fullmatch(session)[4].encode()
+        if _matches(state["printer"],key,expected):
+            return True
+        fresh=inventory(session)
+        if state.get("database")!=fresh.get("database") or not _matches(fresh.get("printer"),key,expected):
+            return False
+        with _session_lock:
+            if original!=path.read_bytes():
+                return False
+            state["printer"]=dict(fresh["printer"],receivedMs=fresh["receivedMs"])
+            persist(path,state)
+            return True
+    except NETWORK_ERRORS:
+        return False
+
+
+def request_plan(directory,expected):
+    """Called from foreground-service ticks, never wait on a PC in the widget thread."""
+    global _last_lookup,_next_lookup,_attempts
+    if not expected or not _background_lock.acquire(blocking=False):
+        return
+    if _last_lookup!=(directory,expected):
+        _last_lookup=(directory,expected)
+        _next_lookup=_attempts=0
+    if time.monotonic()<_next_lookup or _attempts>=6:
+        _background_lock.release()
+        return
+    _attempts+=1
+    _next_lookup=time.monotonic()+(15,30,60,120,240,480)[_attempts-1]
+
+    def read():
+        global _attempts
+        try:
+            if _fetch_plan(directory,expected):
+                _attempts=6
+        finally:
+            _background_lock.release()
+
+    Thread(target=read,daemon=True,name="phone-plan").start()
+
+
 def remote(directory,action,link):
-    data=json.loads(_remote(directory,action,link))
+    with _session_lock:
+        data=json.loads(_remote(directory,action,link))
     printer=data.get("printer")
     if printer and "match" in printer:
         if data.get("cached"):
