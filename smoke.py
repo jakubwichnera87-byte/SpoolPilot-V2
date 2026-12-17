@@ -9,7 +9,16 @@ from playwright.sync_api import sync_playwright
 import server
 from test_slices import project
 
-with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler) as http, sync_playwright() as pw:
+class StartupHandler(server.Handler):
+    def do_GET(self):
+        if self.path=="/telemetry" and not self.server.first_poll:
+            self.server.first_poll=True
+            return self.reply({"error":"monitor starting"},status=503)
+        super().do_GET()
+
+
+with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),StartupHandler) as http, sync_playwright() as pw:
+    http.first_poll=False
     server.DB = tmp+'/test.sqlite'
     with closing(server.connect(server.DB)):
         pass
@@ -20,12 +29,18 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.set_default_timeout(10000)
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
-    # Simulate a first-poll network failure before the LAN panel has appeared.
-    p.route("**/telemetry",lambda route:route.abort(),times=1)
+    # Exercise the actual HTTP poller. Inject one transient status without
+    # intercepting the browser's network stack or delaying unrelated requests.
+    def telemetry(status):
+        return lambda response: response.url.endswith("/telemetry") and response.status==status
+    p.on("requestfailed",lambda req: print("Failed request",req.url,req.failure,flush=True))
     server.monitor.update({"print":{"gcode_state":"RUNNING","mc_percent":46,
                            "bed_temper":62,"ams":{"tray_now":"254"}}})
-    p.goto(f'http://127.0.0.1:{http.server_port}')
-    p.get_by_text('Aktywny podajnik · EXT').wait_for(timeout=12000)
+    with p.expect_response(telemetry(200),timeout=25000) as retried:
+        with p.expect_response(telemetry(503),timeout=15000):
+            p.goto(f'http://127.0.0.1:{http.server_port}')
+    assert retried.value.json()["values"]["active"]=="EXT"
+    p.get_by_text('Aktywny podajnik · EXT').wait_for()
     p.get_by_text('Stół 62 °C').wait_for()
     assert p.locator('#live progress').get_attribute('value')=='46'
     server.monitor.connection('offline')
