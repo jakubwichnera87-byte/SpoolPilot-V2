@@ -816,6 +816,9 @@ G1 E400"""
     edit(peer,'memo','Nowsza')
     submit_text(peer,'memo')
     p.click('#useMine')
+    assert p.input_value('dialog [name=memo]')=='Druga'
+    assert 'Sprawdź formularz' in p.inner_text('#warning')
+    p.click('form .accent')
     p.locator('#conflictValues').filter(has_text='Nowsza').wait_for()
     p.click('#useServer')
     assert p.input_value('dialog [name=memo]')=='Nowsza'
@@ -825,10 +828,30 @@ G1 E400"""
     p.click('form .accent')
     p.locator('#conflictValues').filter(has_text='Konflikt').wait_for()
     p.click('#useMine')
+    submit_text(p,'memo')
+    peer.reload()
+    edit(peer,'price','61.40')
+    assert peer.input_value('dialog [name=memo]')=='Ostateczna'
+    edit(p,'price','87.75')
+    p.fill('dialog [name=diameter]','1.75')
+    peer.fill('dialog [name=density]','1.24')
+    peer.click('form .accent')
+    peer.wait_for_selector('dialog[open]',state='hidden')
+    p.click('form .accent')
+    p.locator('#conflictValues').filter(has_text='61.4').wait_for()
+    p.click('#useMine')
+    assert p.input_value('dialog [name=density]')=='1.24'
+    assert p.input_value('dialog [name=diameter]')=='1.75'
+    assert p.input_value('dialog [name=price]')=='87.75'
+    with p.expect_request(lambda r:r.url.endswith('/edit')) as req:
+        p.click('form .accent')
+    assert set(req.value.post_data_json['patch'])=={'price','diameter'}
     p.wait_for_selector('dialog[open]',state='hidden')
     peer.reload()
     edit(peer,'name','Test 2')
-    assert peer.input_value('dialog [name=memo]')=='Ostateczna'
+    assert peer.input_value('dialog [name=density]')=='1.24'
+    assert peer.input_value('dialog [name=diameter]')=='1.75'
+    assert peer.input_value('dialog [name=price]')=='87.75'
     peer.close()
     assert not errors, errors
     browser.close()

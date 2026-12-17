@@ -11,7 +11,7 @@ from threading import RLock, Thread
 from time import monotonic, time_ns
 from datetime import datetime, timezone, timedelta
 
-from inventory import EditConflict, connect, field, update_text_fields, weigh
+from inventory import EditConflict, connect, field, update_profile_fields, weigh
 
 
 def prepare(db):
@@ -106,7 +106,7 @@ def apply_change(db,data,kind):
             weigh(db,current,data,measured)
         else:
             try:
-                update_text_fields(db,dict(id=rid,patch={kind:dict(before=before,after=after)}))
+                update_profile_fields(db,dict(id=rid,patch={kind:dict(before=before,after=after)}))
             except EditConflict:
                 return "conflict"
         db.execute("INSERT INTO mobile_operations VALUES(?,?)",(operation,digest))

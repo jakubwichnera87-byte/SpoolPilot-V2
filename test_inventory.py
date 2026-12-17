@@ -25,6 +25,40 @@ class Inventory(TestCase):
             patch(name=dict(before="A",after="B"),memo=dict(before="",after="Inna"))
         self.assertEqual(snapshot(self.db)["reels"],[item])
 
+    def test_partial_profile_units_conflict_and_clear(self):
+        def patch(**fields):
+            changes={k:dict(before=a,after=b) for k,(a,b) in fields.items()}
+            change(self.db,"edit",dict(id=1,patch=changes))
+        def read():
+            return snapshot(self.db)["reels"][0]
+        patch(density=("",1.24),color=("#000000","#FFEEDD"),flow=("",0.984567))
+        patch(diameter=(None,1.75),pa=("",0),nominal=("",721.25),
+              material=("PLA","PETG"),subtype=("","HF"),price=("80.00","88.15"))
+        stored=read()
+        self.assertEqual((stored["density"],stored["diameter"],stored["pa"],stored["flow"]),
+                         (1.24,1.75,0,0.984567))
+        self.assertEqual((stored["nominal"],stored["material"],stored["subtype"],stored["price"]),
+                         (721.25,"PETG","HF",8815))
+        patch(price=(80,88.15),color=("#000000","#Ffeedd"))
+        self.assertEqual(stored,read())
+        with self.assertRaisesRegex(ValueError,"Konflikt"):
+            patch(memo=("","New"),density=(1.24,1.05),flow=("",1.01))
+        self.assertEqual(stored,read())
+        patch(pa=("0",""),flow=("0.984567",""),color=("#Ffeedd","#123456"),diameter=(1.75,""))
+        row=read()
+        self.assertEqual((row["pa"],row["flow"],row["diameter"],row["density"]),(None,None,None,1.24))
+        self.assertEqual(row["color"],"#123456")
+
+    def test_bad_partial_profile_never_changes_other_fields(self):
+        original=snapshot(self.db)
+        for key,before,after in [("flow","",0),("diameter","",31),("density","",1.00001),
+                                 ("price",80,"11.001"),("color","#000000","blue"),
+                                 ("subtype","","X"*65),("material","PLA"," ")]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                change(self.db,"edit",dict(id=1,patch={"shelf":dict(before="",after="R"),
+                                                      key:dict(before=before,after=after)}))
+            self.assertEqual(original,snapshot(self.db))
+
     def test_partial_edit_rejects_archive_invalid_and_missing_fields(self):
         for patch in [{}, {"grams":dict(before=608,after=10)}, {"memo":{"before":""}},
                       {"name":dict(before="A",after=" ")}, {"shelf":"B2"}]:

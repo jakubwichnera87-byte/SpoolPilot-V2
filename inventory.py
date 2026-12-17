@@ -97,13 +97,11 @@ def store_details(db, rid, data):
         return
     row = db.execute("SELECT * FROM material_details WHERE reel_id=?", (rid,)).fetchone()
     values = []
-    for key,scale in PROFILE_SCALES.items():
+    for key in PROFILE_SCALES:
         if key not in data:
             value = row[key] if row else None
-        elif data[key] in ("",None):
-            value = None
         else:
-            value = number(data,key,scale,int(key=="flow"),1000000000 if key=="nominal" else 10000000)
+            value = profile_value(data,key)
         values.append(value)
     for key,limit in (("barcode",80),("memo",1000)):
         values.append(row[key] if row and key not in data else field(data,key,False,limit))
@@ -436,38 +434,76 @@ class EditConflict(ValueError):
     """The same field was modified by a different client."""
 
 
-def update_text_fields(db, data):
+def profile_value(data, key):
+    """Compare form inputs in the same integer units as their SQLite columns."""
+    if key == "price":
+        return number(data,key,100)
+    if key in PROFILE_SCALES or key in ("diameter","density"):
+        if data.get(key) in ("",None):
+            return None
+        if key in ("diameter","density"):
+            return number(data,key,1000,1,30000)
+        return number(data,key,PROFILE_SCALES[key],int(key=="flow"),
+                      1000000000 if key=="nominal" else 10000000)
+    value = field(data,key,key in ("name","material","color"),{"memo":1000,"subtype":64}.get(key,80))
+    if key=="color":
+        if not re.fullmatch(r"#[a-fA-F0-9]{6}",value):
+            raise ValueError("Nieprawidłowy kolor")
+        value=value.lower()
+    return value
+
+
+def store_profile(db,rid,data):
+    store_details(db,rid,data)
+    if "subtype" in data:
+        subtype=profile_value(data,"subtype")
+        db.execute("DELETE FROM variants WHERE reel_id=?",(rid,))
+        if subtype:
+            db.execute("INSERT INTO variants VALUES(?,?)",(rid,subtype))
+    if "diameter" in data or "density" in data:
+        previous=db.execute("SELECT * FROM profiles WHERE reel_id=?",(rid,)).fetchone()
+        values=[profile_value(data,k) if k in data else (previous[k] if previous else None)
+                for k in ("diameter","density")]
+        db.execute("""INSERT INTO profiles(reel_id,diameter,density) VALUES(?,?,?)
+                      ON CONFLICT(reel_id) DO UPDATE SET
+                      diameter=excluded.diameter,density=excluded.density""",(rid,*values))
+
+
+def update_profile_fields(db, data):
     """Compare only edited fields under the same lock as the write."""
     changes = data["patch"]
-    allowed = {"name", "shelf", "memo", "barcode"}
+    allowed = {"name","shelf","memo","barcode","color","material","subtype",
+               "price","diameter","density",*PROFILE_SCALES}
     if not isinstance(changes, dict) or not changes or changes.keys() - allowed:
         raise ValueError("Niepoprawna lista zmian szpuli")
     rid = number(data, "id")
-    item = db.execute("""SELECT r.name,r.shelf,coalesce(d.memo,'') AS memo,
-                         coalesce(d.barcode,'') AS barcode FROM reels r
-                         LEFT JOIN material_details d ON d.reel_id=r.id
+    item = db.execute("""SELECT r.name,r.shelf,r.price,r.material,lower(r.color) AS color,
+                         coalesce(d.memo,'') AS memo,coalesce(d.barcode,'') AS barcode,
+                         coalesce(v.subtype,'') AS subtype,p.diameter,p.density,d.nominal,d.flow,d.pa
+                         FROM reels r LEFT JOIN material_details d ON d.reel_id=r.id
+                         LEFT JOIN variants v ON v.reel_id=r.id LEFT JOIN profiles p ON p.reel_id=r.id
                          WHERE r.id=? AND NOT EXISTS (SELECT 1 FROM archive WHERE reel_id=r.id)""",
                       (rid,)).fetchone()
     if not item:
         raise ValueError("Brak aktywnej szpuli")
     updates = {}
     for key, pair in changes.items():
-        if not isinstance(pair,dict) or not isinstance(pair.get("before"),str) or "after" not in pair:
+        if not isinstance(pair,dict) or set(pair)!={"before","after"}:
             raise ValueError("Niepełna zmiana szpuli")
-        value = field(pair,"after",key=="name",1000 if key=="memo" else 80)
+        before=profile_value({key:pair["before"]},key)
+        value=profile_value({key:pair["after"]},key)
         if item[key] == value:
             continue
-        if item[key] != pair["before"]:
+        if item[key] != before:
             raise EditConflict("Konflikt edycji szpuli")
         updates[key] = value
     if updates:
-        store_details(db, rid, updates)
-        if "name" in updates:
-            db.execute("UPDATE reels SET name=?,shelf=?,version=version+1 WHERE id=?",
-                       (updates["name"],updates.get("shelf",item["shelf"]),rid))
-        else:
-            db.execute("UPDATE reels SET shelf=?,version=version+1 WHERE id=?",
-                       (updates.get("shelf",item["shelf"]),rid))
+        store_profile(db,rid,{k:changes[k]["after"] for k in updates})
+        # The scale guard observes identity, material and price updates, not metadata.
+        columns = [k for k in ("name","material","color","price","shelf") if k in updates]
+        assignments = "".join(f"{key}=?," for key in columns)
+        db.execute(f"UPDATE reels SET {assignments}version=version+1 WHERE id=?",
+                   [updates[key] for key in columns]+[rid])
 
 
 def change(db, action, data):
@@ -488,7 +524,7 @@ def change(db, action, data):
         if action == "correct":
             return correct_job(db, data)
         if action == "edit" and "patch" in data:
-            return update_text_fields(db, data)
+            return update_profile_fields(db, data)
         if action != "add":
             item = get_reel(db, data)
         if action == "weigh":
@@ -525,29 +561,13 @@ def change(db, action, data):
                 reel_id = added.lastrowid if action == "add" else item["id"]
                 if data.get("weighed") is True or (action=="edit" and fields[5]!=item["grams"]):
                     mark_measurement(db,reel_id,fields[5])
-                store_details(db,reel_id,data)
-                if "subtype" in data:
-                    subtype=field(data,"subtype",False,64)
-                    db.execute("DELETE FROM variants WHERE reel_id=?",(reel_id,))
-                    if subtype:
-                        db.execute("INSERT INTO variants VALUES(?,?)",(reel_id,subtype))
+                store_profile(db,reel_id,data)
                 if not slot or data.get("locked") is False:
                     db.execute("DELETE FROM feed_locks WHERE reel_id=?",(reel_id,))
                 elif data.get("locked") is True:
                     db.execute("INSERT OR IGNORE INTO feed_locks VALUES(?)",(reel_id,))
                 if data.get("forgetTag") is True:
                     db.execute("DELETE FROM reel_tags WHERE reel_id=?",(reel_id,))
-                if "diameter" in data or "density" in data:
-                    values = []
-                    for key in ("diameter","density"):
-                        value = None if data.get(key) in ("",None) else number(data,key,1000,1)
-                        if value and value>30000:
-                            raise ValueError(f"Sprawdź wartość {key}")
-                        values.append(value)
-                    db.execute("""INSERT INTO profiles(reel_id,diameter,density) VALUES(?,?,?)
-                                  ON CONFLICT(reel_id) DO UPDATE SET
-                                  diameter=excluded.diameter,density=excluded.density""",
-                               (reel_id,*values))
             except sqlite3.IntegrityError:
                 raise ValueError("Slot jest zajęty. Zwolnij go na poprzedniej szpuli.")
         elif action == "delete":

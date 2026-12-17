@@ -664,18 +664,29 @@ fields.slot.onchange=()=>{
   if(fields.locked.disabled) fields.locked.checked=false
 }
 let editBase,originalForm
-const textLabels={name:'Nazwa',shelf:'Lokalizacja',memo:'Notatka',barcode:'EAN'}
-function changedText(data){
+const profileLabels={name:'Nazwa',shelf:'Lokalizacja',memo:'Notatka',barcode:'EAN',
+  price:'Cena za kg (zł)',color:'Kolor',material:'Materiał',subtype:'Wariant',
+  diameter:'Średnica (mm)',density:'Gęstość (g/cm³)',nominal:'Netto z etykiety (g)',
+  flow:'Flow Ratio',pa:'PA K'}
+function displayValue(reel,key){
+  return key==='price'?String(reel.price/100):String(reel[key]??'')
+}
+function comparableValue(key,value){
+  if(key==='color') return value.toLowerCase()
+  if(fields[key].type==='number'&&value!=='') return String(Number(value))
+  return value.trim()
+}
+function changedProfile(data){
   if(data.weighed||data.forgetTag||data.locked!==Boolean(editBase.locked)) return
   const patch={}
   for(const [key,value] of Object.entries(Object.fromEntries(new FormData(form)))){
     if(value===originalForm[key]) continue
-    if(!Object.hasOwn(textLabels,key)) return
-    patch[key]={before:editBase[key]??'',after:value}
+    if(!Object.hasOwn(profileLabels,key)) return
+    patch[key]={before:displayValue(editBase,key),after:value}
   }
-  if(Object.keys(patch).length) return {id:data.id,patch}
+  return {id:data.id,patch}
 }
-async function resolveTextConflict(payload,editor){
+async function resolveProfileConflict(payload,editor){
   const response=await api('/state')
   if(!response.ok) throw Error('Nie można pobrać zmian.')
   const state=await response.json()
@@ -683,21 +694,27 @@ async function resolveTextConflict(payload,editor){
   if(state.epoch!==window.databaseEpoch) throw Error('Baza została zastąpiona. Odśwież stronę.')
   const latest=state.reels.find(r=>r.id===payload.id&&!r.archived)
   if(!latest) throw Error('Brak aktywnej szpuli.')
-  if(Object.entries(payload.patch).some(([key,pair])=>fields[key].value!==pair.after))
+  if(JSON.stringify(payload)!==JSON.stringify(changedProfile({
+    id:editor.id,weighed:$('#gross').value!==''||$('#weighed').checked,
+    forgetTag:fields.forgetTag.checked,locked:fields.locked.checked
+  })))
     throw Error('Szkic zmienił się podczas porównywania. Zapisz ponownie.')
   const area=$('#conflictValues')
   area.replaceChildren()
   for(const [key,pair] of Object.entries(payload.patch)){
-    const value=latest[key]??''
-    if(value===pair.before||value===pair.after.trim()) continue
-    area.append(node('strong',textLabels[key]),node('p','Serwer · '+(value||'—')),
+    const value=displayValue(latest,key)
+    const actual=comparableValue(key,value)
+    if(actual===comparableValue(key,pair.before)||actual===comparableValue(key,pair.after)) continue
+    area.append(node('strong',profileLabels[key]),node('p','Serwer · '+(value||'—')),
       node('p','Twój szkic · '+(pair.after||'—')))
   }
   if(!area.childElementCount) throw Error('Stan ponownie się zmienił. Spróbuj zapisać jeszcze raz.')
   $('#useServer').onclick=()=>openForm('edit',latest)
   $('#useMine').onclick=()=>{
-    for(const key of Object.keys(payload.patch)) editBase[key]=latest[key]
-    save('edit')
+    openForm('edit',latest)
+    for(const [key,pair] of Object.entries(payload.patch)) fields[key].value=pair.after
+    $('#warning').textContent='Przywrócono szkic na aktualnych danych. Sprawdź formularz i wybierz Zapisz.'
+    modal.scrollTop=0
   }
   $('#warning').textContent='Ktoś zmienił te same pola. Wybierz wersję.'
   $('#editConflict').hidden=false
@@ -722,12 +739,16 @@ async function save(mode){
           data.usage.push({id:input.dataset.id,grams:input.value,[mode==='correct'?'revision':'version']:input.dataset.version})
       }
     }
-    const payload=(mode==='edit'&&changedText(data))||data
+    const payload=(mode==='edit'&&changedProfile(data))||data
+    if(payload.patch&&!Object.keys(payload.patch).length){
+      modal.close()
+      return refresh()
+    }
     const response=await api('/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     if(!response.ok){
       const {error}=await response.json()
       if(payload.patch&&error==='Konflikt edycji szpuli'){
-        await resolveTextConflict(payload,editor)
+        await resolveProfileConflict(payload,editor)
         return
       }
       throw Error(error)
