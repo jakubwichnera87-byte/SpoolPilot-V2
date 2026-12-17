@@ -36,7 +36,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     def telemetry(status):
         return lambda response: response.url.endswith("/telemetry") and response.status==status
     p.on("requestfailed",lambda req: print("Failed request",req.url,req.failure,flush=True))
-    server.monitor.update({"print":{"gcode_state":"RUNNING","mc_percent":46,
+    server.monitor.update({"print":{"gcode_state":"RUNNING","mc_percent":46,"mc_remaining_time":1500,
                            "bed_temper":62,"ams":{"tray_now":"254"}}})
     with p.expect_response(telemetry(200),timeout=25000) as retried:
         with p.expect_response(telemetry(503),timeout=15000):
@@ -44,7 +44,12 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     assert retried.value.json()["values"]["active"]=="EXT"
     p.get_by_text('Aktywny podajnik · EXT').wait_for()
     p.get_by_text('Stół 62 °C').wait_for()
+    p.get_by_text(re.compile(r'Pozostało 1500 min · Koniec ok\. \d{2}\.\d{2}.*\d{2}:\d{2}')).wait_for()
     assert p.locator('#live progress').get_attribute('value')=='46'
+    server.monitor.update({"print":{"gcode_state":"PAUSE"}})
+    p.reload()
+    p.get_by_text('Pauza',exact=True).wait_for()
+    assert 'Koniec ok.' not in p.locator('#readings').inner_text()
     server.monitor.connection('offline')
     p.reload()
     p.get_by_text('Brak połączenia',exact=False).wait_for()

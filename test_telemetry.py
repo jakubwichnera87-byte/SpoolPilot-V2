@@ -1,4 +1,5 @@
 from unittest import TestCase
+from unittest.mock import patch
 from telemetry import Monitor
 
 
@@ -26,6 +27,54 @@ class Reports(TestCase):
         self.send(mc_percent=False,bed_temper="NaN",ams={},nozzle_temper=None)
         self.assertIsNone(self.monitor.read()["age"])
         self.assertEqual(self.send(mc_percent="0")["mc_percent"],0)
+
+    def test_job_metadata_and_command_echo_do_not_refresh_or_finish_print(self):
+        self.assertFalse(self.monitor.update({"print":{"subtask_id":"a"}}))
+        self.assertEqual(self.monitor.read()["status"],"waiting")
+        self.assertEqual(self.monitor.read()["time"],0)
+        self.send(command="push_status",gcode_state="RUNNING",layer_num=7,subtask_id="a")
+        before=self.monitor.read()
+        self.now=26
+        for reply in (dict(subtask_id="a",subtask_name="echo"),
+                      dict(command="stop",subtask_id="0",result="success",gcode_state="IDLE"),
+                      dict(result="success",subtask_id="b",mc_percent=100),
+                      dict(command="get_version",subtask_id="b")):
+            self.assertFalse(self.monitor.update({"print":reply}))
+        self.assertEqual(self.monitor.read(),dict(before,age=26))
+        self.assertEqual(self.monitor.read(private=True)["values"]["task"],"a")
+        self.now=30
+        self.send(command="push_status",subtask_id="a")
+        self.assertEqual(self.monitor.read()["status"],"stale")
+        self.assertTrue(self.monitor.needs_full_report())
+        self.assertTrue(self.monitor.read()["unconfirmedPrint"])
+
+    def test_identity_change_clears_job_fields_without_synthetic_progress(self):
+        self.send(gcode_state="RUNNING",subtask_id="a",layer_num=3,subtask_name="A",
+                  mc_remaining_time=8,mc_percent=15,ams=dict(tray_now="1"),bed_temper=45)
+        self.now=15
+        self.assertEqual(self.send(subtask_id="b"),dict(bed_temper=45))
+        self.assertEqual(self.monitor.read()["age"],15)
+        self.assertIsNone(self.monitor.read()["etaMs"])
+        self.assertTrue(self.monitor.needs_full_report())
+        self.send(gcode_state="RUNNING")
+        self.assertEqual(self.monitor.read(private=True)["values"]["task"],"b")
+
+    def test_eta_belongs_to_the_remaining_time_report(self):
+        stamp=1797500000000
+        with patch("telemetry.time_ns",return_value=stamp*1000000):
+            self.send(gcode_state="RUNNING",mc_remaining_time=72)
+        eta=stamp+72*60000
+        self.assertEqual(self.monitor.read()["time"],stamp)
+        self.now=20
+        self.send(gcode_state="RUNNING",nozzle_temper=212)
+        self.assertEqual(self.monitor.read()["etaMs"],eta)
+        self.now=30
+        self.assertIsNone(self.monitor.read()["etaMs"])
+        self.send(mc_remaining_time=65)
+        self.assertIsNotNone(self.monitor.read()["etaMs"])
+        for phase in ("PAUSE","RUNNING","FAILED","PREPARE","FINISH","IDLE"):
+            self.assertNotIn("mc_remaining_time",self.send(gcode_state=phase))
+            self.assertIsNone(self.monitor.read()["etaMs"])
 
     def test_distinct_prints(self):
         self.send(gcode_state="RUNNING",subtask_id="a",layer_num=10,mc_percent=80)

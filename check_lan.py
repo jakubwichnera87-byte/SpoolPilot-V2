@@ -103,6 +103,9 @@ class Transport(TestCase):
         self.assertEqual(values["units"]["B"],dict(temp=26.5,humidity=3))
         self.assertNotIn("AC1234EF",str(values))
         self.assertNotIn("private-id",str(values))
+        # A non-status acknowledgement must not detach the pending run.
+        payload=bytes([0,len(topic)])+topic+b'{"print":{"command":"pause","result":"success","subtask_id":"0"}}'
+        sock.sendall(bytes([48,len(payload)])+payload)
         payload=bytes([0,len(topic)])+topic+b'{"print":{"gcode_state":"FINISH"}}'
         sock.sendall(bytes([48,len(payload)])+payload)
         db=connect(self.record.path)

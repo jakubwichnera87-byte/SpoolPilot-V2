@@ -244,7 +244,7 @@ class PhoneServer(ThreadingHTTPServer):
         report=self.monitor.read() if self.monitor else dict(status="disabled",values={})
         allowed=("state","mc_percent","layer_num","total_layer_num","mc_remaining_time",
                  "nozzle_temper","bed_temper","chamber_temper","active","slots")
-        return dict(status=report["status"],time=time_ns()//1000000,
+        return dict(status=report["status"],time=report.get("time",0),etaMs=report.get("etaMs"),
                     values={k:v for k,v in report["values"].items() if k in allowed})
 
     def get_request(self):

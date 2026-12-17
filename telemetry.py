@@ -6,7 +6,7 @@ import secrets
 import math
 import re
 from threading import Lock
-from time import monotonic
+from time import monotonic, time_ns
 
 
 def numeric(value, low=0, high=1000000, integer=True):
@@ -82,6 +82,8 @@ class Monitor:
         self.lock = Lock()
         self.status = "disabled"
         self.last = None
+        self.stamp = 0
+        self.eta = None
         self.values = {}
         self.feed_generation = 0
         self.job = None
@@ -133,11 +135,18 @@ class Monitor:
             self.status = status
             if status in ("waiting","disabled","connecting"):
                 self.last = self.job = self.phase = None
+                self.stamp = 0
+                self.eta = None
                 self.values.clear()
 
     def update(self, message):
         data = message.get("print") if isinstance(message,dict) else None
         if not isinstance(data,dict):
+            return False
+        # A reply to a print command can echo job IDs and target values.
+        # Only a status report may change measurements or job ownership.
+        if data.get("command") not in (None,"push_status") or (
+                "result" in data and data.get("command")!="push_status"):
             return False
         with self.lock:
             now = self.clock()
@@ -149,8 +158,8 @@ class Monitor:
                 value = numeric(data.get(key),-50,600,False)
                 if value is not None:
                     patch[key] = value
-            progress = ("mc_percent","layer_num","total_layer_num","mc_remaining_time")
-            for key in progress:
+            progress = ("mc_percent","layer_num","total_layer_num")
+            for key in (*progress,"mc_remaining_time"):
                 value = numeric(data.get(key),high=100 if key=="mc_percent" else 1000000)
                 if value is not None:
                     patch[key] = value
@@ -162,6 +171,16 @@ class Monitor:
             else:
                 task = str(task).strip()
             changed = "subtask_id" in data and self.job and task!=self.job
+            if not patch:
+                # Identity changes invalidate the old job even before the
+                # first reading arrives. Never synthesize a fresh measurement.
+                if changed:
+                    for key in (*progress,"state","name","active","mc_remaining_time"):
+                        self.values.pop(key,None)
+                    self.phase=self.eta=None
+                    self.restore_epoch=secrets.token_bytes(32)
+                self.job=task
+                return False
             if changed and "state" not in patch:
                 self.values.pop("state",None)
                 self.phase=None
@@ -171,8 +190,13 @@ class Monitor:
                 (state=="PREPARE" and self.phase!="PREPARE")):
                 self.values.pop("name",None)
                 self.values.pop("active",None)
+                self.values.pop("mc_remaining_time",None)
+                self.eta=None
                 for key in progress:
-                    patch.setdefault(key,0)
+                    if "state" in patch:
+                        patch.setdefault(key,0)
+                    else:
+                        self.values.pop(key,None)
                 self.job = None
             if "state" in patch:
                 if state!=self.phase or changed:
@@ -191,7 +215,14 @@ class Monitor:
                     self.values.pop("name",None)
                     self.job = None
             elif state=="FINISH" and "state" in patch:
-                patch.update(mc_percent=100,mc_remaining_time=0)
+                patch["mc_percent"]=100
+            self.stamp=time_ns()//1000000
+            if state!="RUNNING":
+                self.eta=None
+                self.values.pop("mc_remaining_time",None)
+                patch.pop("mc_remaining_time",None)
+            elif "mc_remaining_time" in patch:
+                self.eta=self.stamp+patch["mc_remaining_time"]*60000
             name = data.get("subtask_name")
             if state!="IDLE" and isinstance(name,str) and name.strip():
                 patch["name"] = name[:160]
@@ -212,6 +243,8 @@ class Monitor:
             if state=="receiving" and age>=30:
                 state = "stale"
             values = {k:v for k,(v,t) in self.values.items() if now-t<30}
+            if values.get("state")!="RUNNING":
+                values.pop("mc_remaining_time",None)
             if private:
                 values["feed_generation"]=self.feed_generation
                 if self.job:
@@ -234,5 +267,6 @@ class Monitor:
                     values["external"]=public(values["external"])
             unknown = bool(self.open_devices - {self.device}) or (
                 self.device in self.open_devices and (state!="receiving" or "state" not in values))
-            return dict(status=state,age=age,unconfirmedPrint=unknown,
+            eta=self.eta if state=="receiving" and "mc_remaining_time" in values else None
+            return dict(status=state,age=age,time=self.stamp,etaMs=eta,unconfirmedPrint=unknown,
                         values=values if state=="receiving" else {})

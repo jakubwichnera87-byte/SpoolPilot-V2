@@ -121,7 +121,7 @@ public class StandaloneTest {
 
     @Test public void widgetLayouts() throws Exception {
         org.json.JSONObject report=new org.json.JSONObject("{status:'receiving',time:1700000000000,"+
-            "values:{state:'RUNNING',mc_percent:42,active:'B2',nozzle_temper:220,"+
+            "etaMs:1700000900000,values:{state:'RUNNING',mc_remaining_time:15,mc_percent:42,active:'B2',nozzle_temper:220,"+
             "slots:{B2:{material:'PLA',remain:67,variant:'Matte',colorName:'Ash Gray',exactColor:true}}}}");
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             app.onActivity(activity -> {
@@ -138,7 +138,10 @@ public class StandaloneTest {
                     }
                     else assertTrue(title.contains("42%"));
                     assertEquals(type==Widgets.Line.class?8:0,v.findViewById(R.id.detail).getVisibility());
-                    if(type==Widgets.Printer.class) assertTrue(detail.contains("220"));
+                    if(type==Widgets.Printer.class) {
+                        assertTrue(detail.contains("220"));
+                        assertTrue(detail.contains("15 min · ok. "));
+                    }
                 }
             });
         }

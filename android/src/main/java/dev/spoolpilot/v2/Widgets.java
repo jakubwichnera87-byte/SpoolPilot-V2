@@ -83,8 +83,14 @@ public class Widgets extends AppWidgetProvider {
             String active=v.optString("active","");
             title=ams?"AMS · "+(active.isEmpty()?"Podajniki":active):phase(v.optString("state"))+
                     (percent<0?"":" · "+percent+"%");
-            detail="Warstwa "+v.optString("layer_num","—")+"/"+v.optString("total_layer_num","—")+
-                    " · "+v.optString("mc_remaining_time","—")+" min";
+            detail="Warstwa "+v.optString("layer_num","—")+"/"+v.optString("total_layer_num","—");
+            if("RUNNING".equals(v.optString("state")) && !v.isNull("mc_remaining_time")) {
+                int minutes=v.optInt("mc_remaining_time");
+                detail+=" · "+(minutes==0?"<1":minutes)+" min";
+                long eta=report.optLong("etaMs",0);
+                if(printer && eta>time) detail+=" · ok. "+
+                        new SimpleDateFormat("dd.MM HH:mm",Locale.getDefault()).format(new Date(eta));
+            }
             if(printer) detail+="\nDysza "+v.optString("nozzle_temper","—")+" °C · Stół "+
                     v.optString("bed_temper","—")+" °C"+(active.isEmpty()?"":" · "+active);
             if(ams) detail=feeds(v);

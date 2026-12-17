@@ -11,7 +11,7 @@ function line(tag,text){
   readings.append(element)
   return element
 }
-function render({status,age,values:v,captureError,unconfirmedPrint}){
+function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time}){
   const alert=document.querySelector('#printUnknown')
   if(unconfirmedPrint!=null) alert.hidden=!unconfirmedPrint
   panel.hidden=status==='disabled'&&alert.hidden
@@ -33,7 +33,15 @@ function render({status,age,values:v,captureError,unconfirmedPrint}){
   }
   const metrics=[]
   if(v.layer_num!=null) metrics.push('Warstwa '+v.layer_num+' / '+(v.total_layer_num??'—'))
-  if(v.mc_remaining_time!=null) metrics.push('Pozostało '+v.mc_remaining_time+' min')
+  if(v.state==='RUNNING'&&v.mc_remaining_time!=null){
+    metrics.push(v.mc_remaining_time===0?'Pozostało mniej niż minutę':'Pozostało '+v.mc_remaining_time+' min')
+    if(etaMs>time){
+      const end=new Date(etaMs)
+      const options={hour:'2-digit',minute:'2-digit'}
+      if(end.toDateString()!==new Date(time).toDateString()) Object.assign(options,{day:'2-digit',month:'2-digit'})
+      metrics.push('Koniec ok. '+end.toLocaleString('pl-PL',options))
+    }
+  }
   for(const [key,title] of [['nozzle','Dysza'],['bed','Stół'],['chamber','Komora']]){
     const temp=v[key+'_temper']
     if(temp!=null) metrics.push(title+' '+temp+' °C')

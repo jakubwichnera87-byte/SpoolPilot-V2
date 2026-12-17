@@ -26,10 +26,10 @@ class ReadOnly(TestCase):
             subprocess.run(["openssl","req","-newkey","rsa:2048","-nodes","-x509","-days","1",
                             "-subj","/CN=test","-keyout","test.key","-out","test.pem"],
                            cwd=root,capture_output=True,check=True)
-            monitor=Monitor()
+            monitor=Monitor(lambda:0)
             filament=dict(id=1,tray_type="PLA",tray_info_idx="GFA01",tray_color="9B9EA0FF",tag_uid="SECRET99")
             monitor.update(dict(print=dict(gcode_state="RUNNING",subtask_id="secret-id",subtask_name="secret-title",
-                                mc_percent=57,ams=dict(tray_now="1",ams=[dict(id=0,tray=[filament])]))))
+                                mc_percent=57,mc_remaining_time=16,ams=dict(tray_now="1",ams=[dict(id=0,tray=[filament])]))))
             with PhoneServer("127.0.0.1",0,root/"test.pem",root/"test.key",db,monitor) as server:
                 server.start()
                 try:
@@ -240,6 +240,8 @@ class ReadOnly(TestCase):
                     self.assertFalse(state["writable"] or state["weighing"])
                     contents=(root/"phone-session").read_bytes()
                     report=widget(tmp)
+                    self.assertEqual(json.loads(report)["time"],monitor.read()["time"])
+                    self.assertEqual(json.loads(report)["etaMs"],monitor.read()["time"]+16*60000)
                     self.assertNotIn("secret",report.lower())
                     self.assertNotIn("digest",report)
                     self.assertEqual(json.loads(report)["values"]["slots"]["A2"]["colorName"],"Ash Gray")
