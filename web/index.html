@@ -118,6 +118,16 @@
 </main>
 <dialog><form>
 <div class="line"><h2></h2><button type="button" id="cancel" aria-label="Zamknij">×</button></div>
+<details id="catalogue">
+<summary>Katalog z własnych szpul</summary>
+<label>Szukaj wzorca<input type="search" id="findProfile" placeholder="Nazwa, materiał, EAN, SP-…"></label>
+<label>Wzorzec<select id="templateReel"></select></label>
+<p id="profileDescription"></p>
+<div class="line"><button type="button" id="copyColor">Tylko kolor</button>
+<button type="button" id="copyCore">Tylko tara</button>
+<button type="button" id="copyProfile">Wczytaj profil</button></div>
+<p>Pełny profil uzupełni też cenę i masę netto z etykiety, jeśli ją podano. Sprawdź wartości przed zapisem.</p>
+</details>
 <fieldset id="reel">
 <label>Marka i wariant<input name="name" maxlength="80" required></label>
 <label>Materiał<input name="material" value="PLA" maxlength="80" required></label>
@@ -127,8 +137,13 @@
 <label>Cena za kg (zł)<input type="number" min="0" step=".01" name="price" value="80" required></label>
 <label>Średnica (mm)<input type="number" min=".001" max="30" step=".001" name="diameter" placeholder="np. 1,75"></label>
 <label>Gęstość (g/cm³)<input type="number" min=".001" max="30" step=".001" name="density" placeholder="np. 1,24"></label>
+<label>Flow Ratio<input name="flow" type="number" step=".000001" min=".000001" max="10"></label>
+<label>PA K<input name="pa" type="number" step=".000001" min="0" max="10"></label>
+<label>EAN / kod kreskowy<input name="barcode" maxlength="80"></label>
+<label>Netto z etykiety (g)<input name="nominal" type="number" step=".01" min="0" max="10000000"></label>
 <label>Masa brutto (g)<input type="number" min="0" step="0.01" id="gross"></label>
 <label>Tara (g)<input type="number" min="0" step="0.01" name="tare" value="0" required></label>
+<label class="wide">Notatka o szpuli<textarea name="memo" rows="2" maxlength="1000"></textarea></label>
 </fieldset>
 <fieldset id="job">
 <label>Nazwa wydruku<input name="title" maxlength="80" required></label>

@@ -63,3 +63,25 @@ class Migration(TestCase):
             self.assertEqual(state["drying"][0]["minutes"],150)
             self.assertEqual(state["shopping"][0]["quantity"],3)
             self.assertEqual(state["shopping"][0]["source"],state["drying"][0]["reel_id"])
+
+    def test_profile_and_derived_net(self):
+        reel=self.data["spools"][0]
+        del reel["remaining_g"]
+        reel.update(label_weight=750,weight_used=20.12,ean_barcode="0012345678905",
+                    notes="Próbka koloru",flow_ratio=.98452,pa_k=0,diameter_mm=1.75,density_g_cm3=1.24)
+        self.write()
+        self.assertEqual(migrate(self.source,self.target)["derived_mass"],1)
+        with closing(connect(self.target)) as db:
+            r=snapshot(db)["reels"][-1]
+            self.assertEqual((r["barcode"],r["memo"],r["nominal"]),("0012345678905","Próbka koloru",750))
+            self.assertEqual((r["grams"],r["pa"],r["flow"],r["diameter"],r["density"]),
+                             (729.88,0,.98452,1.75,1.24))
+
+    def test_derived_mass_rejects_missing_or_excess_usage(self):
+        self.data["spools"]=[dict(id=1,material="PLA",label_weight=500)]
+        for used in (None,501):
+            self.data["spools"][0]["weight_used"]=used
+            self.write()
+            with self.assertRaises(ValueError):
+                migrate(self.source,self.target)
+            self.assertFalse(self.target.exists())

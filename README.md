@@ -58,6 +58,14 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 
 Archiwizacja zwalnia podajnik. Zaznacz „Pokaż archiwum”, aby przywrócić szpulę. Po przywróceniu wybierz podajnik ponownie.
 
+Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_used`. Licznik `derived_mass` podaje liczbę takich szpul. Ujemny wynik lub brak danych do obliczeń przerywa import przed utworzeniem bazy. Importer odczytuje także `ean_barcode`, `notes` oraz opcjonalne `diameter_mm`, `density_g_cm3`, `flow_ratio` i `pa_k`. Nazwy pól kalibracyjnych wymagają potwierdzenia na pełnym eksporcie 20.0.3.
+
+## Katalog z własnych szpul
+
+Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
+
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 2 zawierają nowe pola, w tym notatki. Aplikacja odczytuje także wcześniejszy format 1.
+
 ## Eksperymentalny odczyt Bambu LAN
 
 Obsługiwane jest jedno urządzenie. Serwer odczytuje raporty MQTT przez TLS na porcie 8883 i prosi o pełny stan po subskrypcji lub przy braku aktualnych danych. Nie uruchamia wydruków i nie steruje ruchem ani grzaniem. Panel nie rozlicza automatycznie materiału.

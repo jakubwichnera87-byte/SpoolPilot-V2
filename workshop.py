@@ -77,6 +77,10 @@ def change_workshop(db, action, data):
                 db.execute("""INSERT INTO profiles(reel_id,diameter,density)
                            SELECT ?,diameter,density FROM profiles WHERE reel_id=?""",
                            (added.lastrowid,row["source"]))
+                db.execute("""INSERT INTO material_details
+                           SELECT ?,?,p.flow,p.pa,'',''
+                           FROM (SELECT 1) LEFT JOIN material_details p ON p.reel_id=?""",
+                           (added.lastrowid,round(grams*100),row["source"]))
             db.execute("""UPDATE shopping SET quantity=quantity-?,closed=(quantity=?),version=version+1
                        WHERE id=?""",(amount,amount,row["id"]))
     else:

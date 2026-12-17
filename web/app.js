@@ -51,7 +51,7 @@ function draw() {
   const archive=document.body.dataset.view==='stock' && $('#archived').checked
   const q = $('#search').value.toLowerCase().trim()
   drawPlan()
-  const list = reels.filter(r=>r.archived===archive && (/^sp-\d+$/.test(q)?q==='sp-'+r.id:[r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q)))
+  const list = reels.filter(r=>r.archived===archive && matchesReel(r,q))
   candidates=list.filter(r=>!r.archived&&!dryingIds.has(r.id))
   $('#batch').hidden=!candidates.length
   labels(list)
@@ -181,8 +181,54 @@ async function refresh(){
     draw()
   } catch {$('#error').textContent='Nie można odczytać danych. Sprawdź serwer i odśwież stronę.'}
 }
+function matchesReel(r,q){
+  if(/^sp-\d+$/.test(q)) return q==='sp-'+r.id
+  return [r.name,r.material,r.shelf,r.slot,r.color,r.barcode,'SP-'+r.id].join(' ').toLowerCase().includes(q)
+}
+
+const profileFields=['name','material','color','tare','diameter','density','flow','pa','nominal','barcode']
+function fillProfile(r){
+  for(const key of profileFields) fields[key].value=r[key]??''
+  fields.price.value=r.price/100
+}
+const templates=$('#templateReel')
+function chosenProfile(){
+  return reels.find(r=>String(r.id)===templates.value)
+}
+function describeProfile(){
+  const r=chosenProfile()
+  for(const b of document.querySelectorAll('#catalogue button')) b.disabled=!r
+  $('#profileDescription').textContent=r?
+    [r.color,'Tara '+r.tare+' g',r.nominal!=null?'Etykieta '+r.nominal+' g':'',r.barcode].filter(Boolean).join(' · '):
+    'Brak pasujących szpul.'
+}
+function filterTemplates(){
+  const q=$('#findProfile').value.trim().toLowerCase()
+  templates.replaceChildren(...reels.filter(r=>matchesReel(r,q)).map(r=>
+    new Option('SP-'+r.id+' · '+r.material+' · '+r.name+(r.archived?' (archiwum)':''),r.id)))
+  describeProfile()
+}
+$('#findProfile').oninput=filterTemplates
+$('#findProfile').onkeydown=e=>{if(e.key==='Enter') e.preventDefault()}
+templates.onchange=describeProfile
+$('#copyColor').onclick=()=>{fields.color.value=chosenProfile().color}
+$('#copyCore').onclick=()=>{
+  fields.tare.value=chosenProfile().tare
+  fields.tare.oninput()
+}
+$('#copyProfile').onclick=()=>{
+  const r=chosenProfile()
+  fillProfile(r)
+  $('#gross').value=''
+  fields.grams.value=r.nominal??''
+  $('#catalogue').open=false
+  fields.name.focus()
+}
 function openForm(mode,r={}){
   form.reset()
+  $('#catalogue').hidden=mode!=='add'||!reels.length
+  $('#catalogue').open=false
+  if(!$('#catalogue').hidden) filterTemplates()
   action=mode
   current={id:r.id,version:r.version,request_id:crypto.randomUUID()}
   const job=mode==='job', correction=mode==='correct'
@@ -229,8 +275,8 @@ function openForm(mode,r={}){
   fields.grams.max=job?r.grams:10000000
   fields.grams.value=job?(estimate(r,options())?.grams??''):1000
   if(mode==='edit'){
-    for(const key of ['name','material','color','shelf','slot','grams','tare','diameter','density']) fields[key].value=r[key]??''
-    fields.price.value=r.price/100
+    fillProfile(r)
+    for(const key of ['shelf','slot','grams','memo']) fields[key].value=r[key]??''
   }
   if(correction) $('dialog h2').textContent='Korekta · '+r.title
   if(editing) $('dialog h2').textContent=r.title

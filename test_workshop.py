@@ -7,7 +7,8 @@ class Supplies(TestCase):
         self.db = connect(":memory:")
         self.addCleanup(self.db.close)
         change(self.db,"add",dict(name="Niebieski",material="PLA",grams=30,price=65,
-                                  color="#0286ff",slot="A1",tare=200,density=1.24,diameter=1.75))
+                                  color="#0286ff",slot="A1",tare=200,density=1.24,diameter=1.75,
+                                  flow=.97,pa=.023,barcode="001234",memo="private"))
         self.order = dict(id=1,version=1,quantity=3,grams=500,refill="on",request_id="plan")
         self.receipt = dict(id=1,version=1,quantity=2,grams=500,price=60,tare=180,request_id="delivery")
 
@@ -21,6 +22,9 @@ class Supplies(TestCase):
         self.assertEqual(state["reels"][0]["density"],1.24)
         self.assertIsNone(state["reels"][0]["slot"])
         self.assertEqual(state["reels"][0]["tare"],180)
+        received=state["reels"][0]
+        self.assertEqual((received["nominal"],received["flow"],received["pa"]),(500,.97,.023))
+        self.assertEqual((received["barcode"],received["memo"]),("",""))
         self.assertEqual(state["reels"][-1]["grams"],30)
         with self.assertRaises(ValueError):
             change(self.db,"receive",dict(self.receipt,version=2,request_id="over"))

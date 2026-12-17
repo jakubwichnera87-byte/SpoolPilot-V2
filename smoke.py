@@ -44,6 +44,11 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.select_option('dialog [name=slot]','A1')
     p.fill('dialog [name=diameter]','1.75')
     p.fill('dialog [name=density]','1.24')
+    p.fill('dialog [name=barcode]','0012345678905')
+    p.fill('dialog [name=nominal]','750')
+    p.fill('dialog [name=flow]','0.9832')
+    p.fill('dialog [name=pa]','0')
+    p.fill('dialog [name=memo]','Prywatna uwaga')
     p.fill('#gross','792')
     p.fill('dialog [name=tare]','184')
     assert p.input_value('dialog [name=grams]')=='608'
@@ -223,6 +228,20 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.fill("#reading","651.25")
     assert "odchylenie od prognozy +1 g" in p.inner_text("#difference")
     p.click("#stopScale")
+    p.fill('#search','0012345678905')
+    assert p.locator('#items article').count()==1
+    p.click('#add')
+    p.click('#catalogue summary')
+    p.fill('#findProfile','0012345678905')
+    assert p.locator('#templateReel option').count()==1
+    p.click('#copyCore')
+    assert p.input_value('dialog [name=tare]')=='184'
+    assert not p.input_value('dialog [name=name]')
+    p.click('#copyProfile')
+    for key,value in dict(name="PLA biały",grams="750",slot="",memo="",flow="0.9832",pa="0",
+                          barcode="0012345678905",diameter="1.75").items():
+        assert p.input_value('dialog [name='+key+']')==value,key
+    p.click('#cancel')
     assert not errors, errors
     browser.close()
     http.shutdown()

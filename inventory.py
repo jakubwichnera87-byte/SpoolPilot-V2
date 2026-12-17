@@ -18,6 +18,13 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS profiles(
       reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
       diameter INTEGER, density INTEGER);
+    CREATE TABLE IF NOT EXISTS material_details(
+      reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+      nominal INTEGER CHECK(nominal BETWEEN 0 AND 1000000000),
+      flow INTEGER CHECK(flow BETWEEN 1 AND 10000000),
+      pa INTEGER CHECK(pa BETWEEN 0 AND 10000000),
+      barcode TEXT NOT NULL CHECK(length(barcode)<=80),
+      memo TEXT NOT NULL CHECK(length(memo)<=1000));
     CREATE TABLE IF NOT EXISTS jobs(
       id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
       title TEXT, reel TEXT, grams INTEGER, material_cost INTEGER,
@@ -59,6 +66,31 @@ def mass(data, key="grams", minimum=0):
     return number(data,key,100,minimum,1000000000) / 100
 
 
+# Values are stored as hundredths of a gram and millionths of a unit.
+PROFILE_SCALES = {"nominal":100, "flow":1000000, "pa":1000000}
+
+
+def store_details(db, rid, data):
+    if not any(k in data for k in (*PROFILE_SCALES,"barcode","memo")):
+        return
+    row = db.execute("SELECT * FROM material_details WHERE reel_id=?", (rid,)).fetchone()
+    values = []
+    for key,scale in PROFILE_SCALES.items():
+        if key not in data:
+            value = row[key] if row else None
+        elif data[key] in ("",None):
+            value = None
+        else:
+            value = number(data,key,scale,int(key=="flow"),1000000000 if key=="nominal" else 10000000)
+        values.append(value)
+    for key,limit in (("barcode",80),("memo",1000)):
+        values.append(row[key] if row and key not in data else field(data,key,False,limit))
+    db.execute("""INSERT INTO material_details VALUES(?,?,?,?,?,?)
+                  ON CONFLICT(reel_id) DO UPDATE SET nominal=excluded.nominal,
+                  flow=excluded.flow,pa=excluded.pa,barcode=excluded.barcode,memo=excluded.memo""",
+               (rid,*values))
+
+
 def snapshot(db):
     state = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id DESC")]
             for table in ("reels", "jobs", "drying", "shopping")}
@@ -67,6 +99,7 @@ def snapshot(db):
     state["shopping"] = [s for s in state["shopping"] if not s["closed"]]
     archived = {r[0] for r in db.execute("SELECT reel_id FROM archive")}
     profiles = {r["reel_id"]:r for r in db.execute("SELECT * FROM profiles")}
+    details = {r["reel_id"]:r for r in db.execute("SELECT * FROM material_details")}
     references = {row["reel_id"]:dict(row) for row in db.execute("""
         SELECT m.reel_id, m.created, m.grams, ROUND(COALESCE(SUM(u.grams),0),2) AS used
         FROM measurements m
@@ -77,6 +110,11 @@ def snapshot(db):
     for reel in state["reels"]:
         reel["reference"] = references.get(reel["id"])
         reel["archived"] = reel["id"] in archived
+        detail = details.get(reel["id"])
+        for key,scale in PROFILE_SCALES.items():
+            reel[key] = detail[key]/scale if detail and detail[key] is not None else None
+        for key in ("barcode","memo"):
+            reel[key] = detail[key] if detail else ""
         profile = profiles.get(reel["id"])
         for key in ("diameter","density"):
             reel[key] = profile[key]/1000 if profile and profile[key] else None
@@ -255,6 +293,7 @@ def change(db, action, data):
                     if fields[5] != item["grams"] or data.get("weighed") is True:
                         mark_measurement(db,item["id"],fields[5])
                 reel_id = added.lastrowid if action == "add" else item["id"]
+                store_details(db,reel_id,data)
                 if "diameter" in data or "density" in data:
                     values = []
                     for key in ("diameter","density"):

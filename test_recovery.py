@@ -13,7 +13,8 @@ class Recovery(TestCase):
         self.db = connect(":memory:")
         self.addCleanup(self.db.close)
         self.reel = dict(name="Żółty",material="PLA",grams=1000,price=68.5,
-                         color="#ffff00",tare=180,density=1.24,diameter=1.75)
+                         color="#ffff00",tare=180,density=1.24,diameter=1.75,
+                         barcode="0012345",memo="private",flow=0.975,pa=0,nominal=1000)
         change(self.db,"add",self.reel)
         change(self.db,"job",dict(id=1,version=1,title="Obudowa",grams=45.32,
                                    rate=1,wh=100,request_id="print-01",note="Zażółć"))
@@ -65,3 +66,16 @@ class Recovery(TestCase):
             with self.assertRaises(ValueError):
                 recover(target,encode(envelope),True)
             self.assertFalse(snapshot(target)["reels"])
+
+    def test_previous_format(self):
+        envelope = json.loads(self.backup)
+        content = json.loads(envelope["content"])
+        del content["tables"]["material_details"]
+        envelope.update(format="SpoolPilot-V2/1",content=encode(content))
+        envelope["sha256"]=sha256(envelope["content"].encode()).hexdigest()
+        with closing(connect(":memory:")) as target:
+            recover(target,encode(envelope),True)
+            reel=snapshot(target)["reels"][-1]
+            self.assertEqual(reel["grams"],950)
+            self.assertIsNone(reel["flow"])
+            self.assertEqual(reel["memo"],"")

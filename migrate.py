@@ -42,7 +42,7 @@ def date(value):
 def build(db, data):
     if not isinstance(data, dict) or not ("spools" in data or "prints" in data):
         raise ValueError("Brak sekcji spools lub prints")
-    report = dict(drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
+    report = dict(derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
                       "slots","printers_list","shopping_items","drying_logs","app_name","version","exported_at"}))
@@ -87,6 +87,15 @@ def build(db, data):
                            shelf=reel.get("storage_location") or "", slot=feed or "",
                            grams=reel.get("remaining_g"), price=0 if price is None else price,
                            tare=reel.get("core_weight",0))
+            if payload["grams"] is None:
+                label_mass = number(reel,"label_weight",100,0,1000000000)
+                used = number(reel,"weight_used",100,0,label_mass)
+                payload["grams"] = (label_mass-used)/100
+                report["derived_mass"] += 1
+            payload.update(nominal=reel.get("label_weight"),barcode=reel.get("ean_barcode") or "",
+                           memo=reel.get("notes") or "",diameter=reel.get("diameter_mm"),
+                           density=reel.get("density_g_cm3"),flow=reel.get("flow_ratio"),
+                           pa=reel.get("pa_k"))
             change(db,"add",payload)
             rid = db.execute("SELECT MAX(id) FROM reels").fetchone()[0]
             reel_ids[key] = rid

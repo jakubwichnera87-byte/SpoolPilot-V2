@@ -146,3 +146,12 @@ class Inventory(TestCase):
         change(self.db,'weigh',dict(id=1,version=5,gross=640))
         self.assertEqual(reference()['grams'],456)
         self.assertEqual(reference()['used'],0)
+
+    def test_profile_limits_are_atomic(self):
+        for extra in [dict(pa=-1),dict(flow=0),dict(flow=1.0000001),dict(nominal=-1),
+                      dict(barcode=123),dict(memo="a"*1001)]:
+            with self.assertRaises(ValueError):
+                change(self.db,'edit',dict(self.reel,id=1,version=1,grams=500,**extra))
+        r=snapshot(self.db)["reels"][0]
+        self.assertEqual(r["version"],1)
+        self.assertIsNone(r["reference"])
