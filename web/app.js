@@ -26,9 +26,14 @@ function node(tag, value) {
 
 const supply=workshop(api,refresh)
 const service=maintenance(api,refresh)
-const splitPrint=reconcile((usage,partial,note,name)=>{
+const splitPrint=reconcile((usage,partial,note,name,run)=>{
   const [first,...others]=usage
-  openForm('job',reels.find(r=>r.id===first.id))
+  openForm('job',reels.find(r=>r.id===first.id),run)
+  if(run){
+    current.run=run.id
+    current.runRevision=run.revision
+    fields.printer.value='LAN'
+  }
   fields.grams.value=first.grams
   fields.failed.checked=partial
   fields.note.value=note
@@ -299,8 +304,9 @@ function saveRates(){
     else localStorage.removeItem('electricity')
   }catch{}
 }
+let observedEnd=null
 function splitMinutes(){
-  return lowMinutes(Date.now(),fields.minutes.valueAsNumber,fields.tariff.value,
+  return lowMinutes(observedEnd??Date.now(),fields.minutes.valueAsNumber,fields.tariff.value,
     [[fields.nightStart.value,fields.nightEnd.value],[fields.extraStart.value,fields.extraEnd.value]])
 }
 function previewEnergy(){
@@ -320,10 +326,10 @@ function previewEnergy(){
   const rate=fields.rate.valueAsNumber
   const average=timed?(rate*(minutes-low)+fields.reduced.valueAsNumber*low)/minutes:rate
   output.textContent=wh.toLocaleString('pl-PL')+' Wh · około '+money(Math.round(average*wh/10))+
-    (timed?' · '+low+' min w niższej strefie. Koniec w chwili zapisu, czas lokalny.':'')
+    (timed?' · '+low+' min w niższej strefie. Koniec '+(observedEnd?new Date(observedEnd).toLocaleString('pl-PL'):'w chwili zapisu')+', czas lokalny.':'')
 }
 $('#job').oninput=previewEnergy
-function openForm(mode,r={}){
+function openForm(mode,r={},run=null){
   form.reset()
   $('#catalogue').hidden=mode!=='add'||!reels.length
   $('#catalogue').open=false
@@ -345,17 +351,17 @@ function openForm(mode,r={}){
   $('#extras summary').textContent=correction?'Zużycie poszczególnych szpul':'Inne szpule w tym wydruku'
   $('#amounts').replaceChildren()
   fields.grams.disabled=fields.grams.parentNode.hidden=correction||editing
-  const lines=correction?r.usage:job?reels.filter(x=>!x.archived&&x.id!==r.id && x.grams>0):[]
+  const lines=correction?r.usage:job?reels.filter(x=>!x.archived&&x.id!==r.id && (x.grams>0||run?.protected.includes(x.id))):[]
   for(const u of lines){
     const id=correction?u.reel_id:u.id
     const name=correction?u.label:u.name+' · '+u.material
-    const note=correction?(u.removed?'usunięta, tylko historia':u.weighed?'po ważeniu, tylko historia':u.history_only?'daty w eksporcie, tylko historia':'aktualizuje stan'):u.grams+' g dostępne'
+    const note=correction?(u.removed?'usunięta, tylko historia':u.weighed?'po ważeniu, tylko historia':u.history_only?'tylko historia':'aktualizuje stan'):run?.protected.includes(id)?'po ważeniu, tylko historia':u.grams+' g dostępne'
     const label=node('label','SP-'+id+' · '+name+' ('+note+')')
     const input=node('input','')
     input.type='number'
     input.step='0.01'
     input.min=0
-    input.max=correction?10000000:u.grams
+    input.max=correction||run?.protected.includes(id)?10000000:u.grams
     input.required=correction
     input.placeholder='Zużycie (g)'
     input.value=correction?u.grams:''
@@ -365,14 +371,16 @@ function openForm(mode,r={}){
     $('#amounts').append(label)
   }
   $('#job').hidden=$('#job').disabled=!job
+  observedEnd=run?.finished?Date.parse(run.finished.replace(' ','T')+'Z'):null
   if(job) loadRates()
   $('#reel').hidden=$('#reel').disabled=job||correction||editing
   $('#remove').hidden=mode!=='edit'
   $('#warning').textContent=''
   $('dialog h2').textContent=job?'Rozlicz · '+r.name:mode==='edit'?'Edytuj szpulę':'Nowa szpula'
-  $('#mass').textContent=job?'Zużycie (g), dostępne '+r.grams+' g':'Pozostało netto (g)'
+  const historyOnly=run?.protected.includes(r.id)
+  $('#mass').textContent=historyOnly?'Zużycie (g), po ważeniu tylko historia':job?'Zużycie (g), dostępne '+r.grams+' g':'Pozostało netto (g)'
   fields.grams.min=job?0.01:0
-  fields.grams.max=job?r.grams:10000000
+  fields.grams.max=job&&!historyOnly?r.grams:10000000
   fields.grams.value=job?(estimate(r,options())?.grams??''):1000
   if(mode==='edit'){
     fillProfile(r)

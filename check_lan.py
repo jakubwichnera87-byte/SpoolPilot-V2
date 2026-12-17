@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import time
 from unittest import TestCase, main
 
+from capture import Recorder, pending
 from lan import start
 from inventory import connect
 from feeders import sync
@@ -38,8 +39,9 @@ class Transport(TestCase):
         self.addCleanup(self.listener.close)
         self.listener.settimeout(8)
         self.device = Monitor()
+        self.record=Recorder(self.path/"test.sqlite","TEST123")
         shutdown = start(self.device,"127.0.0.1","TEST123","dummy-code",
-                         self.path/"expected.pem",self.listener.getsockname()[1])
+                         self.path/"expected.pem",self.listener.getsockname()[1],on_report=self.record)
         self.addCleanup(shutdown)
 
     def accept(self,label):
@@ -84,7 +86,7 @@ class Transport(TestCase):
         self.assertEqual(self.device.read()["values"],{"nozzle_temper":201.5})
         tray=dict(id=0,tray_type="PLA",tray_color="112233FF",tag_uid="AC1234EF",tray_weight="750",remain=60)
         unit=dict(id="1",humidity=3,temp="26.5",tray=[tray])
-        report=dict(print=dict(ams=dict(ams=[unit],tray_now="4")))
+        report=dict(print=dict(gcode_state="RUNNING",subtask_id="private-id",layer_num=1,ams=dict(ams=[unit],tray_now="4")))
         payload=bytes([0,len(topic)])+topic+json.dumps(report).encode()
         sock.sendall(bytes([48,len(payload)%128+128,len(payload)//128])+payload)
         for _ in range(100):
@@ -95,6 +97,19 @@ class Transport(TestCase):
         self.assertEqual(values["active"],"B1")
         self.assertEqual(values["units"]["B"],dict(temp=26.5,humidity=3))
         self.assertNotIn("AC1234EF",str(values))
+        self.assertNotIn("private-id",str(values))
+        payload=bytes([0,len(topic)])+topic+b'{"print":{"gcode_state":"FINISH"}}'
+        sock.sendall(bytes([48,len(payload)])+payload)
+        db=connect(self.record.path)
+        self.addCleanup(db.close)
+        for _ in range(100):
+            runs=pending(db)
+            if runs and runs[0]["finished"]:
+                break
+            time.sleep(.02)
+        self.assertFalse(self.record.error)
+        self.assertEqual(runs[0]["phase"],"FINISH")
+        self.assertEqual(runs[0]["events"][0]["slot"],"B1")
         db=connect(":memory:")
         self.addCleanup(db.close)
         row=sync(db,self.device)["changes"][0]

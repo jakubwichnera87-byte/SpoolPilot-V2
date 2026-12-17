@@ -74,7 +74,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 7 zawierają warianty materiałów, blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 6.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 8 zawierają dziennik zadań LAN, warianty materiałów, blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 7.
 
 ## Eksperymentalny odczyt Bambu LAN
 
@@ -91,6 +91,10 @@ python3 server.py
 ```
 
 Wpisz kod LAN w terminalu po wyświetleniu pytania. Kod pozostaje w pamięci klienta MQTT. Nie wpisuj go w poleceniach, zgłoszeniach ani dokumentacji. Otwórz http://127.0.0.1:8090 i porównaj pomiary z ekranem drukarki. Panel odświeża się co trzy sekundy. Każdy odczyt wygasa po 30 sekundach bez aktualizacji danego pola. Wartości AMS pochodzą z raportu urządzenia i są oddzielone od ręcznych przypisań w magazynie.
+
+Dla wydruków z trwałym identyfikatorem zadania serwer zapisuje postęp i zmiany podajników razem z przypisaniami szpul z magazynu. Po restarcie łączy raporty tej samej drukarki i zadania. Brak identyfikatora, brak raportu zakończenia lub ponowne użycie identyfikatora przez drukarkę mogą uniemożliwić rozliczenie przez dziennik. Czasy oznaczają odbiór raportów. Kopia zawiera nazwę zadania i skrót identyfikatorów drukarki i zadania.
+
+W Historii wybierz zadania LAN do sprawdzenia. Po zakończeniu lub przerwaniu wydruku otwórz go w planerze, podaj masę lub wczytaj płytę i sprawdź warstwy zmian. Przy brakach w raportach lub kilku narzędziach uzupełnij podział ręcznie. Dopiero zatwierdzenie rozliczenia zmienia magazyn. Dla szpul zważonych po odebraniu zakończenia aplikacja uzupełnia tylko historię. Powtórzenie zapisu tego samego zadania LAN nie nalicza zużycia ponownie. Osobne wpisy ręczne nie są łączone z dziennikiem.
 
 Do testu lokalnego użyj `python3 check_lan.py -v` z zainstalowanymi OpenSSL oraz zależnościami LAN. Test używa tymczasowych certyfikatów i symulowanego brokera na localhost. Zgodność z rzeczywistymi certyfikatami i firmware wymaga weryfikacji sprzętowej.
 
@@ -151,7 +155,7 @@ Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje za
 3. Na komputerze uruchom serwer z nową ścieżką bazy, np. `SPOOL_DB="$HOME/proba-odzyskania.sqlite" python3 server.py` w Bash. Na Androidzie użyj czystej instalacji na urządzeniu testowym. Wskaż kopię i wybierz „Odtwórz w pustej bazie”. Program ponownie sprawdzi pustą bazę przed zapisem. Nie kasuj dotychczasowych danych w celu zwolnienia miejsca na import.
 4. Porównaj szpule, powiązania, ceny, historię i ostatnie pomiary z oryginałem. Sprawdź stan minutników na urządzeniu, ponieważ kopia zawiera też cykle będące w toku. Po odtworzeniu utwórz nowe powiązanie telefonu z nową bazą.
 
-Format SpoolPilot-V2/1 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+Format SpoolPilot-V2/8 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ## Ważenie seryjne
 

@@ -1,0 +1,108 @@
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+from capture import Recorder, observe, pending
+from inventory import connect, change, snapshot
+from recovery import export, recover
+from telemetry import Monitor
+
+
+class Resumption(TestCase):
+    def setUp(self):
+        tmp=TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path=Path(tmp.name)/"test.sqlite"
+        self.db=connect(self.path)
+        self.addCleanup(self.db.close)
+        for i in range(3):
+            change(self.db,"add",dict(name=f"Roll {i}",material="PLA",slot=f"A{i+1}",
+                                      grams=900,color="#111111",price=80,tare=100))
+        self.recorder=Recorder(self.path,"private-serial")
+        self.msg=dict(state="RUNNING",task="private-task",layer_num=1,total_layer_num=10,active="A1",name="Gear")
+
+    def send(self,**kw):
+        self.recorder(dict(self.msg,**kw))
+        self.assertFalse(self.recorder.error)
+
+    def settle(self):
+        run,=pending(self.db)
+        return dict(run=run["id"],runRevision=run["revision"],title="Gear",rate=1,wh=100,
+                    usage=[dict(id=i,version=1,grams=g) for i,g in enumerate([13.19,15.33,12.29],1)])
+
+    def test_restart_and_replay(self):
+        self.send()
+        self.send(active="A2",layer_num=4)
+        self.recorder=Recorder(self.path,"private-serial")
+        self.send(active="A2",layer_num=6)
+        self.send(active="A3",layer_num=8)
+        self.send(state="FINISH",layer_num=0)
+        data=self.settle()
+        run,=pending(self.db)
+        self.assertEqual([(e["layer"],e["reel_id"]) for e in run["events"]],[(1,1),(4,2),(8,3)])
+        self.assertNotIn("private-serial",export(self.db))
+        self.assertNotIn("private-task",export(self.db))
+        with closing(connect(":memory:")) as target:
+            recover(target,export(self.db),True)
+            self.assertEqual(pending(target),[run])
+        for _ in range(2):
+            change(self.db,"job",data)
+            self.send(state="FINISH",layer_num=10)
+        state=snapshot(self.db)
+        self.assertEqual(state["runs"],[])
+        self.assertEqual(len(state["jobs"]),1)
+        self.assertEqual(state["jobs"][0]["grams"],40.81)
+        self.assertEqual([r["grams"] for r in state["reels"]],[887.71,884.67,886.81])
+
+    def test_rollback_and_weigh_before_settlement(self):
+        self.send()
+        with self.assertRaises(ValueError):
+            change(self.db,"job",self.settle())
+        self.send(state="FINISH")
+        data=self.settle()
+        change(self.db,"weigh",dict(id=1,version=1,gross=110))
+        with self.assertRaises(ValueError):
+            change(self.db,"job",data)
+        self.assertFalse(snapshot(self.db)["jobs"])
+        data["usage"][0]["version"]=2
+        change(self.db,"job",data)
+        state=snapshot(self.db)
+        self.assertEqual(state["reels"][-1]["grams"],10)
+        self.assertEqual(state["reels"][-1]["reference"]["used"],0)
+        self.assertTrue(state["jobs"][0]["usage"][0]["history_only"])
+        change(self.db,"correct",dict(id=1,usage=[dict(id=i,revision=1,grams=14) for i in range(1,4)]))
+        self.assertEqual(snapshot(self.db)["reels"][-1]["grams"],10)
+
+    def test_identity_gaps_and_other_printer(self):
+        self.send(task=None)
+        self.send(state="FINISH")
+        self.assertEqual(pending(self.db),[])
+        self.send()
+        self.send(layer_num=4,active="A4")
+        self.send(layer_num=2,active="A2")
+        self.send(layer_num=4,active="A3")
+        observe(self.db,"other",self.msg)
+        other,first=pending(self.db)
+        self.assertNotEqual(other["id"],first["id"])
+        self.assertEqual([e["reel_id"] for e in first["events"]],[1,None,3])
+
+    def test_monitor_does_not_reuse_active_feed_after_job_change(self):
+        m=Monitor()
+        m.update(dict(print=dict(gcode_state="RUNNING",subtask_id="1",ams=dict(tray_now="1"))))
+        self.assertNotIn("task",m.read()["values"])
+        m.update(dict(print=dict(gcode_state="RUNNING",subtask_id="2",layer_num=1)))
+        self.assertNotIn("active",m.read(private=True)["values"])
+        m.connection("waiting")
+        m.update(dict(print=dict(gcode_state="RUNNING",layer_num=5)))
+        self.assertNotIn("task",m.read(private=True)["values"])
+
+    def test_explicit_task_reset_and_partial_reports(self):
+        monitor=Monitor()
+        monitor.update(dict(print=dict(gcode_state="RUNNING",subtask_id="a",layer_num=1)))
+        monitor.update(dict(print=dict(layer_num=2)))
+        self.assertEqual(monitor.read(private=True)["values"]["task"],"a")
+        monitor.update(dict(print=dict(subtask_id="b")))
+        self.assertNotIn("state",monitor.read(private=True)["values"])
+        monitor.update(dict(print=dict(gcode_state="RUNNING",subtask_id="0")))
+        self.assertNotIn("task",monitor.read(private=True)["values"])

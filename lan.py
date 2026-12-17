@@ -33,7 +33,7 @@ def printer_tls(cert_file):
     return context
 
 
-def start(monitor, host, serial, code, cert, port=8883):
+def start(monitor, host, serial, code, cert, port=8883, on_report=None):
     from paho.mqtt import client as mqtt
     if not host or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial) or not code:
         raise ValueError("Sprawdź adres, numer seryjny i kod LAN")
@@ -65,7 +65,8 @@ def start(monitor, host, serial, code, cert, port=8883):
         if msg.topic != topic or msg.retain or len(msg.payload)>1048576:
             return
         try:
-            monitor.update(json.loads(msg.payload))
+            if monitor.update(json.loads(msg.payload)) and on_report:
+                on_report(monitor.read(private=True)["values"])
         except (ValueError,RecursionError):
             return
 

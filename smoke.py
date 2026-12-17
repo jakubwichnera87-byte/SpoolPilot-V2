@@ -377,6 +377,27 @@ G1 E400"""
     p.click("#log")
     p.get_by_text("Przerwa.gcode",exact=True).wait_for()
     p.locator("#jobs .note").filter(has_text="Ekstruzja").wait_for()
+    from capture import Recorder
+    record=Recorder(server.DB, "sim-1")
+    record(dict(state="RUNNING", task="job-1",name="Druk LAN",layer_num=1,total_layer_num=4,active="A2"))
+    record(dict(state="RUNNING", task="job-1",layer_num=3,active="A3"))
+    record(dict(state="FINISH",task="job-1",layer_num=4,total_layer_num=4,mc_percent=100))
+    p.reload()
+    p.click("#log")
+    p.click("#reviewRuns")
+    p.select_option("#runChoice","1")
+    assert p.locator("#segments select").evaluate_all("els=>els.map(e=>e.value)")==["2","3"]
+    p.fill("#fullMass","50")
+    p.click("#reviewUsage")
+    assert p.input_value("dialog [name=grams]")=="25"
+    p.click("form .accent")
+    p.locator("#runPanel").wait_for(state="hidden")
+    p.reload()
+    for grams in ("413.3 g","954.6 g"):
+        p.locator("#items").get_by_text(grams,exact=True).wait_for()
+    p.click("#log")
+    p.get_by_text("Druk LAN",exact=True).wait_for()
+    assert p.locator("#reviewRuns").is_hidden()
     assert not errors, errors
     browser.close()
     http.shutdown()

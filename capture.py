@@ -1,0 +1,109 @@
+"""Restart-safe LAN observations. Only an explicit settlement changes inventory."""
+from contextlib import closing
+from hashlib import sha256
+import re
+import sqlite3
+
+TABLES=("runs","feed_events")
+SCHEMA="""
+CREATE TABLE IF NOT EXISTS runs(
+  id INTEGER PRIMARY KEY, identity TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+  phase TEXT NOT NULL, layer INTEGER NOT NULL, layers INTEGER NOT NULL,
+  percent INTEGER NOT NULL, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished TEXT, measurement INTEGER, job_id INTEGER UNIQUE REFERENCES jobs(id),
+  revision INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS feed_events(
+  id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id),
+  layer INTEGER NOT NULL, slot TEXT NOT NULL, reel_id INTEGER,
+  created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS feed_history ON feed_events(run_id,id);
+"""
+ACTIVE=("RUNNING","PAUSE")
+FINAL=("FINISH","FAILED")
+
+
+def observe(db,device,report):
+    task=report.get("task")
+    phase=report.get("state")
+    if not task or phase not in ACTIVE+FINAL:
+        return
+    key=sha256((device+"\0"+task).encode()).hexdigest()
+    layer=report.get("layer_num",0)
+    layers=report.get("total_layer_num",0)
+    percent=report.get("mc_percent",0)
+    title=report.get("name","").strip()[:80]
+    slot=report.get("active","")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT * FROM runs WHERE identity=?",(key,)).fetchone()
+        if row is None:
+            if phase in FINAL:
+                return
+            db.execute("""INSERT INTO runs(identity,title,phase,layer,layers,percent)
+                       VALUES(?,?,?,?,?,?)""",(key,title,phase,layer,layers,percent))
+            row=db.execute("SELECT * FROM runs WHERE identity=?",(key,)).fetchone()
+        if row["finished"] or row["job_id"]:
+            return
+        if layer and layer<row["layer"] and phase not in FINAL:
+            return
+        if phase in FINAL:
+            # Final packets often clear tray_now and reset the layer counter.
+            db.execute("""UPDATE runs SET finished=CURRENT_TIMESTAMP,
+                       measurement=(SELECT COALESCE(MAX(id),0) FROM measurements)
+                       WHERE id=?""",(row["id"],))
+        changed=False
+        if phase in ACTIVE and layer and re.fullmatch(r"[A-D][1-4]|EXT",slot):
+            mounted=db.execute("SELECT id FROM reels WHERE slot=?",(slot,)).fetchone()
+            rid=mounted[0] if mounted else None
+            previous=db.execute("""SELECT slot,reel_id FROM feed_events WHERE run_id=?
+                                ORDER BY id DESC LIMIT 1""",(row["id"],)).fetchone()
+            if previous is None or tuple(previous)!=(slot,rid):
+                db.execute("INSERT INTO feed_events(run_id,layer,slot,reel_id) VALUES(?,?,?,?)",
+                           (row["id"],layer,slot,rid))
+                changed=True
+        values=(row["title"] or title,phase,max(layer,row["layer"]),layers or row["layers"],
+                max(percent,row["percent"]))
+        if changed or values!=tuple(row[k] for k in ("title","phase","layer","layers","percent")):
+            db.execute("""UPDATE runs SET title=?,phase=?,layer=?,layers=?,percent=?,
+                       revision=revision+1 WHERE id=?""",(*values,row["id"]))
+
+
+class Recorder:
+    def __init__(self,path,device):
+        self.path=path
+        self.device=device
+        self.error=False
+
+    def __call__(self,report):
+        if not report.get("task") or report.get("state") not in ACTIVE+FINAL:
+            return
+        from inventory import connect
+        try:
+            with closing(connect(self.path)) as db:
+                observe(db,self.device,report)
+            self.error=False
+        except (sqlite3.Error,UnicodeError):
+            self.error=True
+
+
+def pending(db):
+    runs={}
+    for row in db.execute("""SELECT id,title,phase,layer,layers,percent,started,finished,revision
+                            FROM runs WHERE job_id IS NULL ORDER BY id DESC"""):
+        runs[row["id"]]=dict(row,events=[],protected=[])
+    for run_id,rid in db.execute("""SELECT DISTINCT r.id,m.reel_id FROM runs r
+                                  JOIN measurements m ON m.id>r.measurement
+                                  WHERE r.job_id IS NULL"""):
+        runs[run_id]["protected"].append(rid)
+    for row in db.execute("""SELECT e.run_id,e.layer,e.slot,e.reel_id FROM feed_events e
+                            JOIN runs r ON r.id=e.run_id WHERE r.job_id IS NULL ORDER BY e.id"""):
+        runs[row["run_id"]]["events"].append(dict(row))
+    return list(runs.values())
+
+
+def settlement(db,data):
+    from inventory import number
+    run=db.execute("SELECT * FROM runs WHERE id=?",(number(data,"run"),)).fetchone()
+    if not run or not run["finished"] or run["revision"]!=number(data,"runRevision"):
+        raise ValueError("Odśwież zakończone wydruki LAN.")
+    return run

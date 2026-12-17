@@ -4,12 +4,14 @@ import json
 import os
 import recovery
 import feeders
+from capture import Recorder
 from pathlib import Path
 from telemetry import Monitor
 from slices import LIMIT, inspect_file
 from inventory import connect, change, snapshot
 
 monitor = Monitor()
+recorder = None
 phone = None
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
@@ -50,7 +52,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/sharing":
             return self.reply({"enabled":phone is not None})
         if self.path == "/telemetry":
-            return self.reply(monitor.read())
+            return self.reply(dict(monitor.read(),captureError=bool(recorder and recorder.error)))
         if self.path == "/state":
             with closing(connect(DB)) as db:
                 db.execute("BEGIN")
@@ -113,8 +115,9 @@ if __name__ == "__main__":
         if os.getenv("SPOOL_HOST"):
             from lan import start
             from getpass import getpass
+            recorder = Recorder(DB,os.environ["SPOOL_SERIAL"])
             shutdown = start(monitor, os.environ["SPOOL_HOST"], os.environ["SPOOL_SERIAL"],
-                             getpass("Kod LAN drukarki: "), os.environ["SPOOL_CERT"])
+                             getpass("Kod LAN drukarki: "), os.environ["SPOOL_CERT"],on_report=recorder)
         try:
             if args.share:
                 from pairing import PhoneServer

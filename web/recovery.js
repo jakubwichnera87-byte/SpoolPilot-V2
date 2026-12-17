@@ -42,7 +42,7 @@ file.onchange=async()=>{
     const {counts:c,created,empty}=await request('/preview',text)
     status.textContent=[new Date(created).toLocaleString('pl-PL'),
       'Szpule: '+c.reels+' (archiwum: '+c.archive+')','Wydruki: '+c.jobs,'Cykle: '+c.drying,
-      'Pozycje zakupowe z historią: '+c.shopping,
+      'Pozycje zakupowe z historią: '+c.shopping,'Zadania LAN: '+c.runs,'Odczyty zmian podajników: '+c.feed_events,
       'Drukarki w serwisie: '+c.equipment,'Zadania: '+c.schedules,'Wpisy serwisu: '+c.service_log,
       empty?'Możesz odtworzyć tę kopię.':'Baza była już używana. Dostępny tylko podgląd.'].join(' · ')
     if(empty){

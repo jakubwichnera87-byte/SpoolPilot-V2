@@ -7,6 +7,7 @@ import math
 import sqlite3
 import maintenance
 import feeders
+import capture
 
 from inventory import connect
 
@@ -22,6 +23,7 @@ GENERATIONS = (
     ("energy",),
     feeders.TABLES,
     ("variants",),
+    capture.TABLES,
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]
@@ -127,7 +129,7 @@ def recover(db, document, apply=False):
                 populate(db,data)
         tables = data["tables"]
         return dict(created=data["created"],empty=ready,restored=apply,
-                    counts={k:len(tables[k]) for k in ("reels","archive","jobs","drying","shopping",*maintenance.TABLES)})
+                    counts={k:len(tables[k]) for k in ("reels","archive","jobs","drying","shopping",*maintenance.TABLES,*capture.TABLES)})
     except (sqlite3.Error,OverflowError,UnicodeError) as exc:
         raise ValueError("Nie można odtworzyć danych V2") from exc
 

@@ -20,7 +20,69 @@ function input(title,type,value,max){
 }
 export function reconcile(openDraft){
   const panel=$('#split'), rows=$('#segments'), result=$('#estimateResult'), review=$('#reviewUsage')
-  let reels=[],source=null
+  let reels=[],source=null,runs=[],linked=null
+  const picker=$('#runChoice'),log=$('#runLog')
+  function populateRuns(state){
+    runs=state.runs??[]
+    const action=$('#reviewRuns')
+    action.hidden=$('#runPanel').hidden=!runs.length
+    action.textContent='Do sprawdzenia w planerze · LAN ('+runs.length+')'
+    action.onclick=()=>{
+      $('#plan').click()
+      panel.open=true
+      panel.scrollIntoView({block:'start'})
+    }
+    const selected=picker.value
+    picker.replaceChildren(new Option('Bez powiązania',''))
+    for(const run of runs){
+      const ended=run.phase==='FINISH'?'Ukończono':run.phase==='FAILED'?'Przerwano':'W toku'
+      picker.add(new Option('#'+run.id+' · '+(run.title||'LAN')+' · '+ended,run.id))
+    }
+    if(selected&&runs.some(r=>r.id===Number(selected))){
+      picker.value=selected
+      if(linked?.revision!==runs.find(r=>r.id===Number(selected)).revision) chooseRun()
+    }else if(linked){
+      reset(null)
+      $('#fullMass').value=''
+    }
+  }
+  function chooseRun(){
+    const id=Number(picker.value)
+    if(linked?.id!==id) $('#fullMass').value=''
+    if(linked&&id&&linked.id!==id) source=null
+    reset(source)
+    picker.value=id?String(id):''
+    linked=runs.find(r=>r.id===id)
+    if(!linked) return
+    const layers=source?.layers||linked.layers
+    if(layers) $('#layerTotal').value=layers
+    if(linked.phase==='FAILED'){
+      $('#stopAt').value=linked.layer||1
+      if(!source?.extrusion.length) $('#progressPct').value=linked.percent
+    }else $('#stopAt').value=layers||1
+    log.append(node('b',linked.started+' UTC · '+linked.percent+'% · warstwa '+linked.layer+'/'+(linked.layers||'—')))
+    const starts=new Map()
+    for(const event of linked.events){
+      const {slot,layer,reel_id:id}=event
+      log.append(node('div','Warstwa '+layer+' · '+slot+' · '+(id?'SP-'+id:'Brak przypisania')))
+      starts.set(layer,id)
+    }
+    const protectedReels=linked.protected.filter(id=>linked.events.some(e=>e.reel_id===id))
+    if(protectedReels.length) log.append(node('p','Ważenie po zakończeniu. Tylko historia dla '+protectedReels.map(id=>'SP-'+id).join(', ')))
+    if(source?.tools.length>1){
+      log.append(node('p','Kilka narzędzi. Przypisz je ręcznie według raportu.'))
+    }else if(starts.size&&starts.size<=100&&starts.size===linked.events.length&&starts.has(1)){
+      rows.replaceChildren()
+      for(const [layer,id] of starts){
+        segment(0,layer)
+        rows.lastChild.querySelector('select').value=id||''
+      }
+    }else{
+      log.append(node('p','Niepełna lub niejednoznaczna kolejność. Wskaż szpule ręcznie.'))
+    }
+    calculate()
+  }
+  picker.onchange=chooseRun
   function selectReels(select){
     const value=select.value
     select.replaceChildren(new Option('Wybierz szpulę',''))
@@ -42,6 +104,9 @@ export function reconcile(openDraft){
     rows.append(row)
   }
   function reset(file){
+    linked=null
+    picker.value=''
+    log.replaceChildren()
     source=file
     const details=file?.extrusion.length>0
     const layers=file?.layers||1
@@ -76,6 +141,11 @@ export function reconcile(openDraft){
     result.replaceChildren()
     if(!panel.open) return
     try{
+      if(linked&&!linked.finished) throw Error('Oczekiwanie na zakończenie zadania LAN. Odśwież planer po wydruku.')
+      if(linked?.layers&&source?.layers&&linked.layers!==source.layers)
+        throw Error('Inna liczba warstw w raporcie i pliku. Sprawdź płytę.')
+      if(linked?.phase==='FAILED'&&!linked.layer&&!linked.percent&&val('#stopAt')===1&&!val('#progressPct'))
+        throw Error('Brak postępu z drukarki. Sprawdź masę i warstwę zatrzymania.')
       const data={...source,tools:source?.tools??[val('#fullMass')],layers:val('#layerTotal')}
       if(!data.tools.some(g=>g>0)) throw Error('Podaj masę całego wydruku.')
       const segments=[...rows.children].map(row=>({
@@ -107,32 +177,42 @@ export function reconcile(openDraft){
       }
       if(!plan.usage.length) return
       for(const u of plan.usage){
-        if(u.grams>reels.find(r=>r.id===u.id).grams){
+        if(!linked?.protected?.includes(u.id)&&u.grams>reels.find(r=>r.id===u.id).grams){
           result.append(node('p','Za mało filamentu na SP-'+u.id+'. Sprawdź odczyt i podział.'))
           return
         }
       }
       review.disabled=false
       const note=notes.join('\n')
-      review.onclick=()=>openDraft(plan.usage,partial,note.length<=1000?note:notes[0],source?.name)
+      review.onclick=()=>openDraft(plan.usage,partial||linked?.phase==='FAILED',
+        note.length<=1000?note:notes[0],linked?.title||source?.name,linked)
     }catch(error){result.append(node('p',error.message))}
   }
-  $('#manualSplit').onclick=()=>reset(null)
+  function changePlate(file){
+    const previous=linked
+    reset(file)
+    if(previous){
+      picker.value=String(previous.id)
+      chooseRun()
+    }
+  }
+  $('#manualSplit').onclick=()=>changePlate(null)
   $('#layerTotal').oninput=()=>{$('#stopAt').value=$('#layerTotal').value}
   panel.oninput=calculate
   panel.ontoggle=calculate
   document.addEventListener('plateCleared',()=>{
-    if(source) reset(null)
+    if(source) changePlate(null)
   })
   document.addEventListener('plateSelected',e=>{
-    reset(e.detail)
+    changePlate(e.detail)
     panel.open=true
     calculate()
     panel.scrollIntoView({block:'start'})
   })
   reset(null)
   return state=>{
-    reels=state.reels.filter(r=>!r.archived&&r.grams>0)
+    reels=state.reels.filter(r=>!r.archived)
+    populateRuns(state)
     for(const select of rows.querySelectorAll('select')) selectReels(select)
     calculate()
   }

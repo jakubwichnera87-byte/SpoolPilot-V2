@@ -110,18 +110,23 @@ class Monitor:
                 value = numeric(data.get(key),high=100 if key=="mc_percent" else 1000000)
                 if value is not None:
                     patch[key] = value
-            if not patch:
+            if not patch and "subtask_id" not in data:
                 return False
             task = data.get("subtask_id")
             if type(task) not in (int,str) or str(task).strip() in ("","0","-1"):
                 task = None
             else:
-                task = str(task)
+                task = str(task).strip()
+            changed = "subtask_id" in data and self.job and task!=self.job
+            if changed and "state" not in patch:
+                self.values.pop("state",None)
+                self.phase=None
             state = patch.get("state",self.phase)
-            if ((task and self.job and task!=self.job) or
+            if (changed or
                 (state in ("PREPARE","RUNNING") and self.phase in ("IDLE","FAILED","FINISH")) or
                 (state=="PREPARE" and self.phase!="PREPARE")):
                 self.values.pop("name",None)
+                self.values.pop("active",None)
                 for key in progress:
                     patch.setdefault(key,0)
                 self.job = None
@@ -158,6 +163,8 @@ class Monitor:
             values = {k:v for k,(v,t) in self.values.items() if now-t<30}
             if private:
                 values["feed_generation"]=self.feed_generation
+                if self.job:
+                    values["task"]=self.job
             else:
                 def public(info):
                     return {k:v for k,v in info.items() if k in ("material","color","remain")}

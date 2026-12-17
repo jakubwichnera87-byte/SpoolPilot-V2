@@ -10,10 +10,11 @@ function line(tag,text){
   element.textContent=text
   readings.append(element)
 }
-function render({status,age,values:v}){
+function render({status,age,values:v,captureError}){
   panel.hidden=status==='disabled'
   link.textContent=(statuses[status]??'')+(age==null?'':' · ostatni raport '+age+' s temu')
   readings.replaceChildren()
+  if(captureError) line('b','Błąd zapisu przebiegu LAN. Sprawdź bazę i kolejność szpul.')
   const show=status==='receiving'&&Object.keys(v.slots??{}).length>0
   document.querySelector('#rfid').hidden=!show
   if(!show) document.querySelector('#tagOptions').replaceChildren()

@@ -1,4 +1,5 @@
 import maintenance
+import capture
 import feeders
 import sqlite3
 import workshop
@@ -10,7 +11,7 @@ def connect(path):
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
-    db.executescript(feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
+    db.executescript(capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS reels(
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
@@ -105,6 +106,14 @@ def store_details(db, rid, data):
 
 
 def snapshot(db):
+    if db.in_transaction:
+        return _snapshot(db)
+    with db:
+        db.execute("BEGIN")
+        return _snapshot(db)
+
+
+def _snapshot(db):
     state = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id DESC")]
             for table in ("reels", "jobs", "drying", "shopping")}
 
@@ -119,6 +128,8 @@ def snapshot(db):
         JOIN (SELECT MAX(id) AS latest FROM measurements GROUP BY reel_id) last
           ON m.id=last.latest
         LEFT JOIN usage u ON u.reel_id=m.reel_id AND u.job_id>m.through_job
+          AND NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
+                          AND i.reel_id=u.reel_id AND i.history_only=1)
         GROUP BY m.id""")}
     variants=dict(db.execute("SELECT reel_id,subtype FROM variants"))
     locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
@@ -150,6 +161,7 @@ def snapshot(db):
         COALESCE(i.editable,1) AS editable, COALESCE(i.history_only,0) AS history_only
         FROM usage u LEFT JOIN reels r ON r.id=u.reel_id LEFT JOIN imported_usage i USING(job_id,reel_id) ORDER BY u.job_id,u.reel_id"""):
         jobs[row["job_id"]]["usage"].append(dict(row))
+    state["runs"]=capture.pending(db)
     state["equipment"]=maintenance.overview(db)
     return state
 
@@ -211,16 +223,25 @@ def electricity(data):
 
 
 def record_job(db, data):
-    token = field(data, "request_id")
+    run=capture.settlement(db,data) if "run" in data else None
+    if run and run["job_id"]:
+        return
+    token = "lan-"+run["identity"] if run else field(data, "request_id")
+    if not run and token.startswith("lan-"):
+        raise ValueError("Zastrzeżony identyfikator LAN")
     if db.execute("SELECT 1 FROM jobs WHERE request_id=?", (token,)).fetchone():
         return
     usage = []
+    history_only=set()
     for entry in lines(data).values():
         reel = get_reel(db, entry)
         if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (reel["id"],)).fetchone():
             raise ValueError("Szpula jest w archiwum")
         grams = mass(entry, minimum=1)
-        if grams > reel["grams"]:
+        if run and db.execute("SELECT 1 FROM measurements WHERE reel_id=? AND id>?",
+                              (reel["id"],run["measurement"])).fetchone():
+            history_only.add(reel["id"])
+        if reel["id"] not in history_only and grams > reel["grams"]:
             raise ValueError(f"Za mało filamentu na SP-{reel['id']}")
         usage.append((reel["id"], reel["name"] + " · " + reel["material"], grams, reel["price"]))
     cents,energy=electricity(data)
@@ -231,9 +252,15 @@ def record_job(db, data):
                       cents, data.get("failed") == "on", token))
     db.execute("INSERT INTO energy VALUES(?,?,?,?,?,?,?,?)",(job.lastrowid,*energy))
     annotate(db, job.lastrowid, data, 0)
+    if run:
+        db.execute("UPDATE runs SET job_id=? WHERE id=?",(job.lastrowid,run["id"]))
+        db.execute("UPDATE jobs SET created=? WHERE id=?",(run["finished"],job.lastrowid))
     for entry in usage:
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
                    (job.lastrowid, *entry))
+        if entry[0] in history_only:
+            db.execute("INSERT INTO imported_usage VALUES(?,?,1,1)",(job.lastrowid,entry[0]))
+            continue
         db.execute("UPDATE reels SET grams=round(grams-?,2),version=version+1 WHERE id=?", (entry[2],entry[0]))
 
 
