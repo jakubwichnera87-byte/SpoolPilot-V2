@@ -31,6 +31,24 @@ class Resumption(TestCase):
         return dict(run=run["id"],runRevision=run["revision"],title="Gear",rate=1,wh=100,
                     usage=[dict(id=i,version=1,grams=g) for i,g in enumerate([13.19,15.33,12.29],1)])
 
+    def test_read_consistent_timeline_while_first_packet_arrives(self):
+        self.db.execute("PRAGMA journal_mode=WAL")
+        with closing(connect(self.path)) as writer:
+            def interleave(sql):
+                if "SELECT DISTINCT r.id,m.reel_id" in sql:
+                    observe(writer,"private-serial",self.msg)
+            self.db.set_trace_callback(interleave)
+            try:
+                self.assertEqual(pending(self.db),[])
+            finally:
+                self.db.set_trace_callback(None)
+        run,=pending(self.db)
+        self.assertEqual(run["events"][0]["reel_id"],1)
+        self.db.execute("BEGIN")
+        pending(self.db)
+        self.assertTrue(self.db.in_transaction)
+        self.db.rollback()
+
     def test_restart_and_replay(self):
         self.send()
         self.send(active="A2",layer_num=4)

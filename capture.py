@@ -184,6 +184,16 @@ def protected(db,run_id=None):
 
 
 def pending(db):
+    # A printer can start a job between the run and feed queries. Standalone
+    # readers need the same consistent view as inventory.snapshot.
+    if db.in_transaction:
+        return _timeline(db)
+    with db:
+        db.execute("BEGIN")
+        return _timeline(db)
+
+
+def _timeline(db):
     runs={}
     labels=dict(db.execute("SELECT run_id,label FROM run_stations"))
     for row in db.execute("""SELECT id,title,phase,layer,layers,percent,started,finished,revision
