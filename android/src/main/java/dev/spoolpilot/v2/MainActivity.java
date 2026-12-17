@@ -73,6 +73,14 @@ public class MainActivity extends Activity {
         public boolean monitoring() { return PrinterService.active(); }
 
         @JavascriptInterface
+        public boolean outcomeSetting() { return PrinterService.enabled(MainActivity.this); }
+
+        @JavascriptInterface
+        public void outcomes(boolean enable) {
+            runOnUiThread(() -> PrinterService.setEnabled(MainActivity.this,enable));
+        }
+
+        @JavascriptInterface
         public void background(boolean enable) {
             runOnUiThread(() -> {
                 if(!enable) stopService(new Intent(MainActivity.this,PrinterService.class));

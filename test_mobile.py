@@ -162,3 +162,49 @@ class MobileStore(TestCase):
         self.assertEqual(state["jobs"],[])
         self.assertIn("error",self.call("/archive",id=1,version=1))
         self.assertTrue(json.loads(request(self.path,"/archive",'{"id":1,"version":1}',state["epoch"]))["ok"])
+
+
+class AlertDelivery(TestCase):
+    def setUp(self):
+        from android.src.main.python.mobile import Outcomes
+        self.events=Outcomes()
+
+    def emit(self,state,key="job-1"):
+        self.events(dict(task=key,state=state,name="private"))
+
+    def test_silent_default_repeat_and_delay(self):
+        self.emit("RUNNING")
+        self.emit("FINISH")
+        self.events.enable(True)
+        self.assertEqual(self.events.take(),"")
+        self.emit("FINISH")
+        self.assertEqual(self.events.take(),"")
+        for _ in range(2):
+            for phase in ("RUNNING","PAUSE","RUNNING","FINISH","FINISH","IDLE"):
+                self.emit(phase,"job-2")
+        self.assertEqual(self.events.take(),"FINISH")
+        self.assertEqual(self.events.take(),"")
+        self.emit("RUNNING","job-2")
+        self.emit("FAILED","job-2")
+        self.assertEqual(self.events.take(),"")
+        self.emit("RUNNING","job-3")
+        self.emit("FAILED","job-3")
+        self.assertEqual(self.events.take(),"FAILED")
+
+    def test_unrelated_anonymous_and_disabled(self):
+        self.events.enable(True)
+        self.emit("PAUSE")
+        self.emit("FAILED","job-9")
+        self.assertEqual(self.events.take(),"")
+        for phase in ("RUNNING","FINISH"):
+            self.emit(phase,None)
+        self.assertEqual(self.events.take(),"")
+        self.emit("RUNNING")
+        self.emit("FINISH")
+        self.events.enable(False)
+        self.assertEqual(self.events.take(),"")
+        self.events.enable(True)
+        self.emit("RUNNING","job-4")
+        self.events.clear()
+        self.emit("FAILED","job-4")
+        self.assertEqual(self.events.take(),"")

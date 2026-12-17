@@ -87,6 +87,9 @@ const message=document.querySelector('#lanMessage'), submit=form.querySelector('
 document.querySelector('#directLAN').hidden=false
 const toggle=document.querySelector('#toggleLAN')
 if(mobile){
+  const outcomes=document.querySelector('#outcomes')
+  outcomes.checked=mobile.outcomeSetting()
+  outcomes.onchange=()=>mobile.outcomes(outcomes.checked)
   toggle.onclick=()=>mobile.background(!mobile.monitoring())
   document.querySelector('#sessionNote').append(' Android może przerwać pracę w tle.')
 }

@@ -33,7 +33,7 @@ def printer_files(listener,root,passed):
     passed.set()
 
 
-def printer(listener,root,passed):
+def printer(listener,root,passed,transferred):
     server=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.load_cert_chain(root/"test.pem",root/"test.key")
     with listener.accept()[0] as raw, server.wrap_socket(raw,server_side=True) as conn:
@@ -50,7 +50,20 @@ def printer(listener,root,passed):
             assert kind==48 and b"pushall" in body
             payload=bytes([0,len(topic)])+topic+b'{"print":{"gcode_state":"IDLE","nozzle_temper":214}}'
             conn.sendall(bytes([48,len(payload)])+payload)
-            assert packet(stream)==(224,b"")
+            if not transferred.wait(22):
+                raise AssertionError("FTPS must finish before terminal reports")
+            for state in (b"RUNNING",b"FINISH",b"FINISH",b"IDLE"):
+                payload=bytes([0,len(topic)])+topic+b'{"print":{"gcode_state":"'+state+b'","subtask_id":"test-end"}}'
+                assert len(payload)<128
+                conn.sendall(bytes([48,len(payload)])+payload)
+            while True:
+                header,data=packet(stream)
+                if header==224:
+                    break
+                if header==192:
+                    conn.sendall(bytes([208,0]))
+                else:
+                    assert header==48 and b"pushall" in data
             passed.set()
 
 
@@ -77,7 +90,7 @@ if __name__=="__main__":
                     Thread(target=printer_files,args=(files,root,transferred),daemon=True).start()
                     run("adb","reverse","tcp:8883",f"tcp:{listener.getsockname()[1]}")
                     passed=Event()
-                    Thread(target=printer,args=(listener,root,passed),daemon=True).start()
+                    Thread(target=printer,args=(listener,root,passed,transferred),daemon=True).start()
                     try:
                         cert=base64.b64encode((root/"test.pem").read_bytes()).decode()
                         run("gradle","-p","android","connectedDebugAndroidTest",

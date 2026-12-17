@@ -105,7 +105,7 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=No
     return shutdown
 
 
-def session(monitor,path,db,data):
+def session(monitor,path,db,data,listener=None):
     """Start a manually confirmed LAN session from local settings."""
     from capture import Recorder
     from printer_files import PrinterFiles
@@ -126,7 +126,11 @@ def session(monitor,path,db,data):
     recorder=Recorder(path,serial)
     files=PrinterFiles(host,code,tls)
     try:
-        shutdown=start(monitor,host,serial,code,tls,on_report=recorder,files=files)
+        def recorded(values):
+            recorder(values)
+            if listener:
+                listener(values)
+        shutdown=start(monitor,host,serial,code,tls,on_report=recorded,files=files)
     except (ImportError,OSError,ValueError,RuntimeError) as exc:
         files.close()
         monitor.connection("disabled")

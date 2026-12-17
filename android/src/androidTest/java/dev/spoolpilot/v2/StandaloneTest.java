@@ -68,7 +68,9 @@ public class StandaloneTest {
             assertEquals("true",evaluate(app,"document.querySelector('#printerForm [name=code]').value===''"));
             evaluate(app,"document.querySelector('#stock').click()");
             waitUntil(app,"document.querySelector('#readings').innerText.includes('214 °C')");
-            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#toggleLAN').click()");
+            evaluate(app,"document.querySelector('#settings').click();"+
+                "if(!document.querySelector('#outcomes').checked)document.querySelector('#outcomes').click();"+
+                "document.querySelector('#toggleLAN').click()");
             waitUntil(app,"SpoolPilotMobile.monitoring()");
             app.recreate();
             waitUntil(app,"SpoolPilotMobile.monitoring() && document.querySelector('#readings')?.innerText.includes('214 °C')");
@@ -89,7 +91,18 @@ public class StandaloneTest {
             waitUntil(app,"document.querySelector('#report').innerText.includes('24.75 g')");
             evaluate(app,"document.querySelector('#clearFile').click()");
             waitUntil(app,"document.querySelector('#clearFile').hidden && !document.querySelector('#listFiles').disabled");
-            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#stopLAN').click()");
+            android.app.NotificationManager alerts=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                    .getTargetContext().getSystemService(android.app.NotificationManager.class);
+            assertEquals("true",evaluate(app,"document.querySelector('#outcomes').checked"));
+            boolean delivered=false;
+            for(int i=0;i<80&&!delivered;i++) {
+                delivered=java.util.Arrays.stream(alerts.getActiveNotifications()).anyMatch(item ->
+                    "printer_results".equals(item.getNotification().getChannelId()) &&
+                    "Wydruk zakończony".equals(item.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT)));
+                if(!delivered) Thread.sleep(200);
+            }
+            assertTrue("Missing print result notification",delivered);
+            evaluate(app,"document.querySelector('#outcomes').click();document.querySelector('#settings').click();document.querySelector('#stopLAN').click()");
             waitUntil(app,"!SpoolPilotMobile.monitoring()");
             waitUntil(app,"document.querySelector('#stopLAN').hidden && document.querySelector('#live').hidden");
         }

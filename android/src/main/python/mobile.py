@@ -25,6 +25,57 @@ _disconnect=None
 _recorder=None
 
 
+class Outcomes:
+    """In-memory transitions only. Never export printer or job identifiers."""
+    def __init__(self):
+        from collections import deque
+        self.lock=Lock()
+        self.finished=deque(maxlen=128)
+        self.clear()
+
+    def clear(self):
+        with self.lock:
+            self.enabled=False
+            self.pending=""
+            self.active=None
+            self.finished.clear()
+
+    def enable(self,value):
+        with self.lock:
+            self.enabled=bool(value)
+            self.pending=""
+
+    def __call__(self,report):
+        state,task=report.get("state"),report.get("task")
+        with self.lock:
+            if state in ("PREPARE","IDLE"):
+                self.active=None
+            elif state in ("RUNNING","PAUSE"):
+                self.active=task
+            elif state in ("FINISH","FAILED"):
+                if self.enabled and task and self.active==task and task not in self.finished:
+                    self.finished.append(task)
+                    self.pending=state
+                self.active=None
+
+    def take(self):
+        with self.lock:
+            result=self.pending
+            self.pending=""
+            return result
+
+
+_outcomes=Outcomes()
+
+
+def configure_alerts(enabled):
+    _outcomes.enable(enabled)
+
+
+def take_outcome():
+    return _outcomes.take()
+
+
 def printer(path, body):
     """One local session per Android process. Never persist LAN credentials."""
     global _disconnect, _recorder, _files
@@ -35,6 +86,7 @@ def printer(path, body):
                 _files.close()
                 _files=None
                 _disconnect=_recorder=None
+                _outcomes.clear()
             return ""
         if _disconnect:
             return "Najpierw rozłącz bieżącą sesję."
@@ -45,7 +97,7 @@ def printer(path, body):
             with closing(connect(path)) as db:
                 if not isinstance(data,dict) or data.get("epoch","")!=recovery.epoch(db):
                     return "Odśwież ustawienia drukarki."
-                _disconnect,_recorder,_files=lan.session(_monitor,path,db,data)
+                _disconnect,_recorder,_files=lan.session(_monitor,path,db,data,_outcomes)
             return ""
         except (ValueError,TypeError,KeyError,AttributeError,OSError,RecursionError,sqlite3.Error):
             return "Sprawdź aktywny profil, lokalny adres IPv4, numer seryjny, kod i certyfikat PEM."
