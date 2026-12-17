@@ -47,6 +47,25 @@ public class StandaloneTest {
         }
     }
 
+    @Test public void directPrinter() throws Exception {
+        String cert=androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pem");
+        org.junit.Assume.assumeNotNull(cert);
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"!!document.querySelector('#printerForm')?.onsubmit && !!document.querySelector('#settings').onclick");
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#directLAN').open=true;"+
+                "(()=>{const form=document.querySelector('#printerForm'),f=form.elements,t=new DataTransfer();"+
+                "t.items.add(new File([atob("+org.json.JSONObject.quote(cert)+")],'device.pem'));"+
+                "f.pem.files=t.files;f.host.value='127.0.0.1';f.code.value='test-code';"+
+                "f.serial.value='MOBILE1';form.querySelector('button').click()})()");
+            waitUntil(app,"document.querySelector('#lanMessage').textContent.includes('Odbieram dane')");
+            assertEquals("true",evaluate(app,"document.querySelector('#printerForm [name=code]').value===''"));
+            evaluate(app,"document.querySelector('#stock').click()");
+            waitUntil(app,"document.querySelector('#readings').innerText.includes('214 °C')");
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#stopLAN').click()");
+            waitUntil(app,"document.querySelector('#stopLAN').hidden && document.querySelector('#live').hidden");
+        }
+    }
+
     @Test public void widgetLayouts() throws Exception {
         org.json.JSONObject report=new org.json.JSONObject("{status:'receiving',time:1700000000000,"+
             "values:{state:'RUNNING',mc_percent:42,active:'B2',nozzle_temper:220,"+

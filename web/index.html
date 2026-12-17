@@ -167,6 +167,19 @@
 <section id="preferences" hidden>
 <h1>Ustawienia</h1>
 <label class="appearance">Motyw aplikacji<select id="theme"><option value="auto">Systemowy</option><option value="light">Jasny</option><option value="dark">Ciemny</option></select></label>
+<details id="directLAN" hidden>
+<summary>Bambu LAN na telefonie</summary>
+<p>Odczyt i zapis przebiegu w magazynie telefonu. Połączenie trwa do rozłączenia lub zakończenia procesu aplikacji. Android może przerwać pracę w tle.</p>
+<form id="printerForm" autocomplete="off">
+<label>Adres IPv4 drukarki<input name="host" required maxlength="15" inputmode="decimal"></label>
+<label>Numer seryjny<input name="serial" required maxlength="40" autocapitalize="off" spellcheck="false"></label>
+<label>Kod LAN<input name="code" type="password" required autocomplete="off" maxlength="64"></label>
+<label>Zweryfikowany certyfikat drukarki PEM<input type="file" name="pem" required accept="application/x-pem-file"></label>
+<button>Połącz przez LAN</button>
+</form>
+<button id="stopLAN" hidden>Rozłącz drukarkę</button>
+<p id="lanMessage" role="status"></p>
+</details>
 <details id="pairing" hidden>
 <summary id="pairSummary">Parowanie telefonu</summary>
 <div id="desktopPair" hidden>

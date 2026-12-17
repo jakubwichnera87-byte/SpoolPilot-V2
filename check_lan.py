@@ -42,6 +42,9 @@ class Transport(TestCase):
         self.listener.settimeout(8)
         self.device = Monitor()
         self.record=Recorder(self.path/"test.sqlite","TEST123")
+        self.start_client()
+
+    def start_client(self):
         shutdown = start(self.device,"127.0.0.1","TEST123","dummy-code",
                          self.path/"expected.pem",self.listener.getsockname()[1],on_report=self.record)
         self.addCleanup(shutdown)
@@ -116,6 +119,27 @@ class Transport(TestCase):
         self.addCleanup(db.close)
         row=sync(db,self.device)["changes"][0]
         self.assertEqual((row["action"],row["slot"],row["grams"]),("create","B1",450))
+
+
+class AndroidTransport(Transport):
+    def start_client(self):
+        from unittest.mock import patch
+        from android.src.main.python import mobile
+        self.device=mobile._monitor
+        port=self.listener.getsockname()[1]
+        config=dict(host="127.0.0.1",serial="TEST123",code="dummy-code",
+                    pem=(self.path/"expected.pem").read_text())
+        with patch("lan.start",side_effect=lambda *a,**kw:start(*a,port=port,**kw)):
+            self.assertEqual(mobile.printer(self.record.path,json.dumps(config)),"")
+        self.addCleanup(mobile.printer,self.record.path,"")
+        self.record=mobile._recorder
+
+    def test_report_and_subscription(self):
+        from android.src.main.python import mobile
+        super().test_report_and_subscription()
+        self.assertNotIn("AC1234EF",mobile.readings())
+        changes=json.loads(mobile.request(self.record.path,"/ams-preview","{}"))["changes"]
+        self.assertEqual(changes[0]["slot"],"B1")
 
 
 class DesktopPipe(TestCase):

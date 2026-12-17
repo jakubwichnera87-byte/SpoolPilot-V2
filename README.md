@@ -241,7 +241,7 @@ Przy aktywnym połączeniu Bambu LAN na komputerze lub Pi otwórz „Dopasuj szp
 - Dla nowego znacznika sprawdź materiał, wpisz cenę i tarę oraz zweryfikuj szacowaną masę. V2 używa masy nominalnej i procentu z raportu. Przy braku wiarygodnej pojemności zakłada 1000 g. Przy braku prawidłowego dodatniego procentu proponuje masę nominalną. Skoryguj tę wartość przed zatwierdzeniem, szczególnie przy pustej szpuli.
 - W edycji szpuli możesz zablokować przypisanie lub usunąć powiązanie z RFID. Ręczna zmiana pozostaje możliwa. Archiwizacja zwalnia podajnik i usuwa blokadę, zachowując znacznik przy szpuli.
 
-Po utracie połączenia, zmianie raportu AMS lub zmianie stanu szpul ponów podgląd. V2 obsługuje cztery moduły po cztery pozycje i wyświetla osobny podajnik EXT. Poziom wilgotności 1–5 pochodzi z raportu AMS. Obsługa RFID dotyczy pozycji A1–D4. Android pozwala zarządzać blokadami lokalnie, a odczyt AMS wymaga serwera z monitorem LAN.
+Po utracie połączenia, zmianie raportu AMS lub zmianie stanu szpul ponów podgląd. V2 obsługuje cztery moduły po cztery pozycje i wyświetla osobny podajnik EXT. Poziom wilgotności 1–5 pochodzi z raportu AMS. Obsługa RFID dotyczy pozycji A1–D4. Na Androidzie użyj [bezpośredniego połączenia LAN](ANDROID.md#bezpośredni-odczyt-bambu-lan) do odczytu AMS w magazynie telefonu.
 
 Importer rozpoznaje `manual_lock` przy przypisaniu i zapisuje skrót `tag_uid`. Liczniki `locked_slots`, `linked_tags` i `skipped_tags` wskazują przeniesione blokady, zapisane znaczniki oraz pominięte identyfikatory, w tym duplikaty. Skrót pozwala skojarzyć znacznik w różnych kopiach. Przechowuj kopie prywatnie.
 

@@ -19,7 +19,10 @@ android {
 }
 
 chaquopy {
-    defaultConfig { version = '3.11' }
+    defaultConfig {
+        version = '3.11'
+        pip { install '-r', project.file('../requirements-lan.txt').absolutePath }
+    }
     sourceSets {
         main { srcDir 'generated' }
     }
@@ -27,7 +30,7 @@ chaquopy {
 
 def syncCore = tasks.register('syncCore', Sync) {
     from '..'
-    include 'capture.py','repair.py','combine.py','cloud.py','slices.py','feeders.py','maintenance.py','inventory.py','workshop.py','recovery.py','migrate.py'
+    include 'lan.py','telemetry.py','capture.py','repair.py','combine.py','cloud.py','slices.py','feeders.py','maintenance.py','inventory.py','workshop.py','recovery.py','migrate.py'
     into 'generated'
 }
 tasks.configureEach {

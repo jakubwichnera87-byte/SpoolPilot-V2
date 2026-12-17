@@ -2,6 +2,12 @@
 from contextlib import closing
 import json
 import sqlite3
+import ipaddress
+import re
+import feeders
+import lan
+from capture import Recorder
+from telemetry import Monitor
 from threading import Lock
 import recovery
 import cloud
@@ -14,7 +20,48 @@ from inventory import connect, change, snapshot
 _local_lock=Lock()
 
 
-def request(path, action, body, epoch=""):
+_printer_lock=Lock()
+_monitor=Monitor()
+_disconnect=None
+_recorder=None
+
+
+def printer(path, body):
+    """One local session per Android process. Never persist LAN credentials."""
+    global _disconnect, _recorder
+    with _printer_lock:
+        if not body:
+            if _disconnect:
+                _disconnect()
+                _disconnect=_recorder=None
+            return ""
+        if _disconnect:
+            return "Najpierw rozłącz bieżącą sesję."
+        try:
+            if len(body)>16384:
+                raise ValueError()
+            data=json.loads(body)
+            addr=ipaddress.IPv4Address(str(data["host"]))
+            if not any(addr in ipaddress.IPv4Network(net) for net in
+                       ("192.168.0.0/16","10.0.0.0/8","172.16.0.0/12","127.0.0.0/8")):
+                raise ValueError()
+            code,serial,pem=(data[k] for k in ("code","serial","pem"))
+            if not re.fullmatch(r"[!-~]{4,64}",code) or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial):
+                raise ValueError()
+            tls=lan.pem_tls(pem.strip())
+            record=Recorder(path,serial)
+            _disconnect=lan.start(_monitor,str(addr),serial,code,tls,on_report=record)
+            _recorder=record
+            return ""
+        except (ValueError,TypeError,KeyError,AttributeError,OSError,RecursionError):
+            return "Sprawdź lokalny adres IPv4, numer seryjny, kod i certyfikat PEM."
+
+
+def readings():
+    return json.dumps(dict(_monitor.read(),captureError=bool(_recorder and _recorder.error)))
+
+
+def request(path, action, body, epoch="",ticket=None):
     try:
         with _local_lock, closing(connect(path)) as db:
             if action!="/state" and epoch!=recovery.epoch(db):
@@ -22,14 +69,22 @@ def request(path, action, body, epoch=""):
             if action in ("/backup","/preview","/recover","/legacy-preview","/replace"):
                 if len(body)>2*recovery.LIMIT+1024:
                     raise ValueError("Za duże zapytanie")
-                return json.dumps(recovery.handle(db,action,body))
+                if action=="/replace":
+                    data=json.loads(body)
+                    ticket=data.get("ticket") if isinstance(data,dict) else None
+                return json.dumps(recovery.handle(db,action,body,_monitor,ticket))
             if len(body)>16384:
                 raise ValueError("Za duże zapytanie")
             if action in ("/combine-preview","/combine-apply","/repair-preview","/repair-apply"):
-                return json.dumps(recovery.handle(db,action,body))
+                return json.dumps(recovery.handle(db,action,body,_monitor))
             if action=="/state":
                 db.execute("BEGIN")
                 return json.dumps(dict(snapshot(db),epoch=recovery.epoch(db)))
+            if action in ("/ams-preview","/ams-apply"):
+                data=json.loads(body)
+                if not isinstance(data,dict):
+                    raise ValueError("Niepoprawne dane")
+                return json.dumps(feeders.sync(db,_monitor,data if action=="/ams-apply" else None))
             if action=="/cloud-preview":
                 return json.dumps(cloud.parse(db,json.loads(body)))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/add","/edit","/archive","/restore","/delete",

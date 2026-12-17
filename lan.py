@@ -8,6 +8,10 @@ from threading import Event, Thread
 
 def printer_tls(cert_file):
     pem = Path(cert_file).read_text(encoding="ascii").strip()
+    return pem_tls(pem)
+
+
+def pem_tls(pem):
     if pem.count("-----BEGIN CERTIFICATE-----") != 1:
         raise ValueError("Oczekiwano jednego certyfikatu drukarki")
     expected = ssl.PEM_cert_to_DER_cert(pem)
@@ -38,7 +42,7 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None):
     if not host or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial) or not code:
         raise ValueError("Sprawdź adres, numer seryjny i kod LAN")
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-    client.tls_set_context(printer_tls(cert))
+    client.tls_set_context(cert if isinstance(cert,ssl.SSLContext) else printer_tls(cert))
     client.username_pw_set("bblp",code)
     client.reconnect_delay_set(2,60)
     topic = f"device/{serial}/report"

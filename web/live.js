@@ -69,4 +69,40 @@ async function poll(){
     setTimeout(poll,panel.hidden?15000:3000)
   }
 }
-if(!window.SpoolPilotMobile) poll()
+const mobile=window.SpoolPilotMobile
+if(!mobile) poll()
+else{
+  const form=document.querySelector('#printerForm'), stop=document.querySelector('#stopLAN')
+  const message=document.querySelector('#lanMessage'), submit=form.querySelector('button')
+  document.querySelector('#directLAN').hidden=false
+  function update(){
+    const report=JSON.parse(mobile.readings())
+    render(report)
+    form.hidden=report.status!=='disabled'
+    stop.hidden=!form.hidden
+    if(form.hidden) message.textContent=link.textContent
+  }
+  window.printerResult=error=>{
+    stop.disabled=submit.disabled=false
+    message.textContent=error
+    update()
+  }
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(submit.disabled) return
+    submit.disabled=true
+    const data=Object.fromEntries(new FormData(form))
+    form.elements.code.value=''
+    try{
+      if(!data.pem.size||data.pem.size>12000) throw Error()
+      data.pem=await data.pem.text()
+      mobile.printer(JSON.stringify(data))
+    }catch{window.printerResult('Wybierz certyfikat drukarki PEM do 12 kB.')}
+  }
+  stop.onclick=()=>{
+    stop.disabled=true
+    mobile.printer('')
+  }
+  update()
+  setInterval(update,3000)
+}

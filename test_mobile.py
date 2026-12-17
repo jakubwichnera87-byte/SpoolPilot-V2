@@ -37,6 +37,22 @@ class MobileStore(TestCase):
         self.assertTrue(self.call("/repair-apply",**args)["applied"])
         self.assertEqual(self.call("/state")["reels"][0]["grams"],896.5)
 
+    def test_mobile_printer_validation_and_restore_guard(self):
+        from android.src.main.python import mobile
+        for address in ("8.8.8.8","127.0.0.1","example.org"):
+            invalid=dict(host=address,serial="DEVICE",code="secret",pem="invalid")
+            error=mobile.printer(self.path,json.dumps(invalid))
+            self.assertTrue(error)
+            self.assertNotIn("secret",error)
+        doc=self.call("/backup")["document"]
+        preview=json.loads(request(self.path,"/preview",doc))
+        self.addCleanup(mobile._monitor.connection,"disabled")
+        mobile._monitor.connection("waiting")
+        mobile._monitor.update({"print":{"gcode_state":"RUNNING","layer_num":2}})
+        self.assertTrue(json.loads(request(self.path,"/preview",doc))["blocked"])
+        self.assertIn("error",json.loads(request(self.path,"/recover",doc,ticket=preview["ticket"])))
+        self.assertIn("error",self.call("/ams-preview"))
+
     def test_mobile_job(self):
         self.assertTrue(self.call("/add",name="Rolka",material="PLA",grams=1000,
                                   color="#112233",price="65",tare=170)["ok"])
@@ -60,8 +76,10 @@ class MobileStore(TestCase):
                   color="#112233",price="65",tare=170)
         doc=self.call("/backup")["document"]
         new_path=self.path+"-new"
-        self.assertTrue(json.loads(request(new_path,"/preview",doc))["empty"])
-        self.assertTrue(json.loads(request(new_path,"/recover",doc))["restored"])
+        preview=json.loads(request(new_path,"/preview",doc))
+        self.assertTrue(preview["empty"])
+        self.assertIn("error",json.loads(request(new_path,"/recover",doc)))
+        self.assertTrue(json.loads(request(new_path,"/recover",doc,ticket=preview["ticket"]))["restored"])
         self.assertEqual(self.call("/state"),json.loads(request(new_path,"/state","{}")))
 
     def test_preview_legacy_does_not_replace_local_data(self):

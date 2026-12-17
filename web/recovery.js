@@ -18,7 +18,9 @@ function summary(d){
 async function request(action,body='{}',ticket){
   const headers={'Content-Type':'application/json','X-Database':window.databaseEpoch??''}
   if(ticket) headers['X-Preview']=ticket
-  const data=mobile?JSON.parse(mobile.request(action,body,window.databaseEpoch??'')):
+  const data=mobile?JSON.parse(action==='/recover'
+    ?mobile.recover(body,window.databaseEpoch??'',ticket??'')
+    :mobile.request(action,body,window.databaseEpoch??'')):
     await (await fetch(action,{method:'POST',headers,body})).json()
   if(data.error) throw Error(data.error)
   return data

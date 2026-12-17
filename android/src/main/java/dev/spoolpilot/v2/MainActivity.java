@@ -47,6 +47,35 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String recover(String body,String epoch,String ticket) {
+            String db = new File(getFilesDir(),"inventory.sqlite").getAbsolutePath();
+            return Python.getInstance().getModule("mobile").callAttr("request",db,"/recover",body,epoch,ticket).toString();
+        }
+
+        @JavascriptInterface
+        public String readings() {
+            return Python.getInstance().getModule("mobile").callAttr("readings").toString();
+        }
+
+        @JavascriptInterface
+        public void printer(String body) {
+            worker.execute(() -> {
+                String db = new File(getFilesDir(),"inventory.sqlite").getAbsolutePath();
+                String message;
+                try {
+                    message = Python.getInstance().getModule("mobile").callAttr("printer",db,body).toString();
+                } catch (RuntimeException e) {
+                    message = "Nie udało się uruchomić połączenia LAN.";
+                }
+                final String result = org.json.JSONObject.quote(message);
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing())
+                        view.evaluateJavascript("window.printerResult("+result+")",null);
+                });
+            });
+        }
+
+        @JavascriptInterface
         public void remote(String action, String link) {
             worker.execute(() -> {
                 String value = Python.getInstance().getModule("phone").callAttr("remote",
@@ -179,6 +208,8 @@ public class MainActivity extends Activity {
                 images = result;
                 String mime = java.util.Arrays.asList(params.getAcceptTypes()).contains("application/json")
                         ? "application/json" : "image/*";
+                if (java.util.Arrays.asList(params.getAcceptTypes()).contains("application/x-pem-file"))
+                    mime="*/*";
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType(mime),12);
                 return true;

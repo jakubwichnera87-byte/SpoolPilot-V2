@@ -6,7 +6,7 @@ Minimalny poziom API to 26 (Android 8). Wersję samodzielną sprawdzono na emula
 
 Dodaj szpulę, oszacuj serię i rozlicz wydruk. Zamknij aplikację, uruchom ją ponownie i sprawdź stan oraz historię. Eksport CSV korzysta z systemowego okna zapisu. Plik CSV obejmuje wybrane wydruki. Nie zawiera pełnej kopii bazy.
 
-APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze pełnej synchronizacji ani bezpośredniego monitoringu LAN. W planerze wybierz G-code lub pocięty 3MF przez systemowy selektor. Android odczytuje plik do 64 MiB w osobnym wątku. Na czas analizy tworzy jego kopię w prywatnej pamięci podręcznej i usuwa ją po odczycie. Po ponownym otwarciu aplikacji wybierz plik ponownie.
+APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze pełnej synchronizacji. W planerze wybierz G-code lub pocięty 3MF przez systemowy selektor. Android odczytuje plik do 64 MiB w osobnym wątku. Na czas analizy tworzy jego kopię w prywatnej pamięci podręcznej i usuwa ją po odczycie. Po ponownym otwarciu aplikacji wybierz plik ponownie.
 
 ## Kompilacja
 
@@ -59,3 +59,12 @@ Na komputerze lub Pi uruchom monitor LAN oraz serwer parowania. Przed utworzenie
 - **AMS** pokazuje cztery pozycje aktywnego modułu. Przy braku informacji o module wyświetla moduł A.
 
 Widżety pokazują ostatni odczyt serwera z datą i godziną. Użyj przycisku odświeżania, aby pobrać nowy odczyt. Android planuje aktualizację co 30 minut i może opóźniać ją w trybie oszczędzania baterii. Po odświeżeniu magazynu serwera w aplikacji widżety także dostają nowy odczyt. Poza stanem pracy, postępem, warstwami, czasem, temperaturami i podajnikami telefon może odczytywać dane magazynu w zakresie linku. Widżety nie pobierają tytułu wydruku, numeru seryjnego ani identyfikatorów RFID. Nie wysyłają poleceń do drukarki. Użyj „Zapomnij”, aby usunąć dostęp i wyczyścić informacje widżetów.
+
+## Bezpośredni odczyt Bambu LAN
+
+1. Połącz telefon z zaufaną siecią lokalną drukarki. W Ustawieniach otwórz „Bambu LAN na telefonie”.
+2. Podaj prywatny adres IPv4, numer seryjny i kod LAN. Wybierz wcześniej zweryfikowany certyfikat serwera drukarki w formacie PEM, bez klucza prywatnego. Porównaj odcisk SHA-256 z zaufanym źródłem przed pierwszym połączeniem. Aplikacja sprawdza certyfikat przy każdej próbie połączenia.
+3. Wybierz „Połącz przez LAN”. W Magazynie sprawdź stan, temperatury i AMS. Propozycje RFID wymagają potwierdzenia. W Historii sprawdź rozpoznane zadania i zmiany podajników. Zatwierdzaj zużycie w odpowiednim magazynie, żeby nie rozliczyć zadania ponownie na serwerze.
+4. W Ustawieniach wybierz „Rozłącz drukarkę”. Kod pozostaje w pamięci na potrzeby sesji MQTT. Aplikacja nie zapisuje go w magazynie ani w kopii. Po zakończeniu procesu ponownie wprowadź dane.
+
+Połączenie korzysta z MQTT przez TLS na porcie 8883, obsługuje jedną drukarkę i zapisuje obserwacje w bazie telefonu. Android może przerwać połączenie w tle. Sprawdź lukę w raportach przed rozliczeniem. Widżety nadal korzystają z odczytu sparowanego serwera. Testy z symulatorem wymagają potwierdzenia na urządzeniu.
