@@ -21,6 +21,26 @@ def prepare(db):
         INSERT OR IGNORE INTO share_identity VALUES(1,lower(hex(randomblob(16))));
         CREATE TABLE IF NOT EXISTS mobile_operations (
             operation TEXT PRIMARY KEY, digest TEXT NOT NULL);
+        -- Local concurrency tokens never enter a portable inventory backup.
+        CREATE TABLE IF NOT EXISTS scale_tokens (
+            reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+            token TEXT NOT NULL);
+        INSERT OR IGNORE INTO scale_tokens SELECT id,lower(hex(randomblob(16))) FROM reels;
+        CREATE TRIGGER IF NOT EXISTS new_scale_token AFTER INSERT ON reels
+        BEGIN
+            INSERT INTO scale_tokens VALUES(NEW.id,lower(hex(randomblob(16))));
+        END;
+        CREATE TRIGGER IF NOT EXISTS revise_scale_token AFTER UPDATE ON reels
+        WHEN OLD.shelf IS NEW.shelf OR OLD.grams IS NOT NEW.grams OR OLD.tare IS NOT NEW.tare
+          OR OLD.name IS NOT NEW.name OR OLD.material IS NOT NEW.material
+          OR OLD.color IS NOT NEW.color OR OLD.slot IS NOT NEW.slot OR OLD.price IS NOT NEW.price
+        BEGIN
+            UPDATE scale_tokens SET token=lower(hex(randomblob(16))) WHERE reel_id=NEW.id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS measured_scale_token AFTER INSERT ON measurements
+        BEGIN
+            UPDATE scale_tokens SET token=lower(hex(randomblob(16))) WHERE reel_id=NEW.reel_id;
+        END;
     """)
     return db.execute("SELECT uuid FROM share_identity").fetchone()[0]
 
@@ -33,8 +53,8 @@ def apply_change(db,data,kind):
     if kind not in ("weigh","shelf"):
         raise ValueError("Nieznana operacja")
     fields={"before","after"} if kind=="shelf" else {"version","gross"}
-    if kind=="weigh" and isinstance(data,dict) and "measuredMs" in data:
-        fields.add("measuredMs")
+    if kind=="weigh" and isinstance(data,dict):
+        fields.update({"measuredMs","scaleToken"}.intersection(data))
     if not isinstance(data,dict) or set(data)!={"id","operation","database"}|fields:
         raise ValueError("Niepoprawna edycja")
     rid = data["id"]
@@ -59,7 +79,11 @@ def apply_change(db,data,kind):
         if current is None:
             return "rejected"
         if kind=="weigh":
-            if current["version"]!=data["version"]:
+            if "scaleToken" in data:
+                guard=db.execute("SELECT token FROM scale_tokens WHERE reel_id=?",(rid,)).fetchone()
+                if not guard or guard[0]!=data["scaleToken"] or not 1<=data["version"]<=current["version"]:
+                    return "conflict"
+            elif current["version"]!=data["version"]:
                 return "conflict"
             measured=None
             if "measuredMs" in data:
@@ -159,7 +183,9 @@ class PhoneHandler(BaseHTTPRequestHandler):
                         db.execute("SELECT uuid FROM share_identity").fetchone()[0]!=self.server.identity):
                     return self.respond({},403)
                 weighing=self.server.access.can_edit(credential,"weigh")
-                columns="id,name,material,color,grams,slot,shelf"+(",tare,version" if weighing else "")
+                columns="id,name,material,color,grams,slot,shelf"
+                if weighing:
+                    columns+=",tare,version,(SELECT token FROM scale_tokens WHERE reel_id=reels.id) AS scaleToken"
                 rows = db.execute(f"""SELECT {columns} FROM reels
                                      WHERE id NOT IN (SELECT reel_id FROM archive) ORDER BY id""")
                 payload={"reels":[dict(row) for row in rows],

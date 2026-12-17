@@ -39,6 +39,7 @@ class ReadOnly(TestCase):
                     state = json.loads(remote(tmp,"pair",link))
                     self.assertEqual(len(state["reels"]),1)
                     self.assertNotIn("price",state["reels"][0])
+                    self.assertNotIn("scaleToken",state["reels"][0])
                     self.assertIn("error",json.loads(remote(tmp,"pair",link)))
                     self.assertEqual(state,json.loads(remote(tmp,"refresh","")))
                     session = json.loads((root/"phone-session").read_text())["session"]
@@ -117,6 +118,37 @@ class ReadOnly(TestCase):
                         recorded=conn.execute("SELECT created FROM measurements").fetchone()[0]
                         utc=datetime.fromisoformat(recorded).replace(tzinfo=timezone.utc)
                         self.assertEqual(round(utc.timestamp()*1000),stamp)
+                    link=server.access.invite(writable=True,weighing=True)
+                    state=json.loads(remote(tmp,"pair",link))
+                    self.assertTrue(state["reels"][0]["scaleToken"])
+                    with patch("android.src.main.python.phone.fetch",side_effect=OSError):
+                        first=call("queue",id=1,after="D")["pending"][0]
+                        both=call("weigh",id=1,gross="90.25")["pending"]
+                        self.assertEqual(len(both),2)
+                        self.assertIn("error",call("weigh",id=1,gross="91"))
+                        self.assertIn("error",call("queue",id=1,after="E"))
+                        self.assertIn("error",call("discard",id=1))
+                        self.assertIn("error",call("discard",id=1,operation="stale"))
+                        self.assertEqual(len(call("sync")["pending"]),2)
+                    with patch("android.src.main.python.phone.fetch",side_effect=lose_response):
+                        self.assertEqual(len(call("sync")["pending"]),2)
+                    result=call("sync")
+                    self.assertEqual(result["summary"],{"duplicate":1,"applied":1})
+                    self.assertEqual((result["reels"][0]["grams"],result["reels"][0]["shelf"]),(80.25,"D"))
+                    self.assertIn("error",call("discard",id=1,operation=first["operation"]))
+                    second=call("weigh",id=1,gross="88")["pending"][0]
+                    self.assertEqual(len(call("queue",id=1,after="E")["pending"]),2)
+                    self.assertEqual(len(call("discard",id=1,operation=second["operation"])["pending"]),1)
+                    self.assertEqual(call("sync")["reels"][0]["shelf"],"E")
+                    call("weigh",id=1,gross="87")
+                    call("queue",id=1,after="F")
+                    with closing(connect(db)) as conn, conn:
+                        conn.execute("UPDATE reels SET shelf='G',version=version+1 WHERE id=1")
+                    result=call("sync")
+                    self.assertEqual(result["summary"],{"conflict":1,"applied":1})
+                    self.assertEqual(result["reels"][0]["grams"],77)
+                    self.assertEqual(result["pending"][0]["after"],"F")
+                    call("discard",id=1)
                     link=server.access.invite(telemetry=True)
                     state=json.loads(remote(tmp,"pair",link))
                     self.assertEqual(state["printer"]["values"]["mc_percent"],57)

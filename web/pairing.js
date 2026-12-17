@@ -47,7 +47,9 @@ if(mobile){
       if(entry.gross!=null){
         row.textContent=prefix+'brutto '+entry.gross+' g'+(entry.measuredMs?' · '+new Date(entry.measuredMs).toLocaleString('pl-PL'):' · bez daty')+(reel?' · ostatni stan netto '+reel.grams+' g':' · brak aktywnej szpuli')
         if(entry.outcome==='clock') row.append(' · Odśwież dane, odrzuć wpis i zważ ponownie.')
-        if(entry.outcome==='conflict'||(reel?.version!=null&&reel.version!==entry.version)){
+        const stale=entry.scaleToken&&reel?.scaleToken?entry.scaleToken!==reel.scaleToken:
+          reel?.version!=null&&reel.version!==entry.version
+        if(entry.outcome==='conflict'||stale){
           row.append(' · Dane zmieniły się. Po synchronizacji sprawdź stan i w razie konfliktu odrzuć wpis oraz zważ ponownie.')
         }
       }else{
@@ -60,21 +62,22 @@ if(mobile){
           }))
         }
       }
-      row.append(button('Odrzuć zmianę',()=>remote('discard',{id:entry.id})))
+      row.append(button('Odrzuć zmianę',()=>remote('discard',{id:entry.id,operation:entry.operation})))
       rows.append(row)
     }
     for(const reel of data.reels){
       const row=document.createElement('div')
       row.textContent=['SP-'+reel.id,reel.material,reel.name,reel.grams+' g',reel.shelf,reel.slot].filter(Boolean).join(' · ')
-      const free=!queue.some(x=>x.id===reel.id)
-      if(data.writable&&free){
+      const pendingHere=queue.filter(x=>x.id===reel.id)
+      const independent=reel.scaleToken&&pendingHere.every(x=>x.gross==null||x.scaleToken)
+      if(data.writable&&(!pendingHere.length||independent&&pendingHere.every(x=>x.gross!=null))){
         const input=document.createElement('input')
         input.setAttribute('aria-label','Lokalizacja SP-'+reel.id)
         input.value=reel.shelf
         input.maxLength=80
         row.append(input,button('Do kolejki',()=>remote('queue',{id:reel.id,after:input.value})))
       }
-      if(data.weighing&&free){
+      if(data.weighing&&(!pendingHere.length||independent&&pendingHere.every(x=>x.gross==null))){
         const label=document.createElement('label')
         label.textContent='Brutto SP-'+reel.id+' (g) · tara '+reel.tare+' g'
         const gross=document.createElement('input')

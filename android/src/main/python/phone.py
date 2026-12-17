@@ -118,17 +118,32 @@ def remote(directory,action,link):
             data = json.loads(link)
             rid = str(data["id"])
             row = next((r for r in state["reels"] if str(r["id"])==rid),None)
-            if action=="discard":
-                pending.pop(rid,None)
-            elif action=="resolve":
-                prior=pending.get(rid)
-                if (not row or not state["writable"] or not prior or "gross" in prior
-                        or data.get("operation")!=prior["operation"] or data.get("server")!=row["shelf"]):
-                    return view(state,error="Odśwież lokalizacje przed rozstrzygnięciem konfliktu.",cached=True)
-                pending[rid]=dict(prior,before=row["shelf"],operation=secrets.token_hex(16))
+            # Old sessions keyed both kinds by reel id. Keep original keys and
+            # operation ids so that retries remain idempotent after an upgrade.
+            entries={key:item for key,item in pending.items() if str(item["id"])==rid}
+            if action in ("discard","resolve"):
+                matches=[key for key,item in entries.items() if data.get("operation")==item["operation"]]
+                if not data.get("operation") and len(entries)==1 and action=="discard":
+                    matches=list(entries)
+                if len(matches)!=1:
+                    return view(state,error="Odśwież kolejkę przed zmianą.",cached=True)
+                key=matches[0]
+                prior=pending[key]
+                if action=="discard":
+                    del pending[key]
+                else:
+                    if (not row or not state["writable"] or "gross" in prior
+                            or data.get("server")!=row["shelf"]):
+                        return view(state,error="Odśwież lokalizacje przed rozstrzygnięciem konfliktu.",cached=True)
+                    pending[key]=dict(prior,before=row["shelf"],operation=secrets.token_hex(16))
             else:
-                if not row or rid in pending:
+                weighing=action=="weigh"
+                if not row or any(("gross" in item)==weighing for item in entries.values()):
                     return view(state,error="Sprawdź szpulę i kolejkę.",cached=True)
+                if entries and (not row.get("scaleToken") or
+                                any("gross" in item and not item.get("scaleToken") for item in entries.values())):
+                    return view(state,error="Najpierw zsynchronizuj poprzednią zmianę.",cached=True)
+                key=("weigh:" if weighing else "shelf:")+rid
                 entry=dict(id=row["id"],operation=secrets.token_hex(16),database=state["database"])
                 if action=="weigh":
                     if not state.get("weighing"):
@@ -146,15 +161,17 @@ def remote(directory,action,link):
                         elapsed=interval if abs(interval-elapsed)<=5000 else -1
                     if elapsed<0:
                         return view(state,error="Zmieniono zegar. Odśwież dane i zważ ponownie.",cached=True)
-                    pending[rid]=dict(entry,version=row["version"],gross=str(gross),
+                    if row.get("scaleToken"):
+                        entry["scaleToken"]=row["scaleToken"]
+                    pending[key]=dict(entry,version=row["version"],gross=str(gross),
                                       measuredMs=state["serverMs"]+elapsed)
                 else:
                     value = data["after"].strip()
                     if not state["writable"] or len(value)>80:
                         return view(state,error="Nie można dodać zmiany.",cached=True)
                     if row["shelf"]!=value:
-                        pending[rid]=dict(entry,before=row["shelf"],after=value)
-            outcomes.pop(rid,None)
+                        pending[key]=dict(entry,before=row["shelf"],after=value)
+            outcomes.pop(key,None)
             persist(path,state)
             return view(state,cached=True)
         session = state["session"]

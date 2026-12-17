@@ -125,3 +125,33 @@ class MobileChanges(TestCase):
         change(self.db,"job",dict(id=1,version=2,run=run["id"],runRevision=run["revision"],
                grams=12.5,title="Test",wh=10,rate=1))
         self.assertEqual(snapshot(self.db)["reels"][0]["grams"],140)
+
+    def test_scale_token_survives_shelf_only_and_not_same_weight_measurement(self):
+        from pairing import apply_change, apply_shelf, prepare
+        from inventory import change
+        def guard():
+            return self.db.execute("SELECT token FROM scale_tokens WHERE reel_id=1").fetchone()[0]
+        token=guard()
+        op=dict(id=1,version=1,gross="855",database=self.op["database"],operation="reading",scaleToken=token)
+        self.assertEqual(apply_shelf(self.db,self.op),"applied")
+        prepare(self.db)
+        self.assertEqual(guard(),token)
+        self.assertEqual(apply_change(self.db,op,"weigh"),"applied")
+        self.assertNotEqual(token,guard())
+        self.assertEqual(apply_change(self.db,op,"weigh"),"duplicate")
+        self.assertEqual(apply_change(self.db,dict(op,operation="other"),"weigh"),"conflict")
+        self.assertEqual(self.db.execute("SELECT shelf FROM reels").fetchone()[0],"B")
+        old=guard()
+        change(self.db,"edit",dict(name="PLA",material="PLA",color="#abcdef",shelf="C",
+                                   tare=120,grams=755,price=99,id=1,version=3))
+        self.assertNotEqual(old,guard())
+        self.assertEqual(apply_change(self.db,dict(op,version=3,operation="stale",scaleToken=old),"weigh"),"conflict")
+
+    def test_mobile_guard_does_not_follow_portable_backup(self):
+        from inventory import change
+        from recovery import export
+        token=self.db.execute("SELECT token FROM scale_tokens").fetchone()[0]
+        self.assertNotIn(token,export(self.db))
+        change(self.db,"archive",dict(id=1,version=1))
+        change(self.db,"restore",dict(id=1,version=2))
+        self.assertNotEqual(token,self.db.execute("SELECT token FROM scale_tokens").fetchone()[0])
