@@ -140,6 +140,19 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click('#join')
     assert p.evaluate('actions')==['refresh','pair']
     assert not p.input_value('#secret')
+    p.evaluate("""() => pairResult(JSON.stringify({
+        paired:true,host:'127.0.0.1',notes:true,cached:true,pending:[],reels:[],
+        lastSync:{startedMs:1712345678901,total:3,items:[
+          {kind:'shelf',outcome:'applied',id:1},{kind:'memo',outcome:'retry',id:1}
+        ]},summary:{applied:1,retry:1}
+    }))""")
+    p.click('#syncReceipt summary')
+    assert 'Lokalizacja · zapisano' in p.inner_text('#syncReport')
+    assert 'Notatka · brak potwierdzenia' in p.inner_text('#syncReport')
+    assert 'Pominięte po przerwaniu połączenia: 1' in p.inner_text('#syncReport')
+    p.click('#forget')
+    assert p.is_hidden('#syncReceipt')
+    assert not p.text_content('#syncReport')
     print('Pairing QR requires explicit confirmation')
     browser.close()
     http.shutdown()

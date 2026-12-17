@@ -100,7 +100,41 @@ def view(state, **extra):
     return json.dumps(dict(paired=True,host=LINK.fullmatch(state["session"])[1],
                            reels=state["reels"],writable=state["writable"],
                            weighing=state.get("weighing",False),printer=state.get("printer"),
-                           notes=permitted(state,"memo"),pending=list(pending_view(state)),**extra))
+                           notes=permitted(state,"memo"),pending=list(pending_view(state)),
+                           lastSync=state.get("lastSync"),**extra))
+
+
+NETWORK_ERRORS=(OSError,ValueError,TypeError,KeyError,HTTPException,RecursionError,AttributeError)
+SERVER_OUTCOMES=("applied","duplicate","conflict","rejected","clock","denied")
+
+
+def send_pending(path, state):
+    """Checkpoint acknowledgements separately so a retry never recreates an operation."""
+    pending=state["pending"]
+    outcomes=state["outcomes"]
+    receipt=dict(startedMs=clock_ms(),total=len(pending),items=[])
+    state["lastSync"]=receipt
+    summary={}
+    for key,entry in list(pending.items()):
+        kind=operation_kind(entry)
+        try:
+            outcome=fetch(state["session"],kind,entry)["status"] if permitted(state,kind) else "denied"
+            if outcome not in SERVER_OUTCOMES:
+                raise ValueError("Nieznany wynik synchronizacji")
+        except NETWORK_ERRORS:
+            # Delivery may already have succeeded. Keep the original operation id.
+            outcome="retry"
+        summary[outcome]=summary.get(outcome,0)+1
+        receipt["items"].append(dict(id=entry["id"],kind=kind,outcome=outcome))
+        if outcome in ("applied","duplicate"):
+            del pending[key]
+            outcomes.pop(key,None)
+        else:
+            outcomes[key]=outcome
+        persist(path,state)
+        if outcome=="retry":
+            break
+    return summary
 
 
 def remote(directory,action,link):
@@ -198,19 +232,17 @@ def remote(directory,action,link):
             persist(path,state)
             return view(state,cached=True)
         session = state["session"]
-        summary = {}
-        if action=="sync":
-            for rid,entry in list(pending.items()):
-                kind=operation_kind(entry)
-                outcome=fetch(session,kind,entry)["status"] if permitted(state,kind) else "denied"
-                summary[outcome] = summary.get(outcome,0)+1
-                if outcome in ("applied","duplicate"):
-                    del pending[rid]
-                    outcomes.pop(rid,None)
-                else:
-                    outcomes[rid]=outcome
-                persist(path,state)
-        fresh = inventory(session)
+        summary=send_pending(path,state) if action=="sync" and pending else {}
+        if summary.get("retry"):
+            return view(state,summary=summary,cached=True,
+                        error="Brak potwierdzenia. Sprawdź połączenie i dostęp. Ponów synchronizację bez ponownego wpisywania zmiany.")
+        try:
+            fresh = inventory(session)
+        except NETWORK_ERRORS:
+            if not summary:
+                raise
+            return view(state,summary=summary,cached=True,
+                        error="Odebrano wyniki zmian. Nie pobrano stanu magazynu. Wybierz Odśwież.")
         if state["database"] and fresh["database"]!=state["database"]:
             raise ValueError("Inna baza")
         state["weighing"]=False
@@ -219,7 +251,7 @@ def remote(directory,action,link):
         return view(state,**({"summary":summary} if summary else {}))
     except DecimalException:
         return view(state,error="Sprawdź masę brutto.",cached=True)
-    except (OSError,ValueError,TypeError,KeyError,HTTPException,RecursionError,AttributeError):
+    except NETWORK_ERRORS:
         return view(state,error="Sprawdź połączenie, certyfikat lub ważność linku.",cached=True)
 
 def widget(directory):
@@ -231,5 +263,5 @@ def widget(directory):
             if state.get("printer") is not None:
                 return json.dumps(fetch(state["session"],"telemetry"))
         return "null"
-    except (OSError,ValueError,TypeError,KeyError,HTTPException,RecursionError,AttributeError):
+    except NETWORK_ERRORS:
         return json.dumps(dict(status="offline",values={}))

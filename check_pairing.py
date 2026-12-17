@@ -194,6 +194,46 @@ class ReadOnly(TestCase):
                     self.assertEqual(call("sync")["reels"][0]["memo"],"Telefon")
                     call("memo",id=1,after="")
                     self.assertEqual(call("sync")["reels"][0]["memo"],"")
+                    # One acknowledgement, one lost response, one not yet sent.
+                    call("queue",id=1,after="J")
+                    call("memo",id=1,after="Sekret testowy")
+                    queued=call("weigh",id=1,gross="85")["pending"]
+                    def lose_note(*args):
+                        response=fetch(*args)
+                        if args[1]=="memo":
+                            raise OSError("dropped")
+                        return response
+                    with patch("android.src.main.python.phone.fetch",side_effect=lose_note):
+                        partial=call("sync")
+                    self.assertEqual(partial["summary"],{"applied":1,"retry":1})
+                    self.assertTrue(partial["cached"])
+                    self.assertEqual([x["operation"] for x in partial["pending"]],
+                                     [x["operation"] for x in queued[1:]])
+                    receipt=partial["lastSync"]
+                    self.assertEqual(receipt["total"],3)
+                    self.assertEqual(receipt["items"],[dict(kind="shelf",id=1,outcome="applied"),
+                                                       dict(kind="memo",id=1,outcome="retry")])
+                    self.assertNotIn("Sekret",json.dumps(receipt))
+                    reopened=call("refresh")
+                    self.assertEqual(reopened["lastSync"],receipt)
+                    self.assertEqual(reopened["pending"][0]["outcome"],"retry")
+                    self.assertIsNone(reopened["pending"][1]["outcome"])
+                    result=call("sync")
+                    self.assertEqual(result["summary"],{"duplicate":1,"applied":1})
+                    self.assertFalse(result["pending"])
+                    self.assertEqual(result["reels"][0]["grams"],75)
+                    def lose_read(*args):
+                        if args[1]=="inventory":
+                            raise OSError("dropped")
+                        return fetch(*args)
+                    call("memo",id=1,after="Inna")
+                    with patch("android.src.main.python.phone.fetch",side_effect=lose_read):
+                        result=call("sync")
+                    self.assertTrue(result["cached"])
+                    self.assertIn("Odśwież",result["error"])
+                    self.assertEqual(result["summary"],{"applied":1})
+                    self.assertFalse(result["pending"])
+                    self.assertEqual(call("refresh")["reels"][0]["memo"],"Inna")
                     link=server.access.invite(telemetry=True)
                     state=json.loads(remote(tmp,"pair",link))
                     self.assertEqual(state["printer"]["values"]["mc_percent"],57)

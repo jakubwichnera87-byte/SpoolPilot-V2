@@ -10,18 +10,37 @@ if(mobile){
   const rows=$('#remoteItems')
   let pending=0
   let busy=false
-  const outcomes={applied:'zapisano',duplicate:'już zapisano',conflict:'konflikty',rejected:'odrzucono',denied:'brak uprawnień',clock:'sprawdź czas pomiaru'}
+  const outcomes={applied:'zapisano',duplicate:'już zapisano',conflict:'konflikty',rejected:'odrzucono',denied:'brak uprawnień',clock:'sprawdź czas pomiaru',retry:'brak potwierdzenia'}
   function button(text,action){
     const b=document.createElement('button')
     b.textContent=text
     b.onclick=action
     return b
   }
+  function showReceipt(receipt){
+    const panel=$('#syncReceipt'),report=$('#syncReport')
+    report.replaceChildren()
+    panel.hidden=!receipt
+    if(!receipt){
+      panel.open=false
+      return
+    }
+    const names={weigh:'Ważenie',memo:'Notatka',shelf:'Lokalizacja'}
+    report.append(new Date(receipt.startedMs).toLocaleString('pl-PL'))
+    for(const entry of receipt.items){
+      const row=document.createElement('p')
+      row.textContent='SP-'+entry.id+' · '+names[entry.kind]+' · '+outcomes[entry.outcome]
+      report.append(row)
+    }
+    const waiting=receipt.total-receipt.items.length
+    if(waiting) report.append('Pominięte po przerwaniu połączenia: '+waiting)
+  }
   window.pairResult=raw=>{
     const data=JSON.parse(raw)
     busy=false
     for(const b of controls) b.disabled=false
     rows.replaceChildren()
+    showReceipt(data.paired?data.lastSync:null)
     const queue=data.pending??[]
     pending=queue.length
     $('#sync').hidden=!pending||!(data.writable||data.weighing||data.notes)
@@ -70,7 +89,10 @@ if(mobile){
           }
         }
       }
-      row.append(button('Odrzuć zmianę',()=>remote('discard',{id:entry.id,operation:entry.operation})))
+      row.append(button('Odrzuć zmianę',()=>{
+        if(entry.outcome==='retry'&&!confirm('Brak potwierdzenia. Wpis mógł już trafić na serwer. Usunąć go tylko z kolejki telefonu?')) return
+        remote('discard',{id:entry.id,operation:entry.operation})
+      }))
       rows.append(row)
     }
     for(const reel of data.reels){
@@ -150,6 +172,7 @@ if(mobile){
     else {
       stopCamera()
       $('#secret').value=''
+      showReceipt(null)
       rows.replaceChildren()
     }
   }

@@ -184,6 +184,9 @@ public class StandaloneTest {
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('zapisano 3')");
             waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('387.25 g')");
             waitUntil(app,"document.querySelector('#remoteItems textarea')?.value==='Żółta próbka'");
+            evaluate(app,"document.querySelector('#syncReceipt').open=true");
+            waitUntil(app,"document.querySelector('#syncReport').innerText.includes('Notatka · zapisano')");
+            assertEquals("false",evaluate(app,"document.querySelector('#syncReport').innerText.includes('Żółta próbka')"));
             evaluate(app,"document.querySelector('#forget').click()");
             waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
         }
