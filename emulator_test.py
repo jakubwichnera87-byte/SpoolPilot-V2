@@ -7,6 +7,7 @@ import socket
 import ssl
 from threading import Thread, Event
 from check_lan import packet
+from check_ftps import serve, project
 from tempfile import TemporaryDirectory
 from pairing import PhoneServer
 from inventory import connect, change
@@ -14,6 +15,22 @@ from inventory import connect, change
 
 def run(*args):
     subprocess.run(args,check=True)
+
+
+def printer_files(listener,root,passed):
+    server=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.load_cert_chain(root/"test.pem",root/"test.key")
+    model=project({"Metadata/plate_1.gcode":"; filament used [g] = 4",
+                   "Metadata/plate_2.gcode":"; filament used [g] = 24.75"})
+    for index,content in enumerate((b"part.3mf\r\n",model)):
+        def reverse(port):
+            remote=19991+index
+            run("adb","reverse",f"tcp:{remote}",f"tcp:{port}")
+            return remote
+        commands=[]
+        serve(listener,server,server,content,len(content),commands,reverse)
+        assert commands[-1]==("NLST","RETR part.3mf")[index]
+    passed.set()
 
 
 def printer(listener,root,passed):
@@ -53,7 +70,11 @@ if __name__=="__main__":
             server.start()
             try:
                 link = server.access.invite(writable=True,weighing=True)
-                with socket.create_server(("127.0.0.1",0)) as listener:
+                with (socket.create_server(("127.0.0.1",0)) as listener,
+                      socket.create_server(("127.0.0.1",0)) as files):
+                    run("adb","reverse","tcp:19990",f"tcp:{files.getsockname()[1]}")
+                    transferred=Event()
+                    Thread(target=printer_files,args=(files,root,transferred),daemon=True).start()
                     run("adb","reverse","tcp:8883",f"tcp:{listener.getsockname()[1]}")
                     passed=Event()
                     Thread(target=printer,args=(listener,root,passed),daemon=True).start()
@@ -62,9 +83,11 @@ if __name__=="__main__":
                         run("gradle","-p","android","connectedDebugAndroidTest",
                             "-Pandroid.testInstrumentationRunnerArguments.pem="+cert,
                             "-Pandroid.testInstrumentationRunnerArguments.pairLink="+link)
+                        assert transferred.wait(5), "No verified FTPS list and transfer"
                         assert passed.wait(5), "No verified MQTT session and disconnect"
                     finally:
-                        run("adb","reverse","--remove","tcp:8883")
+                        for port in (8883,19990,19991,19992):
+                            subprocess.run(["adb","reverse","--remove",f"tcp:{port}"],check=False)
                 with closing(connect(db)) as conn:
                     assert conn.execute("SELECT shelf FROM reels WHERE id=1").fetchone()[0]=="Półka 7"
                     assert conn.execute("SELECT grams FROM reels WHERE id=1").fetchone()[0]==387.25

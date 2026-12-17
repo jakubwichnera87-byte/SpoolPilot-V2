@@ -77,6 +77,18 @@ public class StandaloneTest {
                 assertTrue(java.util.Arrays.stream(nm.getActiveNotifications()).anyMatch(item ->
                     "printer_lan".equals(item.getNotification().getChannelId())));
             });
+            com.chaquo.python.Python py=com.chaquo.python.Python.getInstance();
+            py.getBuiltins().callAttr("setattr",py.getModule("mobile").get("_files"),"port",19990);
+            evaluate(app,"document.querySelector('#plan').click();document.querySelector('#slice').open=true;"+
+                    "document.querySelector('#printerFiles').open=true;document.querySelector('#printerFolder').value='/cache';"+
+                    "document.querySelector('#listFiles').click()");
+            waitUntil(app,"document.querySelector('#printerName').value==='part.3mf' && !document.querySelector('#readFile').disabled");
+            evaluate(app,"document.querySelector('#readFile').click()");
+            waitUntil(app,"document.querySelector('#plates select')?.options.length===3");
+            evaluate(app,"(()=>{const s=document.querySelector('#plates select');s.value='2';s.dispatchEvent(new Event('change'))})()");
+            waitUntil(app,"document.querySelector('#report').innerText.includes('24.75 g')");
+            evaluate(app,"document.querySelector('#clearFile').click()");
+            waitUntil(app,"document.querySelector('#clearFile').hidden && !document.querySelector('#listFiles').disabled");
             evaluate(app,"document.querySelector('#settings').click();document.querySelector('#stopLAN').click()");
             waitUntil(app,"!SpoolPilotMobile.monitoring()");
             waitUntil(app,"document.querySelector('#stopLAN').hidden && document.querySelector('#live').hidden");

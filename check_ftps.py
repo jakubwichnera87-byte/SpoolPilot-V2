@@ -13,7 +13,7 @@ from printer_files import PrinterFiles, request, valid
 from test_slices import project
 
 
-def serve(listener,control,data,content,size,commands):
+def serve(listener,control,data,content,size,commands,reverse=None):
     with listener.accept()[0] as raw:
         raw.settimeout(6)
         try:
@@ -23,6 +23,8 @@ def serve(listener,control,data,content,size,commands):
     with sock, sock.makefile("rb") as stream, socket.create_server(("127.0.0.1",0)) as passive:
         passive.settimeout(6)
         port=passive.getsockname()[1]
+        if reverse:
+            port=reverse(port)
         sock.sendall(b"220 Ready\r\n")
         while line:=stream.readline():
             command=line.decode().strip()
@@ -38,7 +40,7 @@ def serve(listener,control,data,content,size,commands):
                         return
                 sock.sendall(b"226 Complete\r\n")
                 return
-            response={"USER bblp":"331 Password","PASS example":"230 Logged in",
+            response={"USER bblp":"331 Password","PASS test-code":"230 Logged in",
                       "PBSZ 0":"200 Buffer","PROT P":"200 Private","CWD /cache":"250 Ready",
                       "PASV":f"227 Entering Passive Mode (192,0,2,1,{port//256},{port%256})",
                       "TYPE I":"200 Binary","TYPE A":"200 ASCII","SIZE part.3mf":f"213 {size}"}
@@ -66,7 +68,7 @@ class Transfer(TestCase):
             self.commands=[]
             server=pool.submit(serve,listener,self.cert[control],self.cert[data],content,
                                size if size is not None else len(content),self.commands)
-            self.source=PrinterFiles("127.0.0.1","example",lan.printer_tls(self.root/"device.pem"),
+            self.source=PrinterFiles("127.0.0.1","test-code",lan.printer_tls(self.root/"device.pem"),
                                      listener.getsockname()[1])
             self.addCleanup(self.source.close)
             result=json.loads(request(self.source,json.dumps(dict(action=action,folder="/cache",name="part.3mf"))))
