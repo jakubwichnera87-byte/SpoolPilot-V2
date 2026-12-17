@@ -2,7 +2,7 @@ import {reconcile} from './reconcile.js'
 import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
-import {estimate,gramsPerMeter,plan,refill} from './planner.mjs'
+import {repeatBatch,estimate,gramsPerMeter,plan,refill} from './planner.mjs'
 import {analyze, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
 async function api(path,options){
@@ -158,6 +158,58 @@ function draw() {
 }
 
 let visible=[]
+function repeatPanel(job){
+  const panel=node('details','')
+  panel.append(node('summary','Zaplanuj powtórkę'))
+  panel.ontoggle=()=>{
+    if(!panel.open||panel.children.length>1) return
+    function field(title,value,min,step){
+      const label=node('label',title)
+      const input=node('input','')
+      input.type='number'
+      input.min=min
+      input.step=step
+      input.value=value
+      label.append(input)
+      panel.append(label)
+      return input
+    }
+    const copies=field('Liczba kopii',1,1,1)
+    copies.max=10000
+    const rate=field('Średnia stawka (zł/kWh)',job.energy?.tariff==='flat'?job.energy.rate/10000:'',0,.0001)
+    const result=node('div','')
+    result.setAttribute('role','status')
+    panel.append(result,node('p','Symulacja według bieżących cen szpul. Sprawdź materiał, kolor, średnicę i przypisania przed drukiem. Stan magazynu pozostaje bez zmian.'))
+    function preview(){
+      result.replaceChildren()
+      try{
+        const batch=repeatBatch(job,reels,dryingIds,copies.valueAsNumber,rate.valueAsNumber)
+        const info=[batch.grams+' g']
+        if(batch.seconds!==null) info.push((batch.seconds/3600).toLocaleString('pl-PL',{maximumFractionDigits:2})+' h')
+        if(batch.wh!==null) info.push(batch.wh+' Wh')
+        result.append(node('b',info.join(' · ')))
+        for(const row of batch.rows){
+          const from='SP-'+row.id+' · '+row.grams+' g'
+          if(!row.reel){
+            result.append(node('p',from+' · Brak dostępnej szpuli na całą serię.'))
+            continue
+          }
+          const reel=reels.find(r=>r.id===row.reel)
+          const match=row.reel===row.id?'':' → zamiennik SP-'+row.reel
+          result.append(node('p',from+match+' · '+(reel.slot||'bez podajnika')+' · pozostanie '+row.left+' g · '+money(row.cost)))
+        }
+        if(batch.material!==null) result.append(node('p','Filament '+money(batch.material)))
+        if(batch.power!==null) result.append(node('p','Energia '+money(batch.power)))
+        else result.append(node('p',batch.wh===null?'Brak danych o energii.':'Podaj stawkę, aby uwzględnić energię.'))
+        if(batch.total!==null) result.append(node('b','Razem '+money(batch.total)))
+      }catch(error){result.textContent=error.message}
+    }
+    panel.oninput=preview
+    preview()
+  }
+  return panel
+}
+
 function drawHistory(){
   const view=analyze(jobs,{
     query:$('#query').value,printer:$('#machine').value,result:$('#result').value,
@@ -213,6 +265,7 @@ function drawHistory(){
       if(j.usage.every(u=>u.editable)) row.append(fix)
       else row.append(node('p','Tylko podgląd rozliczenia. Brak zgodnych danych o koszcie w eksporcie.'))
     }
+    if(!j.failed&&j.usage.length) row.append(repeatPanel(j))
     if(j.printer) row.append(node('p',j.printer))
     if(j.note){
       const note=node('p',j.note)

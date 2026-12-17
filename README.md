@@ -210,3 +210,9 @@ Prognoza korzysta z lokalnych przypisań. V2 wymaga zgodności materiału i wari
 Podział według ekstruzji wykorzystuje komendy G0–G3, M82/M83, G90/G91 i G92 oraz odlicza cofnięcia filamentu. Dla każdej płyty i narzędzia rozdziela masę slicera proporcjonalnie do zarejestrowanych przesunięć E na kolejnych warstwach. Bez wystarczających danych dostępny jest szacunek liniowy. Szczególnej kontroli wymagają makra, zmiana szpuli w środku warstwy i pominięte obiekty.
 
 Współczynnik gęstości w podglądzie wynika z porównania profilu szpuli z polem `filament_density` slicera. Przy różnicy do 0,01 g/cm³ pozostaje równy 1. Zakres korekty wynosi 0,8–1,25. Bez wiarygodnej gęstości slicera obliczenia pomijają korektę. Przy braku gęstości szpuli PLA CF przyjęto 1,29 g/cm³. Sprawdź dane producenta przed rozliczeniem.
+
+## Powtórki z historii
+
+W Historii rozwiń „Zaplanuj powtórkę” przy udanym wydruku. Podaj liczbę kopii i średnią stawkę energii. W przypadku taryfy stałej pola domyślnie używają stawki z wpisu. Czas i energia są proporcjonalne do danych historycznych, o ile zostały zapisane. Koszt materiału wynika z aktualnych cen szpul. Aplikacja nie wysyła zlecenia na drukarkę i nie rezerwuje materiału.
+
+Planer sumuje zużycie przypisane do tej samej szpuli. Dla każdej takiej pozycji wymaga jednej szpuli na całą serię. Gdy zabraknie materiału albo oryginalna szpula jest w archiwum lub w trakcie suszenia, planer szuka zamiennika o tym samym materiale, wariancie, kolorze i zapisanej średnicy. Wymaga uzupełnionego wariantu, a zgodność pustych pól średnicy wymaga ręcznego sprawdzenia. Większe pozycje mają pierwszeństwo. Planer wybiera najmniejszą wystarczającą szpulę i pomija szpule już uwzględnione w planie. Sprawdź ustawienia profilu i fizyczne położenie przed drukiem.

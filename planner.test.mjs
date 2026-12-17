@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {plan,estimate,gramsPerMeter} from './web/planner.mjs'
+import {repeatBatch,plan,estimate,gramsPerMeter} from './web/planner.mjs'
 const a={id:1,material:'PLA',grams:608,price:8000,diameter:1.75,density:1.24}
 const b={...a,id:2,grams:295}
 const opts={count:7,need:125,reserve:45,unit:'g'}
@@ -34,4 +34,28 @@ test('AMS forecast keeps a separate pooled reserve and counts a reel only once',
   }
   assert.equal(refill({...active,slot:'EXT'},[spare],-5,10).matches.length,0)
   assert.equal(refill({...active,subtype:''},[spare],-5,10).matches.length,0)
+})
+
+test('repeat groups each spool before multiplying duration, energy and cost',()=>{
+  const job={grams:62.5,energy:{seconds:5400,mwh:125000},usage:[
+    {reel_id:13,grams:10},{reel_id:14,grams:22.5},{reel_id:13,grams:30}]}
+  const stock=[{...a,id:13,price:7250},{...b,id:14,price:6000}]
+  const result=repeatBatch(job,stock,new Set(),3,1.2)
+  assert.deepEqual(result.rows.map(r=>r.grams),[120,67.5])
+  assert.deepEqual([result.grams,result.seconds,result.wh,result.material,result.power,result.total],
+    [187.5,16200,375,1275,45,1320])
+  assert.throws(()=>repeatBatch({...job,failed:true},stock,new Set(),1,1))
+  assert.throws(()=>repeatBatch(job,stock,new Set(),0,1))
+  assert.throws(()=>repeatBatch({...job,grams:70},stock,new Set(),1,1))
+})
+test('repeat assigns distinct matching replacements and reports missing material',()=>{
+  const base={...a,color:'#d3aa4f',subtype:'Silk'}
+  const stock=[{id:13,grams:75,archived:true},{id:14,grams:10},{id:15,grams:180,price:6000},
+    {id:16,grams:80},{id:17,grams:180},{id:18,grams:171,material:'PETG'},
+    {id:19,grams:170,color:'#deaa4f'},{id:20,grams:170}].map(r=>({...base,...r}))
+  const job={grams:240,usage:[{reel_id:13,grams:70},{reel_id:14,grams:160},{reel_id:14,grams:10}]}
+  const result=repeatBatch(job,stock,new Set([20]),1,1)
+  assert.deepEqual(result.rows.map(r=>[r.id,r.reel]),[[14,15],[13,16]])
+  assert.equal(result.power,null)
+  assert.equal(repeatBatch(job,stock,new Set([20]),2,1).material,null)
 })

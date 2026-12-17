@@ -68,3 +68,49 @@ export function refill(active,reels,after,reserve){
   const pooled=matches.reduce((n,r)=>n+Math.round(r.grams*100),Math.round(after*100))/100
   return {matches,pooled,covered:matches.length>0&&pooled>=reserve}
 }
+
+// Reserve viable original reels first. Each remaining assignment needs a
+// distinct replacement, with the largest demands getting first choice.
+export function repeatBatch(job,reels,drying,count,rate){
+  if(job.failed||!job.usage?.length) throw Error('Wybierz udany wydruk z przypisaniami.')
+  if(!Number.isInteger(count)||count<1||count>10000) throw Error('Liczba kopii od 1 do 10 000.')
+  const stock=new Map(reels.map(r=>[r.id,r])), totals=new Map()
+  for(const u of job.usage){
+    if(!stock.has(u.reel_id)||u.removed||!Number.isFinite(u.grams)||u.grams<0)
+      throw Error('Brak danych szpuli źródłowej.')
+    const amount=Math.round(u.grams*100)
+    if(amount) totals.set(u.reel_id,(totals.get(u.reel_id)??0)+amount)
+  }
+  const mass=[...totals.values()].reduce((a,b)=>a+b,0)
+  if(!mass||mass!==Math.round(job.grams*100)) throw Error('Sprawdź podział masy wydruku w historii.')
+  const rows=[...totals].map(([id,amount])=>({id,grams:amount*count/100}))
+    .sort((a,b)=>b.grams-a.grams||a.id-b.id)
+  const used=new Set()
+  const available=(r,g)=>!used.has(r.id)&&!r.archived&&!drying.has(r.id)&&r.grams>=g
+  function assign(row,r){
+    used.add(r.id)
+    row.reel=r.id
+    row.left=Number((r.grams-row.grams).toFixed(2))
+    row.cost=Math.round(Math.round(row.grams*100)*r.price/100000)
+  }
+  for(const row of rows){
+    const original=stock.get(row.id)
+    if(available(original,row.grams)) assign(row,original)
+  }
+  const key=s=>s?.trim().toUpperCase()
+  for(const row of rows){
+    if(row.reel) continue
+    const base=stock.get(row.id)
+    if(!key(base.subtype)||!base.color) continue
+    const best=reels.filter(r=>available(r,row.grams)&&r.diameter===base.diameter&&
+      ['material','subtype','color'].every(k=>key(r[k])===key(base[k])))
+      .sort((a,b)=>a.grams-b.grams||a.price-b.price||a.id-b.id)[0]
+    if(best) assign(row,best)
+  }
+  const material=rows.every(r=>r.reel)?rows.reduce((n,r)=>n+r.cost,0):null
+  const seconds=job.energy?.seconds>0?job.energy.seconds*count:null
+  const wh=job.energy?.mwh!=null?job.energy.mwh*count/1000:null
+  const power=wh!==null&&Number.isFinite(rate)&&rate>=0?Math.round(wh*rate/10):null
+  const total=material!==null&&power!==null?material+power:null
+  return {rows,grams:mass*count/100,seconds,wh,material,power,total}
+}
