@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 <header><b>◉ SpoolPilot <small>V2</small></b><nav><button id="stock">Magazyn</button><button id="log">Historia</button></nav></header>
+<script type="module" src="/slices.js"></script>
 <script type="module" src="/live.js"></script>
 <main>
 <section id="live" hidden>
@@ -16,6 +17,12 @@
 <div class="line"><h1>Szpule</h1><button class="accent" id="add">＋ Dodaj szpulę</button></div>
 <label><input id="archived" type="checkbox"> Pokaż archiwum</label>
 <p id="summary"></p>
+<details id="slice">
+<summary>Sprawdź G-code lub 3MF</summary>
+<label>Plik z programu do cięcia modeli (do 64 MiB)<input type="file" id="model" accept=".gcode,.3mf"></label>
+<div id="plates"></div>
+<div id="report" aria-live="polite"></div>
+</details>
 <div class="filters">
 <label>Wyszukaj<input id="search" type="search" placeholder="Marka, materiał, lokalizacja…"></label>
 <label>Na kopię<input id="need" type="number" step="0.001" min="0.001" value="125"></label>

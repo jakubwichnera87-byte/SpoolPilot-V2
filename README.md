@@ -75,3 +75,11 @@ python3 server.py
 Wpisz kod LAN w terminalu po wyświetleniu pytania. Kod pozostaje w pamięci klienta MQTT. Nie wpisuj go w poleceniach, zgłoszeniach ani dokumentacji. Otwórz http://127.0.0.1:8090 i porównaj pomiary z ekranem drukarki. Panel odświeża się co trzy sekundy. Każdy odczyt wygasa po 30 sekundach bez aktualizacji danego pola. Wartości AMS pochodzą z raportu urządzenia i są oddzielone od ręcznych przypisań w magazynie.
 
 Do testu lokalnego użyj `python3 check_lan.py -v` z zainstalowanymi OpenSSL oraz zależnościami LAN. Test używa tymczasowych certyfikatów i symulowanego brokera na localhost. Zgodność z rzeczywistymi certyfikatami i firmware wymaga weryfikacji sprzętowej.
+
+## Planowanie z pliku
+
+W magazynie rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub pocięty projekt z plikami `Metadata/plate_N.gcode`. Jeśli projekt ma kilka płyt, wskaż jedną. Limit pliku wejściowego i rozpakowanej płyty wynosi po 64 MiB. Serwer odczytuje dane w pamięci, bez zapisywania pliku ani wysyłania go do drukarki.
+
+Analiza korzysta z komentarzy slicera `filament used [g]`, `total filament used [g]`, liczników warstw i jawnych komend T0–T63. Pokazuje maksymalnie 100 pierwszych zmian. Rozszerzenia producenta i makra mogą zmieniać rzeczywistą kolejność. Przed drukiem sprawdź wybraną płytę, mapowanie narzędzi i masy w slicerze.
+
+Przycisk „Użyj w planie” przenosi zużycie jednej płyty do pola „Na kopię”. Jeśli płyta zawiera kilka modeli, liczba sztuk oznacza wtedy liczbę powtórzeń całej płyty. Przy podziale na narzędzia planuj każdą pozycję osobno. Po wybraniu innego pliku przenieś nowe wartości ponownie.

@@ -9,7 +9,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Historia | Ręczne rozliczenie wielu szpul, korekty po ważeniu, materiał i energia, notatki, ulubione, filtry, porównanie okresów i CSV PL | Zapis automatyczny, korekty dla zadań z chmury, okresy, taryfy, serwis |
 | Synchronizacja | Kontrola wersji rekordu i powtórzeń rozliczenia | Połączenie telefonu, kolejka offline, scalanie pól, konflikty i odzyskiwanie |
 | Drukarki | Eksperymentalny odczyt MQTT/TLS, status, temperatura, ETA, warstwy i AMS na symulatorze | Konfiguracja wielu drukarek, FTPS, Cloud, kontrole zależne od uprawnień, weryfikacja sprzętowa |
-| Pliki | Brak | G-code, 3MF, wybór płyty, analiza zmian, podgląd, integracja slicera |
+| Pliki | Odczyt metadanych G-code i 3MF, wybór płyty, zmiany narzędzi, przekazanie masy do planera | Podgląd ścieżek, edycja, integracja slicera, transfer do drukarki |
 | Dane | Osobny plik SQLite, częściowa migracja JSON z podglądem | Pełna migracja i weryfikacja rzeczywistych kopii, kopie i odtwarzanie, ochrona sekretów |
 | Dystrybucja | Kod Python i interfejs PL | EN, motywy, instalacja i aktualizacja Windows x64 WebView2, Android 8+ samodzielny i sparowany, widżety, Pi OS arm64, dokumentacja offline i SHA-256 |
 

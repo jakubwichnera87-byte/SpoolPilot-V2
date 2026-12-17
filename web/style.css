@@ -55,3 +55,8 @@ article label{margin:12px 0;cursor:pointer}
 #live p,#link{color:#c6e7dc}
 #live progress{width:calc(100% - 65px);margin-right:12px;accent-color:#b4f577}
 #readings div{display:inline-block;padding:8px 12px;border-radius:8px;background:#25554c;margin:8px}
+#slice{padding:16px 20px;background:white;border-radius:14px}
+#slice label{margin-top:12px}
+#slice input{height:auto}
+#report button{margin:4px}
+#report details{max-height:14rem;overflow:auto}

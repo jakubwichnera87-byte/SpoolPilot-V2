@@ -4,12 +4,14 @@ import json
 import os
 from pathlib import Path
 from telemetry import Monitor
+from slices import LIMIT, inspect_file
 from inventory import connect, change, snapshot
 
 monitor = Monitor()
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
-FILES = {"/live.js": ("live.js","text/javascript"), "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+FILES = {"/slices.js": ("slices.js","text/javascript"),
+         "/live.js": ("live.js","text/javascript"), "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/planner.mjs": ("planner.mjs", "text/javascript"),
          "/analysis.mjs": ("analysis.mjs", "text/javascript"), "/style.css": ("style.css", "text/css")}
 
@@ -45,13 +47,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        upload = self.path == "/slice"
+        expected = "application/octet-stream" if upload else "application/json"
         if (not self.valid_host() or self.headers.get("Origin") != "http://" + self.headers["Host"]
-                or self.headers.get_content_type() != "application/json"):
+                or self.headers.get_content_type() != expected):
             return self.send_error(403)
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= 16384:
+            if not 0 < size <= (LIMIT if upload else 16384):
                 return self.send_error(413)
+            if upload:
+                selected = self.headers.get("X-Plate")
+                plate = int(selected) if selected is not None else None
+                return self.reply(inspect_file(self.rfile.read(size),plate))
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Niepoprawne dane")

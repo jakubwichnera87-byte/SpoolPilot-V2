@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from playwright.sync_api import sync_playwright
 import server
+from test_slices import project
 
 with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler) as http, sync_playwright() as pw:
     server.DB = tmp+'/test.sqlite'
@@ -26,6 +27,16 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert not p.locator('#readings').inner_text()
     server.monitor.connection('disabled')
     p.reload()
+    p.click('#slice summary')
+    model = project({'Metadata/plate_1.gcode':'; filament used [g] = 900',
+                     'Metadata/plate_2.gcode':'; filament used [g] = 125, 6.5'})
+    p.set_input_files('#model',dict(name='test.3mf',mimeType='application/octet-stream',buffer=model))
+    p.select_option('#plates select','2')
+    p.get_by_text('Użyj T1 · 6.5 g').click()
+    assert p.input_value('#need')=='6.5'
+    p.get_by_text('Użyj T0 · 125 g').click()
+    assert p.input_value('#need')=='125'
+    p.click('#slice > summary')
     p.click('#add')
     p.fill('[name=name]','PLA biały')
     p.select_option('[name=slot]','A1')
