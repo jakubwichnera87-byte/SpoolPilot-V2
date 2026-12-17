@@ -53,6 +53,15 @@ jobs:
             dist/*.tar.gz
             dist/SHA256SUMS.txt
       - if: matrix.os != 'ubuntu-24.04' && github.event_name != 'pull_request'
+        id: first_download
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: SpoolPilot-V2-dev-${{ matrix.os }}
+          path: verified
+      - if: steps.first_download.outcome == 'failure'
+        run: python -c "import time; time.sleep(20)"
+      - if: steps.first_download.outcome == 'failure'
         uses: actions/download-artifact@v7
         with:
           name: SpoolPilot-V2-dev-${{ matrix.os }}
