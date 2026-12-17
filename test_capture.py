@@ -26,6 +26,71 @@ class Resumption(TestCase):
         self.recorder(dict(self.msg,**kw))
         self.assertFalse(self.recorder.error)
 
+    def approve(self):
+        self.send(platePlan=dict(plate=2,grams=75.42,layers=10,single=True))
+        run,=pending(self.db)
+        data=dict(run=run["id"],runRevision=run["revision"],id=1,slot="A1",version=1,grams=75.42)
+        for mismatch in (dict(id=2),dict(slot="A2"),dict(grams=35),dict(version=2)):
+            with self.assertRaises(ValueError):
+                change(self.db,"approve-run",dict(data,**mismatch))
+        change(self.db,"approve-run",data)
+        self.assertTrue(pending(self.db)[0]["approved"])
+        return data
+
+    def test_preapproved_ftps_waits_for_finish_and_survives_reopen(self):
+        data=self.approve()
+        self.send(layer_num=10,cooling=True)
+        self.assertFalse(snapshot(self.db)["jobs"])
+        with self.assertRaises(ValueError):
+            change(self.db,"approve-run",data)
+        self.recorder=Recorder(self.path,"private-serial")
+        for _ in range(3):
+            self.send(state="FINISH",layer_num=0,active="")
+        result=snapshot(self.db)
+        self.assertEqual(result["runs"],[])
+        job,=result["jobs"]
+        self.assertEqual(job["grams"],75.42)
+        self.assertIsNone(job["power_cost"])
+        self.assertEqual(self.db.execute("SELECT grams FROM reels WHERE id=1").fetchone()[0],824.58)
+        with closing(connect(":memory:")) as backup:
+            recover(backup,export(self.db),True)
+            self.assertEqual(snapshot(backup)["jobs"],[job])
+
+    def test_approval_cannot_transfer_to_another_installation(self):
+        self.approve()
+        with closing(connect(":memory:")) as other:
+            recover(other,export(self.db),True)
+            self.assertNotIn("approved",pending(other)[0])
+
+    def test_can_withdraw_before_completion(self):
+        self.approve()
+        run,=pending(self.db)
+        change(self.db,"approve-run",dict(run=run["id"],runRevision=run["revision"],withdraw=True))
+        self.send(state="FINISH",layer_num=10)
+        self.assertNotIn("approved",pending(self.db)[0])
+        self.assertFalse(snapshot(self.db)["jobs"])
+
+    def test_approval_invalidated_by_conflicting_reports_and_failures(self):
+        for n,patch in enumerate([dict(active="A2"),dict(omitted=True),dict(state="FAILED"),
+                dict(platePlan=dict(plate=3,grams=75.42,layers=10,single=True)),
+                dict(state="FINISH",layer_num=7),dict(state="FINISH",layer_num=10,slots={"A1":{"material":"PETG"}})]):
+            with self.subTest(patch=patch):
+                self.msg["task"]=str(n+1)
+                self.send(platePlan=dict(plate=2,grams=75.42,layers=10,single=True))
+                row=pending(self.db)[0]
+                change(self.db,"approve-run",dict(run=row["id"],runRevision=row["revision"],id=1,slot="A1",version=1,grams=75.42))
+                self.send(**patch)
+                self.send(state="FINISH",layer_num=10)
+                self.assertNotIn("approved",pending(self.db)[0])
+                self.assertFalse(snapshot(self.db)["jobs"])
+
+    def test_measurement_during_print_invalidates_choice(self):
+        self.approve()
+        change(self.db,"weigh",dict(id=1,version=1,gross=987))
+        self.send(state="FINISH",layer_num=10)
+        self.assertNotIn("approved",pending(self.db)[0])
+        self.assertFalse(snapshot(self.db)["jobs"])
+
     def settle(self):
         run,=pending(self.db)
         return dict(run=run["id"],runRevision=run["revision"],title="Gear",rate=1,wh=100,

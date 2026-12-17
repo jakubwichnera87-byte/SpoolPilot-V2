@@ -19,7 +19,7 @@ function input(title,type,value,max){
   label.append(field)
   return label
 }
-export function reconcile(openDraft,refresh){
+export function reconcile(openDraft,refresh,postJSON){
   const panel=$('#split'), rows=$('#segments'), result=$('#estimateResult'), review=$('#reviewUsage')
   let reels=[],source=null,runs=[],linked=null
   const picker=$('#runChoice'),log=$('#runLog')
@@ -42,7 +42,7 @@ export function reconcile(openDraft,refresh){
     if(selected&&runs.some(r=>r.id===Number(selected))){
       picker.value=selected
       const latest=runs.find(r=>r.id===Number(selected))
-      if(linked?.revision!==latest.revision||JSON.stringify(linked.proposal)!==JSON.stringify(latest.proposal)||JSON.stringify(linked.protected)!==JSON.stringify(latest.protected)){
+      if(linked?.revision!==latest.revision||linked.approved!==latest.approved||JSON.stringify(linked.proposal)!==JSON.stringify(latest.proposal)||JSON.stringify(linked.protected)!==JSON.stringify(latest.protected)){
         const keepRows=linked&&JSON.stringify(linked.events)===JSON.stringify(latest.events)
         const existing=keepRows?[...rows.children]:null
         const layers=val('#layerTotal')
@@ -107,6 +107,27 @@ export function reconcile(openDraft,refresh){
         usable?'Sprawdź szpulę i potwierdź rozliczenie.':'Sprawdź podział i faktyczne zużycie.'
       log.append(node('p','Plan FTPS'+(plate?' · płyta '+plate:'')+' · '+fmt(grams)+' g. '+note))
       if(usable&&!$('#fullMass').value) $('#fullMass').value=grams
+      const reel=reels.find(r=>r.id===event?.reel_id)
+      if(!linked.finished&&(linked.approved||(!source&&single&&total===linked.layers&&!conflict&&!skipped&&
+        linked.events.length===1&&event.layer===1&&!event.issue&&reel&&reel.slot===event.slot&&reel.grams>=grams))){
+        const withdraw=!!linked.approved
+        const label=fmt(grams)+' g · '+event.slot+' · SP-'+event.reel_id
+        const action=node('button',withdraw?'Wycofaj zgodę':'Zatwierdź odjęcie po zakończeniu')
+        action.type='button'
+        log.append(node('p',(withdraw?'Zatwierdzono dla tego zadania · ':'Plan do zatwierdzenia · ')+label+
+          '. Wymaga potwierdzenia końca przez drukarkę na tym urządzeniu.'),action)
+        const payload={run:id,runRevision:linked.revision,withdraw}
+        if(!withdraw) Object.assign(payload,{id:reel.id,version:reel.version,slot:event.slot,grams})
+        action.onclick=async()=>{
+          if(!withdraw&&!confirm('Odjąć '+label+' po ukończeniu? Tylko dla tego zadania. Masa z FTPS bez dodatkowych korekt.')) return
+          action.disabled=true
+          try{
+            await postJSON('/approve-run',payload)
+            if(!await refresh()) throw Error('Odśwież dane LAN, żeby sprawdzić wynik.')
+          }catch(e){log.append(node('p',e.message))}
+          finally{action.disabled=false}
+        }
+      }
     }
     const reason={ambiguous:'niejednoznaczny odczyt',rfid:'inny identyfikator RFID',
       material:'inny materiał',color:'inny kolor',variant:'inna odmiana filamentu'}

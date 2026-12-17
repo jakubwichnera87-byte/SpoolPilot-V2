@@ -15,6 +15,21 @@ class MobileStore(TestCase):
     def call(self,action,**kw):
         return json.loads(request(self.path,action,json.dumps(kw)))
 
+    def test_ftps_approval_on_the_phone(self):
+        from capture import Recorder
+        self.call("/add",name="Rolka",material="PLA",slot="A2",grams=400,color="#111111",price=68,tare=210)
+        record=Recorder(self.path,"mock-printer")
+        record(dict(task="12",state="RUNNING",layer_num=1,total_layer_num=3,active="A2",
+                    platePlan=dict(grams=25.88,plate=1,layers=3,single=True)))
+        row,=self.call("/state")["runs"]
+        result=self.call("/approve-run",run=row["id"],runRevision=row["revision"],id=1,slot="A2",version=1,grams=25.88)
+        self.assertTrue(result["ok"])
+        for _ in range(2):
+            record(dict(task="12",state="FINISH",layer_num=3))
+        state=self.call("/state")
+        self.assertEqual(state["reels"][0]["grams"],374.12)
+        self.assertEqual(len(state["jobs"]),1)
+
     def test_empty_on_phone(self):
         self.call("/add",name="Rolka",material="PETG",grams=500,color="#111111",price=68,tare=210,weighed=True)
         self.call("/job",id=1,version=1,title="Łuk",grams=480,wh=80,rate=1,request_id="print")

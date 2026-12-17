@@ -328,7 +328,7 @@ def electricity(data):
     return cents,(mwh,minutes*60,tariff,low*60,rate,reduced,watts)
 
 
-def record_job(db, data):
+def record_job(db, data, *, energy_known=True):
     report=cloud.parse(db,data["cloud"]) if "cloud" in data else None
     if report and "run" in data:
         raise ValueError("Wybierz jedno źródło zadania")
@@ -360,13 +360,14 @@ def record_job(db, data):
         raise ValueError("Podział musi odpowiadać masie z raportu Cloud")
     if report:
         cloud.check_debits(report["rows"],allocations)
-    cents,energy=electricity(data)
+    cents,energy=electricity(data) if energy_known else (None,None)
     job = db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
                      VALUES(?,?,?,?,?,?,?)""",
                      (field(data, "title"), ", ".join(u[1] for u in usage),
                       round(sum(u[2] for u in usage),2), sum(material_cost(u[3],u[2]) for u in usage),
                       cents, data.get("failed") == "on", token))
-    db.execute("INSERT INTO energy VALUES(?,?,?,?,?,?,?,?)",(job.lastrowid,*energy))
+    if energy:
+        db.execute("INSERT INTO energy VALUES(?,?,?,?,?,?,?,?)",(job.lastrowid,*energy))
     annotate(db, job.lastrowid, data, 0)
     if run:
         db.execute("UPDATE runs SET job_id=? WHERE id=?",(job.lastrowid,run["id"]))
@@ -610,6 +611,8 @@ def change(db, action, data):
             return maintenance.record(db,action,data)
         if action in workshop.ACTIONS:
             return workshop.change_workshop(db,action,data)
+        if action == "approve-run":
+            return capture.approve(db,data)
         if action == "job":
             return record_job(db, data)
         if action == "annotate":

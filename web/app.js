@@ -53,7 +53,7 @@ function draft(usage,partial,note,name,run){
   $('#extras').open=others.length>0
   for(const entry of others) $('#amounts input[data-id="'+entry.id+'"]').value=entry.grams
 }
-const splitPrint=reconcile(draft,refresh)
+const splitPrint=reconcile(draft,refresh,postJSON)
 const resetCloud=cloudImport(api,()=>reels,draft)
 const selectedReels=new Set()
 function options(){

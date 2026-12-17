@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS runs(
   percent INTEGER NOT NULL, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished TEXT, measurement INTEGER, job_id INTEGER UNIQUE REFERENCES jobs(id),
   revision INTEGER NOT NULL DEFAULT 1);
+-- A user decision for one local task. Never copy consent to another installation.
+CREATE TABLE IF NOT EXISTS lan_approval(
+  run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+  reel INTEGER NOT NULL, version INTEGER NOT NULL, mass INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS run_plans(
   run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
   mass INTEGER NOT NULL CHECK(typeof(mass)='integer' AND mass BETWEEN 1 AND 10000000),
@@ -108,6 +112,60 @@ def describe_plan(row):
                 skipped=bool(row["skipped"]),conflict=bool(row["conflict"]),single=bool(row["single_tool"]))
 
 
+def approval_candidate(db,run):
+    rows=db.execute("""SELECT e.slot,r.id,r.version,p.mass FROM feed_events e
+                       JOIN run_plans p ON p.run_id=e.run_id
+                       JOIN reels r ON r.id=e.reel_id AND r.slot=e.slot
+                       WHERE e.run_id=? AND e.layer=1 AND p.single_tool AND p.layers=?
+                       AND NOT p.skipped AND NOT p.conflict AND round(r.grams*100)>=p.mass
+                       AND NOT EXISTS(SELECT 1 FROM archive WHERE reel_id=r.id)
+                       AND NOT EXISTS(SELECT 1 FROM feed_issues WHERE event=e.id)
+                       AND (SELECT count(*) FROM feed_events WHERE run_id=e.run_id)=1""",
+                    (run["id"],run["layers"])).fetchone()
+    return rows
+
+
+def approve(db,data):
+    from inventory import mass,number
+    key=number(data,"run")
+    row=db.execute("SELECT * FROM runs WHERE id=? AND revision=? AND job_id IS NULL AND finished IS NULL",
+                   (key,number(data,"runRevision"))).fetchone()
+    if not row or row["phase"] not in ACTIVE:
+        raise ValueError("Zadanie zmieniło się. Odśwież dane LAN.")
+    if data.get("withdraw") is True:
+        db.execute("DELETE FROM lan_approval WHERE run_id=?",(key,))
+    else:
+        expected=(number(data,"id"),number(data,"version"),round(mass(data,minimum=1)*100))
+        choice=approval_candidate(db,row)
+        if (not choice or tuple(choice)[1:]!=expected or choice["slot"]!=data.get("slot")
+                or db.execute("SELECT 1 FROM lan_approval WHERE run_id=?",(key,)).fetchone()):
+            raise ValueError("Sprawdź plan, stan szpuli i przypisanie podajnika.")
+        db.execute("INSERT INTO lan_approval VALUES(?,?,?,?)",(key,*expected))
+    db.execute("UPDATE runs SET revision=revision+1 WHERE id=?",(key,))
+
+
+def apply_approval(db,key,report):
+    chosen=db.execute("SELECT reel,version,mass FROM lan_approval WHERE run_id=?",(key,)).fetchone()
+    if not chosen:
+        return
+    run=db.execute("SELECT * FROM runs WHERE id=?",(key,)).fetchone()
+    choice=approval_candidate(db,run)
+    valid=choice and tuple(choice)[1:]==tuple(chosen)
+    if valid:
+        slot=choice["slot"]
+        valid=(not report.get("active") or report["active"]==slot) and resolve_mount(db,key,slot,report)==(chosen["reel"],None)
+    if valid and run["phase"] in ACTIVE:
+        return
+    db.execute("DELETE FROM lan_approval WHERE run_id=?",(key,))
+    if not valid or run["phase"]!="FINISH" or run["layer"]!=run["layers"]:
+        return
+    from inventory import record_job
+    station=db.execute("SELECT label FROM run_stations WHERE run_id=?",(key,)).fetchone()
+    record_job(db,dict(run=key,runRevision=run["revision"],id=chosen["reel"],version=chosen["version"],
+                       grams=chosen["mass"]/100,title=run["title"] or "LAN",printer=station[0] if station else "LAN",
+                       note="Plan FTPS zatwierdzony przed zakończeniem. Masa według slicera."),energy_known=False)
+
+
 def observe(db,device,report):
     task=report.get("task")
     phase=report.get("state")
@@ -165,6 +223,7 @@ def observe(db,device,report):
         if changed or values!=tuple(row[k] for k in ("title","phase","layer","layers","percent")):
             db.execute("""UPDATE runs SET title=?,phase=?,layer=?,layers=?,percent=?,
                        revision=revision+1 WHERE id=?""",(*values,row["id"]))
+        apply_approval(db,row["id"],report)
 
 
 def unconfirmed(db):
@@ -244,6 +303,9 @@ def _timeline(db):
     for row in db.execute("SELECT * FROM run_plans JOIN runs ON runs.id=run_plans.run_id WHERE job_id IS NULL"):
         if row["run_id"] in runs:
             runs[row["run_id"]]["platePlan"]=describe_plan(row)
+    for (key,) in db.execute("SELECT run_id FROM lan_approval"):
+        if key in runs:
+            runs[key]["approved"]=True
     for run_id,ids in protected(db).items():
         runs[run_id]["protected"]=ids
     for row in db.execute("""SELECT e.run_id,e.layer,e.slot,e.reel_id,i.issue FROM feed_events e

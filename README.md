@@ -136,6 +136,14 @@ W widoku drukarki zobaczysz masę całej płyty po sprawdzeniu liczby warstw i n
 
 Po kolejnym raporcie o wydruku z trwałym ID dziennik LAN zachowuje masę, liczbę warstw i numer płyty. Dane przetrwają restart oraz odtworzenie kopii. Odczyt przechodzi także z ostatnim raportem zakończenia, jeśli aplikacja zdążyła pobrać plik. Dziennik nie przechowuje jego treści. Otwórz w planerze zadanie LAN. Po udanym wydruku z jednym potwierdzonym narzędziem i jedną szpulą od pierwszej warstwy planer podpowie masę. Konflikt odczytów, późniejsze ważenie lub pominięcie obiektu blokują podpowiedź. Sprawdź podział, zanim zatwierdzisz rozliczenie. Historia zachowuje plan i końcowe rozliczenie osobno.
 
+### Zgoda na rozliczenie jednego zadania
+
+W Historii otwórz planer LAN. Jeśli od pierwszej warstwy widać tę samą szpulę, a z FTPS pochodzi plan dla jednego narzędzia, sprawdź numer SP, podajnik i masę. Wybierz „Zatwierdź odjęcie po zakończeniu”. Możesz wycofać zgodę, dopóki wydruk trwa. Rozliczenie obejmuje masę z płyty bez dodatkowych korekt. Koszt prądu pozostaje nieznany.
+
+Po wyłączeniu obu grzałek na ostatniej warstwie pulpit i widżet mogą pokazać „Chłodzenie”. Wtedy zapas pozostaje bez zmian. Dopiero komunikat FINISH i potwierdzona ostatnia warstwa uruchamiają zapis. Anulowanie, wykryta zmiana podajnika lub szpuli, ważenie, pominięcie obiektu lub konflikt planu pozostawiają zadanie do sprawdzenia. Po ponownym otwarciu sprawdź Historię.
+
+Zgoda obowiązuje w jednej bazie. Przetrwa restart aplikacji, ale nie wchodzi do eksportu JSON. Monitor na wybranym urządzeniu musi odebrać raport końcowy. Jeśli wyłączysz PC, jego zgoda nie przejdzie na telefon. Przy pracy bez PC prowadź zapis na Raspberry Pi lub w samodzielnej aplikacji Android z bezpośrednim połączeniem LAN. Android może przerwać pracę w tle.
+
 Dla pliku z kompletnym zapisem ekstruzji V2 pokazuje szacunkowe zużycie na początku i na końcu bieżącej warstwy. Dla każdego materiału dzieli masę z planu proporcjonalnie do ruchu filamentu w kolejnych warstwach po uwzględnieniu retrakcji. Nie przelicza procentu czasu na gramy. Startowe płukanie i zmiana przepływu mogą zmienić wynik. Po otrzymaniu informacji o pominięciu obiektu monitor ukrywa wyliczenie warstw i zostawia pierwotny plan.
 
 Przy pracy z Raspberry Pi włącz udostępnianie stanu drukarki podczas parowania telefonu. Android może wtedy wyświetlić plan odebrany z Pi, także po wyłączeniu PC. Bez tej zgody dane o wydruku pozostają lokalne. Widżet nie otrzymuje ścieżki pliku, tytułu ani identyfikatora zadania.

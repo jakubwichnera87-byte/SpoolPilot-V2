@@ -89,13 +89,25 @@ def exercise(path,cycles,interval):
                     assert "platePlan" not in run
                 else:
                     assert run["platePlan"]["grams"]==amount/100
+                if layer==10:
+                    reel=next(r for r in snapshot(db)["reels"] if r["id"]==1+n%2)
+                    change(db,"approve-run",dict(run=run["id"],runRevision=run["revision"],slot=reel["slot"],
+                                                 id=reel["id"],version=reel["version"],grams=amount/100))
+                if layer==30:
+                    emit("RUNNING",layer,nozzle_temper=104,bed_temper=50,nozzle_target_temper=0,bed_target_temper=0)
+                    assert view.read()["values"]["cooling"] and len(snapshot(db)["jobs"])==n
+                    assert bool(run.get("approved"))==(mode in (0,3))
                 if interval:
                     sleep(max(0,start+(n*30+layer)*interval-monotonic()))
                 else:
                     clock+=15
             phase="FAILED" if mode==3 else "FINISH"
             emit(phase,30)
-            run,=pending(db)
+            if mode:
+                run,=pending(db)
+                assert "approved" not in run
+            else:
+                assert not pending(db)
             plan=run["platePlan"]
             assert plan["skipped"]==(mode==1) and plan["conflict"]==(mode==2)
             assert len(run["events"])==1 and run["events"][0]["reel_id"]==1+n%2
@@ -105,7 +117,8 @@ def exercise(path,cycles,interval):
                         failed="on" if phase=="FAILED" else "",id=reel["id"],
                         version=reel["version"],grams=actual/100)
             for _ in range(2):
-                change(db,"job",action)
+                if mode:
+                    change(db,"job",action)
                 emit(phase,30)
             balance[n%2]-=actual
             with closing(connect(":memory:")) as fresh:

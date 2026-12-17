@@ -149,7 +149,7 @@ def request(path, action, body, epoch="",ticket=None):
             if action=="/cloud-preview":
                 return json.dumps(cloud.preview(db,json.loads(body)))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/cost-defaults","/add","/edit","/archive","/restore","/delete",
-                              "/depleted","/weigh","/job","/correct","/annotate","/link-usage"):
+                              "/depleted","/weigh","/approve-run","/job","/correct","/annotate","/link-usage"):
                 raise ValueError("Nieznane działanie")
             data = json.loads(body)
             if not isinstance(data, dict):

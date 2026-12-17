@@ -1035,4 +1035,26 @@ G1 E400"""
     p.locator("#estimateResult").get_by_text("Warstwy 3/3 · 27,1 g").wait_for()
     assert p.input_value("#fullMass")=="27.1"
     assert not errors,errors
+    record(dict(state="RUNNING",task="13",name="Góra",active="A2",layer_num=1,total_layer_num=5,
+                platePlan=dict(plate=1,layers=5,grams=35.5,single=True)))
+    p.reload()
+    p.click("#log")
+    p.click("#reviewRuns")
+    p.select_option("#runChoice","3")
+    p.once("dialog",lambda d:d.accept())
+    p.get_by_text("Zatwierdź odjęcie po zakończeniu").click()
+    p.get_by_text("Wycofaj zgodę").wait_for()
+    record(dict(state="RUNNING",task="13",active="A2",layer_num=5,total_layer_num=5,cooling=True))
+    p.click("#updateRun")
+    p.locator("#runLog").get_by_text("warstwa 5/5",exact=False).wait_for()
+    p.get_by_text("Wycofaj zgodę").wait_for()
+    for _ in range(2):
+        record(dict(state="FINISH",task="13",layer_num=5,total_layer_num=5))
+    p.reload()
+    p.click("#log")
+    p.locator("#jobs .note").filter(has_text="Plan FTPS zatwierdzony przed zakończeniem").wait_for()
+    with closing(server.connect(server.DB)) as check:
+        assert check.execute("SELECT grams FROM jobs WHERE title='Góra'").fetchall()[0][0]==35.5
+        assert check.execute("SELECT COUNT(*) FROM jobs WHERE title='Góra'").fetchone()[0]==1
+    assert not errors,errors
     browser.close()
