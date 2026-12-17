@@ -114,3 +114,12 @@ export function repeatBatch(job,reels,drying,count,rate){
   const total=material!==null&&power!==null?material+power:null
   return {rows,grams:mass*count/100,seconds,wh,material,power,total}
 }
+
+export function calibrateCore(gross,nominal){
+  const valid=value=>Number.isFinite(value)&&value>0&&value<=20000000&&
+    Math.abs(Math.round(value*100)/100-value)<1e-8
+  if(!valid(gross)||!valid(nominal)||nominal>10000000) throw Error('Podaj masę brutto i netto z etykiety w gramach.')
+  const difference=Math.round(gross*100)-Math.round(nominal*100)
+  if(difference<5||difference>1000000000) throw Error('Masa pełnej szpuli musi być większa od masy filamentu z etykiety.')
+  return Math.round(difference/10)/10
+}

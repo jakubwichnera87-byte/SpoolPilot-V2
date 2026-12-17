@@ -3,7 +3,7 @@ import {reconcile} from './reconcile.js'
 import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
-import {repeatBatch,estimate,gramsPerMeter,plan,refill} from './planner.mjs'
+import {calibrateCore,repeatBatch,estimate,gramsPerMeter,plan,refill} from './planner.mjs'
 import {analyze, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
 async function api(path,options){
@@ -429,6 +429,7 @@ $('#copyCore').onclick=()=>{
 $('#copyProfile').onclick=()=>{
   const r=chosenProfile()
   fillProfile(r)
+  resetCalibration()
   $('#gross').value=''
   fields.grams.value=r.nominal??''
   $('#catalogue').open=false
@@ -479,6 +480,8 @@ function previewEnergy(){
 $('#job').oninput=previewEnergy
 function openForm(mode,r={},run=null){
   form.reset()
+  resetCalibration()
+  $('#calibration').open=false
   $('#catalogue').hidden=mode!=='add'||!reels.length
   $('#catalogue').open=false
   if(!$('#catalogue').hidden) filterTemplates()
@@ -553,7 +556,7 @@ async function save(mode){
       data.forgetTag=fields.forgetTag.checked
     }
     if(mode==='job'&&data.tariff!=='flat') data.lowMinutes=splitMinutes()
-    if(mode==='edit') data.weighed=$('#gross').value!=='' || $('#weighed').checked
+    if(mode==='edit'||mode==='add') data.weighed=$('#gross').value!=='' || $('#weighed').checked
     if(mode==='job'||mode==='correct'){
       data.usage=mode==='job'?[{id:data.id,version:data.version,grams:data.grams}]:[]
       for(const input of document.querySelectorAll('#amounts input')){
@@ -570,10 +573,31 @@ async function save(mode){
   } catch(e){$('#warning').textContent=e.message}
 }
 form.onsubmit=e=>{e.preventDefault();save(action)}
-$('#gross').oninput=fields.tare.oninput=()=>{
-  if($('#gross').value!=='') fields.grams.value=(Number($('#gross').value)-Number(fields.tare.value)).toFixed(2).replace(/\.00$/,'')
+function resetCalibration(){
+  $('#isFull').checked=false
+  $('#setTare').disabled=true
+  $('#tareResult').textContent=''
 }
-fields.grams.oninput=()=>$('#gross').value=''
+function netFromScale(){
+  if($('#gross').value==='') return
+  const gross=Math.round($('#gross').valueAsNumber*100)
+  const core=Math.round(fields.tare.valueAsNumber*100)
+  fields.grams.value=Number.isFinite(core)?(gross-core)/100:''
+}
+$('#isFull').onchange=()=>{$('#setTare').disabled=!$('#isFull').checked}
+$('#setTare').onclick=()=>{
+  if(!$('#isFull').checked) return
+  try{
+    const core=calibrateCore($('#gross').valueAsNumber,fields.nominal.valueAsNumber)
+    fields.tare.value=core
+    netFromScale()
+    resetCalibration()
+    $('#tareResult').textContent='Szacowana tara '+core+' g · netto '+fields.grams.value+' g. Sprawdź przed zapisem.'
+  }catch(error){$('#tareResult').textContent=error.message}
+}
+fields.nominal.oninput=resetCalibration
+$('#gross').oninput=fields.tare.oninput=()=>{resetCalibration();netFromScale()}
+fields.grams.oninput=()=>{resetCalibration();$('#gross').value=''}
 $('#remove').onclick=()=>{if(confirm('Usunąć szpulę? Historia wydruków pozostanie.'))save('delete')}
 $('#add').onclick=()=>openForm('add')
 $('#cancel').onclick=()=>modal.close()

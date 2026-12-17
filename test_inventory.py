@@ -11,6 +11,14 @@ class Inventory(TestCase):
         change(self.db,'add',self.reel)
         self.job = dict(id=1,version=1,title='Wydruk',grams=125,wh=250,rate='1.20',request_id='j1')
 
+    def test_initial_weighing_reference(self):
+        change(self.db,"add",dict(self.reel,slot="A2",weighed=True,tare=171.2,grams=750.03))
+        change(self.db,"job",dict(self.job,id=2,grams=12.5))
+        new,old=snapshot(self.db)["reels"]
+        self.assertIsNone(old["reference"])
+        self.assertEqual((new["reference"]["grams"],new["reference"]["used"],new["grams"]),
+                         (750.03,12.5,737.53))
+
     def test_retry(self):
         for _ in range(2):
             change(self.db,'job',self.job)

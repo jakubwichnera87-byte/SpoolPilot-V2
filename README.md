@@ -19,6 +19,8 @@ Szpulę dodasz przez formularz w magazynie. Możesz podać pozostałą masę net
 
 Wybierz główną szpulę i rozwiń „Inne szpule w tym wydruku”. Wprowadź gramy dla każdej użytej szpuli. Zapis obejmuje wszystkie szpule jednocześnie, a energię liczy raz. Korekta w historii korzysta z cen z dnia zapisu.
 
+Dla pełnej szpuli wpisz masę brutto i netto z etykiety, rozwiń „Wyznacz tarę pełnej szpuli” i potwierdź, że filament nie był jeszcze używany. Aplikacja zaokrągla oszacowanie tary do 0,1 g. Przy 921,23 g brutto i 750 g na etykiecie wynikiem jest 171,2 g tary oraz 750,03 g netto. Dokładność zależy od rzeczywistej ilości filamentu. Przy wymianie rdzenia wpisz znaną tarę nowego rdzenia i aktualną masę brutto. Przy dodawaniu szpuli z masą brutto pomiar staje się punktem odniesienia.
+
 Ręczna zmiana pozostałej masy ustanawia nowy punkt odniesienia. Gdy waga wskazuje dokładnie tyle, ile pokazuje magazyn, wpisz masę brutto lub zaznacz potwierdzenie ważenia. Korekta wcześniejszego rozliczenia zmieni wtedy tylko historię tej szpuli. Kolejność ustala zapis lokalny, dlatego zapisuj wydruk przed ważeniem. Pierwsze wpisy rozwojowe V2 bez identyfikatorów szpul pozostają tylko do odczytu.
 
 ## Analiza serii

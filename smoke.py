@@ -51,6 +51,17 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.fill('dialog [name=flow]','0.9832')
     p.fill('dialog [name=pa]','0')
     p.fill('dialog [name=memo]','Prywatna uwaga')
+    p.fill('#gross','921.23')
+    p.click('#calibration summary')
+    assert p.is_disabled('#setTare')
+    p.check('#isFull')
+    p.click('#setTare')
+    assert p.input_value('dialog [name=tare]')=='171.2'
+    assert p.input_value('dialog [name=grams]')=='750.03'
+    p.fill('dialog [name=tare]','201.75')
+    p.fill('#gross','322.04')
+    assert p.input_value('dialog [name=grams]')=='120.29'
+    assert p.is_disabled('#setTare')
     p.fill('#gross','792')
     p.fill('dialog [name=tare]','184')
     assert p.input_value('dialog [name=grams]')=='608'

@@ -201,6 +201,13 @@
 <label>Netto z etykiety (g)<input name="nominal" type="number" step=".01" min="0" max="10000000"></label>
 <label>Masa brutto (g)<input type="number" min="0" step="0.01" id="gross"></label>
 <label>Tara (g)<input type="number" min="0" step="0.01" name="tare" value="0" required></label>
+<details class="wide" id="calibration">
+<summary>Wyznacz tarę pełnej szpuli</summary>
+<p>Wpisz powyżej masę netto z etykiety i masę brutto bez akcesoriów. Na częściowo zużytej szpuli użyj znanej masy pustego rdzenia.</p>
+<label><input id="isFull" type="checkbox"> Potwierdzam, że szpula jest pełna</label>
+<button type="button" id="setTare" disabled>Oblicz i wpisz tarę</button>
+<p id="tareResult" role="status"></p>
+</details>
 <label class="wide">Notatka o szpuli<textarea name="memo" rows="2" maxlength="1000"></textarea></label>
 </fieldset>
 <fieldset id="job">

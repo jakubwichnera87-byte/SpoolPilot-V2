@@ -433,9 +433,9 @@ def change(db, action, data):
                 else:
                     db.execute("""UPDATE reels SET name=?,material=?,color=?,shelf=?,slot=?,
                                grams=?,price=?,tare=?,version=version+1 WHERE id=?""", (*fields, item["id"]))
-                    if fields[5] != item["grams"] or data.get("weighed") is True:
-                        mark_measurement(db,item["id"],fields[5])
                 reel_id = added.lastrowid if action == "add" else item["id"]
+                if data.get("weighed") is True or (action=="edit" and fields[5]!=item["grams"]):
+                    mark_measurement(db,reel_id,fields[5])
                 store_details(db,reel_id,data)
                 if "subtype" in data:
                     subtype=field(data,"subtype",False,64)

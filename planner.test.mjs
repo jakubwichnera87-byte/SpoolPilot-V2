@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {repeatBatch,plan,estimate,gramsPerMeter} from './web/planner.mjs'
+import {calibrateCore,repeatBatch,plan,estimate,gramsPerMeter} from './web/planner.mjs'
 const a={id:1,material:'PLA',grams:608,price:8000,diameter:1.75,density:1.24}
 const b={...a,id:2,grams:295}
 const opts={count:7,need:125,reserve:45,unit:'g'}
@@ -58,4 +58,11 @@ test('repeat assigns distinct matching replacements and reports missing material
   assert.deepEqual(result.rows.map(r=>[r.id,r.reel]),[[14,15],[13,16]])
   assert.equal(result.power,null)
   assert.equal(repeatBatch(job,stock,new Set([20]),2,1).material,null)
+})
+
+test('estimate the core on a full spool in tenths of a gram',()=>{
+  assert.equal(calibrateCore(921.23,750),171.2)
+  assert.equal(calibrateCore(921.25,750),171.3)
+  for(const g of [0,700,750,NaN,Infinity,921.255]) assert.throws(()=>calibrateCore(g,750))
+  assert.throws(()=>calibrateCore(921.23,0))
 })
