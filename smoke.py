@@ -204,6 +204,17 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click('#workTab')
     p.locator('#sessions').get_by_text('Zakończ',exact=True).click()
     p.locator('#sessions').get_by_text('Zakończono',exact=False).wait_for()
+    p.locator('#sessions').filter(has_text='Zapisano 0 min · Do uzupełnienia 60 min').wait_for()
+    p.click('#drySettings summary')
+    p.fill('[data-category=pla] input','17')
+    with p.expect_response('**/dry_interval') as saved:
+        p.locator('#intervals form').filter(has=p.locator('[data-category=pla]')).locator('button').click()
+    assert saved.value.ok
+    p.reload()
+    p.click('#workTab')
+    p.click('#drySettings summary')
+    p.wait_for_function("document.querySelector('[data-category=pla] input')?.value==='17'")
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     p.click('#serviceSummary')
     p.click('#newEquipment summary')
     p.fill('#newEquipment [name=name]','Warsztat A')

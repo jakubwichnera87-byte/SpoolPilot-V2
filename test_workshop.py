@@ -118,3 +118,52 @@ class Supplies(TestCase):
             row,=snapshot(target)["shopping"]
             self.assertIsNone(row["price"])
             self.assertEqual(row["refills"],2)
+
+    def test_planned_time_caps_elapsed_and_cancelled_does_not_count(self):
+        from unittest.mock import patch
+        data=dict(id=1,version=1,minutes=120,temperature=48)
+        for i,(start,minutes,action) in enumerate([(1000,160,"finish_dry"),(15000,75,"finish_dry"),
+                                                  (23000,150,"cancel_dry")]):
+            with patch("workshop.time.time",return_value=start):
+                change(self.db,"dry",dict(data,request_id=f"timer-{i}"))
+            with patch("workshop.time.time",return_value=start+minutes*60):
+                change(self.db,action,dict(id=i+1,request_id=f"end-{i}"))
+        state=snapshot(self.db)
+        self.assertEqual([(d["logged"],d["remaining"]) for d in state["drying"]],[(0,120),(75,45),(120,0)])
+        info=state["reels"][0]["drying"]
+        self.assertEqual(info["last"],8200)
+        self.assertEqual(info["due"],8200+30*86400)
+        change(self.db,"dry_interval",dict(category="pla",version=0,days=0,request_id="off"))
+        self.assertIsNone(snapshot(self.db)["reels"][0]["drying"]["due"])
+        with self.assertRaisesRegex(ValueError,"odstęp"):
+            change(self.db,"dry_interval",dict(category="pla",version=0,days=30,request_id="stale"))
+
+    def test_migrated_dry_history_and_preferences(self):
+        from contextlib import closing
+        from migrate import build
+        from recovery import export, recover
+        from datetime import datetime
+        sample=dict(spools=[dict(id=13,material="PA6-GF",remaining_g=51)],
+                    settings=dict(dry_days_pla=30,dry_days_pa_tpu=4,dry_days_petg_abs=7),
+                    drying_logs=[dict(spool_id=13,dried_at="2026-03-28T02:00:00+01:00",duration_hours=12,temp_c=80)])
+        with closing(connect(":memory:")) as target:
+            report=build(target,sample)
+            self.assertEqual((report["dry_intervals"],report["skipped_settings"]),(3,0))
+            state=snapshot(target)
+            self.assertEqual(state["drying"][0]["logged"],720)
+            self.assertEqual(state["reels"][0]["drying"]["due"],
+                             datetime.fromisoformat("2026-04-01T01:00:00+00:00").timestamp())
+            with closing(connect(":memory:")) as restored:
+                recover(restored,export(target),True)
+                self.assertEqual(snapshot(restored),state)
+
+    def test_drying_material_groups_and_time_bounds(self):
+        from workshop import cycle_minutes,dry_profile
+        self.assertEqual(dry_profile("pet-g"),("petg_abs",65,8))
+        self.assertEqual(dry_profile("PAPER"),("pla",55,6))
+        self.assertEqual(dry_profile("PPA-CF"),("pa_tpu",100,12))
+        self.assertEqual(dry_profile("TPU 95A"),("pa_tpu",70,8))
+        self.assertEqual(cycle_minutes(15,35*60),(15,0))
+        self.assertEqual(cycle_minutes(360,19*60+59),(19,341))
+        self.assertEqual(cycle_minutes(90,90*60),(90,0))
+        self.assertEqual(cycle_minutes(20,-60),(0,20))

@@ -58,7 +58,7 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 - `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
 - `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
 - `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
-- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Importer obsługuje progi zapasu z ustawień. Licznik `skipped_settings` obejmuje pozostałe oraz nieprawidłowe ustawienia. Logowanie i konfiguracja urządzeń pozostają poza zakresem.
+- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Importer obsługuje progi zapasu i odstępy kontroli po suszeniu z ustawień. Licznik `skipped_settings` obejmuje pozostałe oraz nieprawidłowe ustawienia. Logowanie i konfiguracja urządzeń pozostają poza zakresem.
 
 Przy braku podziału na podajniki importer przypisuje pełną masę do pojedynczego `spool_id` i zlicza taki wpis w `single_spool`. Pole `history_spool_id` przy pustym `spool_id` oznacza przypisanie wyłącznie historyczne. Przy mieszanym przypisaniu jednej szpuli w tym samym wydruku ochrona obejmuje całą tę szpulę. Wynik `success` jest traktowany jako udany, a `unfinished` i `cancelled` jako nieudane.
 
@@ -80,7 +80,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 10 zawierają skład zamówień, notatki zakupowe, progi zapasu, daty ważenia i skróty identyfikatorów zadań Cloud z migracji, dziennik zadań LAN, warianty materiałów, blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 9.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 11 zawierają odstępy kontroli po suszeniu, skład zamówień, notatki zakupowe, progi zapasu, daty ważenia i skróty identyfikatorów zadań Cloud z migracji, dziennik zadań LAN, warianty materiałów, blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 10.
 
 ## Eksperymentalny odczyt Bambu LAN
 
@@ -156,6 +156,10 @@ Przy odbiorze podaj rzeczywistą liczbę opakowań, masę jednej sztuki, cenę z
 
 Minutnik przechowuje godzinę rozpoczęcia, planowany czas i wpisaną temperaturę. Przed włączeniem suszarki sprawdź instrukcje producentów urządzenia, filamentu i szpuli. Minutnik służy wyłącznie do ewidencji. Po upływie czasu sprawdź urządzenie i potwierdź zakończenie lub anuluj cykl. Aplikacja nie wysyła powiadomień w tle.
 
+Karta szpuli pokazuje orientacyjne parametry dla rozpoznanego materiału. Sprawdź je dla konkretnego produktu i wpisz ręcznie. Po zakończeniu historia pokazuje pełne minuty, maksymalnie do czasu zaplanowanego. Zakończenie po 75 minutach ze 120 zapisuje 75 minut i wskazuje 45 minut do uzupełnienia. Anulowanie oraz skrócony cykl nie przesuwają daty ostatniego pełnego cyklu. Przy późnym potwierdzeniu termin kolejnej kontroli liczony jest od planowanego końca.
+
+W Warsztacie rozwiń „Odstępy między kontrolami”. Domyślnie przypomnienia pojawiają się po 3, 7 lub 30 dobach zależnie od grupy materiałów. Ustawienie 0 wyłącza przypomnienie dla grupy. Po otwarciu Warsztatu lub wybraniu szpuli w Planerze sprawdź komunikat. Termin jest wskazówką do kontroli, wilgotność filamentu wymaga osobnego sprawdzenia. Migracja odczytuje `dry_days_pa_tpu`, `dry_days_petg_abs` i `dry_days_pla` z sekcji `settings`.
+
 Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje zakupowe z rozpoznanym źródłem. Dla cykli pole `dried_at` traktowane jest jako czas zakończenia. Importer przenosi także zakupy bez podanego źródła, gdy znany jest materiał. Przy odbiorze sprawdź nazwę, cenę, kolor i tarę. Nieznany kolor zastępuje szary. Błędne powiązania i cykle bez daty trafiają do licznika `skipped_supply`. Obsługiwane pola obejmują `is_refill`, `qty`, `refill_qty`, `spool_qty`, `label_weight`, `note` oraz `settings.material_reserves_g` i `settings.low_spool_threshold_g`.
 
 ## Scalanie duplikatów szpuli
@@ -196,7 +200,7 @@ python3 server.py --snapshot "SpoolPilot-kopia.sqlite"
 
 W instalacji Windows uruchom `SpoolPilot-V2.exe --snapshot "SpoolPilot-kopia.sqlite"` z katalogu programu i wskaż zapisywalny katalog docelowy. Polecenie nie uruchamia serwera. Kopia SQLite obejmuje zatwierdzone dane, w tym zapisane w WAL. Program weryfikuje integralność bazy i odwołania między tabelami, a po zapisaniu wypisuje SHA-256. Istniejący plik nie zostanie zastąpiony. Na Linuksie zapisz na systemie plików obsługującym dowiązania twarde, np. ext4, a następnie skopiuj plik na nośnik. To prywatna, niezaszyfrowana kopia, obejmująca również identyfikator bazy i rejestr operacji synchronizacji. Przed sprawdzeniem kopii wykonaj jej duplikat, ustaw `SPOOL_DB` na duplikat i uruchom osobną instancję bez drukarki i udostępniania telefonu. Formularz w aplikacji przyjmuje wyłącznie JSON.
 
-Format SpoolPilot-V2/10 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+Format SpoolPilot-V2/11 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ## Ważenie seryjne
 

@@ -104,7 +104,7 @@ def import_usage(db, job_id, job, parts, originals, reel_ids, labels, report):
 def build(db, data):
     if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data or "shopping_items" in data):
         raise ValueError("Brak sekcji szpul, historii, zakupów lub serwisu")
-    report = dict(refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
+    report = dict(dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints","settings",
@@ -182,7 +182,15 @@ def build(db, data):
         if not isinstance(settings,dict):
             settings={}
             report["skipped_settings"]+=1
-        report["skipped_settings"]+=len(set(settings)-{"material_reserves_g","low_spool_threshold_g"})
+        dry_keys={"dry_days_"+key:key for key in workshop.INTERVALS}
+        report["skipped_settings"]+=len(set(settings)-{"material_reserves_g","low_spool_threshold_g"}-set(dry_keys))
+        for key,category in dry_keys.items():
+            if key in settings:
+                try:
+                    workshop.save_interval(db,dict(category=category,days=settings[key],version=0))
+                    report["dry_intervals"]+=1
+                except ValueError:
+                    report["skipped_settings"]+=1
         reserves=settings.get("material_reserves_g",{})
         if not isinstance(reserves,dict):
             report["skipped_settings"]+=1

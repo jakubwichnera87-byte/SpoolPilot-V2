@@ -21,13 +21,15 @@ function input(parent,title,name,value,max=10000000,minimum=0,step=1){
 }
 function countdown(){
   for(const time of document.querySelectorAll('[data-until]')){
-    const left=Math.ceil((Number(time.dataset.until)-Date.now()/1000)/60)
-    time.textContent=left>0?'Pozostało '+left+' min':'Czas minął. Sprawdź suszarkę.'
+    const target=Number(time.dataset.minutes)
+    const left=Math.min(target,Math.max(0,Math.ceil((Number(time.dataset.until)-Date.now()/1000)/60)))
+    time.textContent=left>0?'Upłynęło '+(target-left)+' min · Pozostało '+left+' min':'Czas minął. Sprawdź suszarkę.'
   }
 }
 setInterval(countdown,15000)
 
 export function workshop(api,refresh){
+  let activeIds=new Set()
   function operation(parent,action,item,caption){
     const panel=element('form')
     const submit=element('button',caption)
@@ -40,6 +42,7 @@ export function workshop(api,refresh){
       submit.disabled=true
       try{
         const data={...Object.fromEntries(new FormData(panel)),request_id:token,id:item.id,version:item.version}
+        if(action==='dry_interval') data.category=item.category
         if(action==='reserve') Object.assign(data,{scope:item.scope,material:item.material})
         const result=await api('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
         if(!result.ok) throw Error((await result.json()).error)
@@ -68,19 +71,39 @@ export function workshop(api,refresh){
     label.append(note)
     order.append(label)
     if(!reel.archived){
-      menu.append(element('p','Sprawdź zalecenia producenta. Minutnik nie steruje suszarką.'))
-      const dry=operation(menu,'dry',reel,'Uruchom minutnik')
-      input(dry,'Czas (min)','minutes','',10080,1)
-      input(dry,'Temperatura (°C)','temperature','',300,0.1,0.1)
+      const d=reel.drying
+      menu.append(element('p',d.last!=null?'Ostatni pełny cykl: '+stamp(d.last):'Brak pełnego cyklu w historii.'))
+      if(d.due) menu.append(element('p',d.due*1000<=Date.now()?'Sprawdź stan filamentu.':'Następna kontrola: '+stamp(d.due)))
+      if(activeIds.has(reel.id)){
+        menu.append(element('p','Minutnik działa. Zakończ go w Warsztacie.'))
+      }else{
+        const hint=d.generic?'Brak profilu dla tego materiału.':'Orientacyjnie: '+d.temp+' °C przez '+d.hours+' h.'
+        menu.append(element('p',hint+' Sprawdź limity filamentu, szpuli i urządzenia u producenta. Minutnik nie steruje suszarką.'))
+        const dry=operation(menu,'dry',reel,'Uruchom minutnik')
+        input(dry,'Czas (min)','minutes','',10080,1)
+        input(dry,'Temperatura (°C)','temperature','',300,0.1,0.1)
+      }
     }
     card.append(menu)
   }
 
-  function draw({reels,shopping,drying,reserves}){
+  function draw({reels,shopping,drying,reserves,intervals}){
     const orders=$('#orders'),sessions=$('#sessions')
     orders.replaceChildren()
     sessions.replaceChildren()
     const active=drying.filter(x=>x.status==='running')
+    activeIds=new Set(active.map(x=>x.reel_id))
+    const panel=$('#intervals')
+    panel.replaceChildren()
+    const categories={pa_tpu:'PA, TPU i inne higroskopijne',petg_abs:'PETG, ABS, ASA, PC i PCTG',pla:'PLA i pozostałe'}
+    for(const [category,label] of Object.entries(categories)){
+      const item=intervals[category]
+      const row=operation(panel,'dry_interval',{category,version:item.version},'Zapisz odstęp')
+      row.dataset.category=category
+      input(row,label+' (dni)','days',item.days,3650,0)
+    }
+    const due=reels.filter(r=>!r.archived&&!activeIds.has(r.id)&&r.drying.due&&r.drying.due*1000<=Date.now())
+    $('#dryReview').textContent=due.length?'Kontrola po suszeniu: '+due.map(r=>'SP-'+r.id+' · '+r.material).join(' / '):''
     $('#workSummary').textContent='Zakupy ('+shopping.length+') · Aktywne suszenie ('+active.length+')'
     if(!shopping.length) orders.append(element('p','Dodaj pozycję z karty szpuli.'))
     for(const o of shopping){
@@ -128,11 +151,15 @@ export function workshop(api,refresh){
         element('p',stamp(d.started)+' · '+d.minutes+' min · '+d.temperature+' °C'))
       if(d.status==='running'){
         const timer=element('p')
+        timer.dataset.minutes=d.minutes
         timer.dataset.until=d.started+d.minutes*60
         row.append(timer)
         operation(row,'finish_dry',d,'Zakończ')
         operation(row,'cancel_dry',d,'Anuluj')
-      }else row.append(element('p',(d.status==='finished'?'Zakończono ':'Anulowano ')+stamp(d.ended)))
+      }else if(d.status==='finished'){
+        row.append(element('p','Zakończono '+stamp(d.ended)),
+          element('p','Zapisano '+d.logged+' min'+(d.remaining?' · Do uzupełnienia '+d.remaining+' min':' · Pełny cykl')))
+      }else row.append(element('p','Anulowano '+stamp(d.ended)))
       sessions.append(row)
     }
     countdown()

@@ -73,6 +73,11 @@ function drawPlan(){
     const r=chosen.find(x=>x.id===a.id)
     box.append(node('div','SP-'+a.id+' · '+r.name+' · '+a.quantity+' szt. · '+a.used+' g · pozostanie '+a.left+' g'))
   }
+  for(const r of chosen){
+    if(dryingIds.has(r.id)) box.append(node('p','SP-'+r.id+' · Trwa suszenie.'))
+    else if(r.drying.due&&r.drying.due*1000<=Date.now())
+      box.append(node('p','SP-'+r.id+' · Sprawdź stan filamentu przed drukiem.'))
+  }
   if(chosen.length===1&&/^[A-D][1-4]$/.test(chosen[0].slot)){
     const active=chosen[0]
     const {count,reserve}=options()

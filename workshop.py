@@ -2,6 +2,7 @@
 import hashlib
 import json
 import time
+import re
 
 TABLES=("order_details","refill_reels","reserves")
 SCHEMA = """
@@ -21,6 +22,10 @@ CREATE TABLE IF NOT EXISTS reserves(
 CREATE TABLE IF NOT EXISTS receipts(
     reel_id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES shopping(id), refill INTEGER,
     created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS dry_intervals(
+    category TEXT PRIMARY KEY NOT NULL CHECK(category IN ('pa_tpu','petg_abs','pla')),
+    days INTEGER NOT NULL CHECK(days BETWEEN 0 AND 3650 AND typeof(days)='integer'),
+    revision INTEGER NOT NULL CHECK(revision>0));
 CREATE TABLE IF NOT EXISTS drying(
     id INTEGER PRIMARY KEY AUTOINCREMENT, reel_id INTEGER, label TEXT, started INTEGER,
     minutes INTEGER, temperature REAL, status TEXT, ended INTEGER);
@@ -28,10 +33,83 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_timer ON drying(reel_id) WHERE status='run
 CREATE TABLE IF NOT EXISTS workshop_events(
     request_id TEXT PRIMARY KEY, digest TEXT NOT NULL);
 """
-ACTIONS = {"reserve","order","receive","cancel_order","dry","finish_dry","cancel_dry"}
+ACTIONS = {"dry_interval","reserve","order","receive","cancel_order","dry","finish_dry","cancel_dry"}
+
+
+INTERVALS={"pa_tpu":3,"petg_abs":7,"pla":30}
+
+
+def dry_profile(material):
+    # Reference values only. Avoid interpreting PAPER as PA or PET-G as PET.
+    key=re.sub(r"[ _-]","",(material or "").upper())
+    if key.startswith(("PPACF","PPSCF")):
+        return "pa_tpu",100,12
+    if key.startswith("PETCF"):
+        return "pa_tpu",80,10
+    if re.match(r"^(NYLON|PA(?:[0-9]|HT|CF|GF|$))",key):
+        return "pa_tpu",80,12
+    if key.startswith(("TPU","BVOH")):
+        return "pa_tpu",70,8
+    if key.startswith("TPE"):
+        return "pa_tpu",65,8
+    if key.startswith("PVA"):
+        return "pa_tpu",75,10
+    if key.startswith(("PETG","PCTG")):
+        return "petg_abs",65,8
+    if key.startswith(("ABS","ASA")):
+        return "petg_abs",75,8
+    if key in ("PC","PCCF","POLYCARBONATE"):
+        return "petg_abs",80,10
+    if key.startswith("PLA"):
+        return "pla",50,6
+    return "pla",55,6
+
+
+def save_interval(db,data):
+    from inventory import field,number
+    category=field(data,"category")
+    if category not in INTERVALS:
+        raise ValueError("Nieznana grupa materiałów")
+    current=db.execute("SELECT revision FROM dry_intervals WHERE category=?",(category,)).fetchone()
+    version=number(data,"version")
+    if version!=(current[0] if current else 0):
+        raise ValueError("Zmieniono odstęp. Odśwież widok.")
+    days=number(data,"days",1,0,3650)
+    db.execute("INSERT OR REPLACE INTO dry_intervals VALUES(?,?,?)",(category,days,version+1))
+
+
+def cycle_minutes(target,elapsed):
+    logged=max(0,min(target,int(elapsed//60)))
+    return logged,target-logged
+
+
+def drying_state(db,state):
+    intervals={key:dict(days=days,version=0) for key,days in INTERVALS.items()}
+    for category,days,version in db.execute("SELECT category,days,revision FROM dry_intervals"):
+        intervals[category]=dict(days=days,version=version)
+    state["intervals"]=intervals
+    last={}
+    for cycle in state["drying"]:
+        if cycle["status"]=="running" or None in (cycle["started"],cycle["ended"],cycle["minutes"]):
+            continue
+        elapsed=cycle["ended"]-cycle["started"] if cycle["status"]=="finished" else 0
+        cycle["logged"],cycle["remaining"]=cycle_minutes(cycle["minutes"],elapsed)
+        if cycle["logged"]>0 and cycle["remaining"]==0:
+            rid=cycle["reel_id"]
+            # A late acknowledgement cannot extend the planned drying time.
+            completed=cycle["started"]+cycle["minutes"]*60
+            last[rid]=max(last.get(rid,completed),completed)
+    for reel in state["reels"]:
+        category,temp,hours=dry_profile(reel["material"])
+        completed=last.get(reel["id"])
+        days=intervals[category]["days"]
+        reel["drying"]=dict(temp=temp,hours=hours,days=days,last=completed,
+                            generic=(category,temp,hours)==("pla",55,6),
+                            due=completed+days*86400 if completed is not None and days else None)
 
 
 def supply_state(db,state):
+    drying_state(db,state)
     details={r["order_id"]:r for r in db.execute("SELECT * FROM order_details")}
     for order in state["shopping"]:
         extra=details.get(order["id"])
@@ -76,7 +154,9 @@ def change_workshop(db, action, data):
             raise ValueError("Identyfikator użyty dla innej operacji")
         return
     now = int(time.time())
-    if action=="reserve":
+    if action=="dry_interval":
+        save_interval(db,data)
+    elif action=="reserve":
         save_reserve(db,data)
     elif action in ("order","dry"):
         reel = get_reel(db,data)
