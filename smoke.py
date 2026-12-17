@@ -285,7 +285,9 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
                      cost_per_kg=80,last_weighed_at="2025-03-30 11:10:00")],
         prints=[dict(id=2,title="Wspornik",cloud_task_id="802",status="completed",completed_at="2025-03-29T23:15:00Z",
                      filament_grams=20,cost_pln=1.6,energy_cost_pln=0,
-                     slot_breakdown=[dict(spool_id=34,grams=20)])])).encode())
+                     slot_breakdown=[dict(spool_id=34,grams=20)]),
+                dict(id=3,title="Adapter",status="success",completed_at="2025-04-04T10:00:00Z",
+                     filament_grams=12.5)])).encode())
     p.click("#settings")
     p.click("#legacy summary")
     p.set_input_files("#legacyFile",legacy)
@@ -438,6 +440,17 @@ G1 E400"""
     report["id"]=802
     p.set_input_files("#cloudFile",dict(data,buffer=json.dumps(report).encode()))
     p.locator("#cloudStatus").filter(has_text="historii z 20.0.3").wait_for()
+    card=p.locator("#jobs article").filter(has_text="Adapter")
+    card.get_by_text("Powiąż zużycie ze szpulą").click()
+    card.locator("select").first.wait_for()
+    card.get_by_role("combobox",name="Szpula",exact=True).select_option("1")
+    card.get_by_role("combobox",name="Rozliczenie",exact=True).select_option("debit")
+    card.get_by_label("Już odjęto (g)").fill("10")
+    p.once("dialog",lambda d:d.accept())
+    card.get_by_text("Zapisz powiązania").click()
+    card.get_by_text("Zaplanuj powtórkę").wait_for()
+    p.click("#stock")
+    p.locator("#items").get_by_text("727.5 g",exact=True).wait_for()
     assert not errors, errors
     browser.close()
     http.shutdown()

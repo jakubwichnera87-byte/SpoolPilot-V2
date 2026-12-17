@@ -58,6 +58,8 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 - `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
 - `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń i ustawienia.
 
+Przy braku podziału na podajniki importer przypisuje pełną masę do pojedynczego `spool_id` i zlicza taki wpis w `single_spool`. Pole `history_spool_id` przy pustym `spool_id` oznacza przypisanie wyłącznie historyczne. Przy mieszanym przypisaniu jednej szpuli w tym samym wydruku ochrona obejmuje całą tę szpulę. Wynik `success` jest traktowany jako udany, a `unfinished` i `cancelled` jako nieudane.
+
 Raport importu rozdziela wydruki na trzy grupy.
 
 - `editable_jobs` pozwala skorygować zużycie poszczególnych szpul. Suma mas w `slot_breakdown` musi odpowiadać masie wydruku. Koszt materiału obliczony z cen za kg musi zgadzać się z `cost_pln` do grosza. Importer najpierw sprawdza cenę pozycji, a następnie cenę szpuli. Powtarzające się wpisy tej samej szpuli sumuje.
@@ -65,6 +67,8 @@ Raport importu rozdziela wydruki na trzy grupy.
 - `summary_only` zachowuje podsumowanie, gdy brakuje podziału, mas lub powiązań, suma jest niespójna albo wydruk obejmuje ponad 100 szpul.
 
 `history_only_lines` zlicza pozycje, dla których korekta pozostawia masę w magazynie bez zmian. Dotyczy to ważenia po wydruku lub w chwili zakończenia, błędnej daty ważenia i braku rozpoznanej daty zakończenia. Jeśli w eksporcie brakuje `last_weighed_at`, importer zakłada brak ważenia. Przed korektą sprawdź stan fizyczny. Zapisanie nowego pomiaru w V2 chroni tę szpulę przy korektach wcześniejszych wydruków.
+
+Jeżeli wydruk z importu ma masę, ale brakuje mu rozliczenia na szpule, w Historii wybierz „Powiąż zużycie ze szpulą”. Rozdziel całą masę pomiędzy wybrane szpule. Domyślna opcja uzupełnia tylko historię. Jeśli masz pewność, że w magazynie brakuje odliczenia, wybierz „Odejmij brakującą masę” i wpisz masę wcześniej odjętą dla tej szpuli. Z zużycia 12,5 g po odjęciu wcześniej 10 g pozostaje do odjęcia 2,5 g. Sprawdź podsumowanie przed potwierdzeniem. Przypisanie jest jednorazowe i zachowuje zapisany koszt wydruku. Brak daty wydruku, późniejsze ważenie lub archiwizacja blokują odjęcie.
 
 Archiwizacja zwalnia podajnik. Zaznacz „Pokaż archiwum”, aby przywrócić szpulę. Po przywróceniu wybierz podajnik ponownie.
 

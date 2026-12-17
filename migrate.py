@@ -43,17 +43,35 @@ def date(value):
         return None
 
 
-def import_usage(db, job_id, job, originals, reel_ids, labels, report):
+SUCCESS=("completed","finished","success")
+INCOMPLETE=("failed","cancelled","canceled","stopped","unfinished")
+
+
+def breakdown(job,report):
+    parts=rows(job,"slot_breakdown") if job.get("slot_breakdown") is not None else []
+    if not parts and (job.get("spool_id") is not None or job.get("history_spool_id") is not None):
+        report["single_spool"]+=1
+        parts=[dict(job,grams=job.get("filament_grams"))]
+    for part in parts:
+        key=part.get("spool_id")
+        historical=key is None
+        if historical:
+            key=part.get("history_spool_id")
+        yield part,identity(key) if key is not None else None,historical
+
+
+def import_usage(db, job_id, job, parts, originals, reel_ids, labels, report):
     # The export already contains net inventory. Only record the breakdown.
-    parts = rows(job,"slot_breakdown")
     if not parts:
         report["summary_only"] += 1
         return
     amounts = {}
     prices = {}
     trusted = True
-    for part in parts:
-        key = identity(part.get("spool_id"))
+    protected=set()
+    for part,key,historical in parts:
+        if historical:
+            protected.add(key)
         if key not in reel_ids or part.get("grams") is None:
             report["summary_only"] += 1
             return
@@ -73,7 +91,7 @@ def import_usage(db, job_id, job, originals, reel_ids, labels, report):
     for key,amount in amounts.items():
         weighed = originals[key].get("last_weighed_at")
         measured = date(weighed)
-        history_only = not finished or (weighed not in ("",None) and
+        history_only = key in protected or not finished or (weighed not in ("",None) and
             (not measured or datetime.fromisoformat(measured)>=datetime.fromisoformat(finished)))
         rid = reel_ids[key]
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
@@ -85,7 +103,7 @@ def import_usage(db, job_id, job, originals, reel_ids, labels, report):
 def build(db, data):
     if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data):
         raise ValueError("Brak sekcji spools lub prints")
-    report = dict(summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
+    report = dict(single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
@@ -207,7 +225,7 @@ def build(db, data):
                 raise ValueError("Powtórzony identyfikator wydruku")
             seen.add(key)
             status = job.get("status")
-            if status not in ("completed","finished","failed","cancelled","canceled","stopped"):
+            if status not in SUCCESS+INCOMPLETE:
                 raise ValueError("Nierozpoznany wynik wydruku")
             title = job.get("title")
             if not isinstance(title,str) or not title.strip():
@@ -219,15 +237,16 @@ def build(db, data):
                 costs.append(None if value is None else number({"cost":value},"cost",100))
             report["missing_cost"] += int(None in costs)
             references = []
-            for part in rows(job,"slot_breakdown"):
-                label = labels.get(identity(part.get("spool_id")))
+            parts=list(breakdown(job,report))
+            for _,source_id,_ in parts:
+                label = labels.get(source_id)
                 if not label:
                     report["missing_links"] += 1
                 references.append(label or "Nieznana szpula")
             result = db.execute("""INSERT INTO jobs(created,title,reel,grams,material_cost,
                                 power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
-                                (created,title,", ".join(references) or "Brak przypisania",
-                                 mass(job,"filament_grams"),*costs,status not in ("completed","finished"),f"legacy-{key}"))
+                                (created,title,", ".join(dict.fromkeys(references)) or "Brak przypisania",
+                                 mass(job,"filament_grams"),*costs,status not in SUCCESS,f"legacy-{key}"))
             task_id=job.get("cloud_task_id")
             if task_id not in (None,""):
                 digest=cloud.task_digest(task_id)
@@ -241,7 +260,7 @@ def build(db, data):
             if mwh is not None or seconds is not None:
                 db.execute("INSERT INTO energy(job_id,mwh,seconds) VALUES(?,?,?)",
                            (result.lastrowid,mwh,seconds))
-            import_usage(db,result.lastrowid,job,originals,reel_ids,labels,report)
+            import_usage(db,result.lastrowid,job,parts,originals,reel_ids,labels,report)
             annotate(db,result.lastrowid,dict(note=job.get("notes") or "",
                      printer=printers.get(job.get("printer_id")) or "",
                      favorite="on" if job.get("is_favorite") else ""),0)

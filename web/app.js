@@ -166,6 +166,92 @@ function draw() {
 }
 
 let visible=[]
+function linkPanel(job){
+  const panel=node('details','')
+  panel.append(node('summary','Powiąż zużycie ze szpulą'))
+  panel.ontoggle=()=>{
+    if(!panel.open||panel.children.length>1) return
+    const list=node('div',''),status=node('p','')
+    const more=node('button','Dodaj szpulę'),save=node('button','Zapisz powiązania')
+    status.setAttribute('role','status')
+    panel.append(node('p','Sprawdź ID szpuli i wcześniejsze odliczenia. Domyślnie uzupełniasz tylko historię. Po zapisie nie można zmienić przypisania.'),list,more,status,save)
+    const entries=new Set()
+    function add(){
+      const box=node('div','')
+      function field(title,n){
+        const label=node('label',title)
+        label.append(n)
+        box.append(label)
+        return n
+      }
+      const reel=field('Szpula',node('select',''))
+      reel.add(new Option('Wybierz szpulę',''))
+      for(const r of reels) reel.add(new Option('SP-'+r.id+' · '+r.name+' · '+r.material+' · '+r.grams+' g'+(r.archived?' · archiwum':''),r.id))
+      const grams=field('Zużyto (g)',node('input',''))
+      const mode=field('Rozliczenie',node('select',''))
+      mode.add(new Option('Tylko historia','history'))
+      const debit=new Option('Odejmij brakującą masę','debit')
+      mode.add(debit)
+      const prior=field('Już odjęto (g)',node('input',''))
+      for(const n of [grams,prior]){
+        n.type='number'
+        n.min=0
+        n.step=.01
+        n.max=job.grams
+      }
+      if(!entries.size) grams.value=job.grams
+      function update(){
+        const r=reels.find(x=>x.id===Number(reel.value))
+        const end=timestamp(job)
+        debit.disabled=!r||!!r.archived||!end||
+          [r?.reference?.created,r?.legacyWeighed].some(t=>t&&timestamp({created:t})>end)
+        mode.value='history'
+        prior.value=''
+        prior.parentNode.hidden=true
+      }
+      reel.onchange=update
+      mode.onchange=()=>{prior.parentNode.hidden=mode.value==='history'}
+      update()
+      const remove=node('button','Usuń pozycję')
+      box.append(remove)
+      const item={reel,grams,mode,prior}
+      entries.add(item)
+      remove.onclick=()=>{box.remove();entries.delete(item);more.disabled=false}
+      list.append(box)
+      more.disabled=entries.size>=Math.min(100,reels.length)
+    }
+    more.onclick=add
+    add()
+    save.onclick=async()=>{
+      try{
+        const usage=[],checks=[]
+        for(const row of entries){
+          const r=reels.find(x=>x.id===Number(row.reel.value))
+          if(!r||usage.some(u=>u.id===r.id)) throw Error('Wybierz różne szpule.')
+          const grams=row.grams.valueAsNumber,mode=row.mode.value
+          if(!row.grams.validity.valid||!(grams>0)) throw Error('Sprawdź masę wydruku.')
+          const prior=mode==='debit'?row.prior.valueAsNumber:0
+          const debit=mode==='debit'?Number((grams-prior).toFixed(2)):0
+          if(mode==='debit'&&(!row.prior.validity.valid||!(debit>0)||debit>r.grams))
+            throw Error('Podaj już odjętą masę, także gdy wynosi 0. Sprawdź stan szpuli.')
+          usage.push({id:r.id,version:r.version,grams,mode,prior})
+          checks.push('SP-'+r.id+' · '+grams+' g · '+(debit?'odjąć '+debit+' g':'tylko historia'))
+        }
+        if(!usage.length||sum(usage,u=>Math.round(u.grams*100))!==Math.round(job.grams*100))
+          throw Error('Rozdziel dokładnie '+job.grams+' g.')
+        if(!confirm(['Powiązać wydruk „'+job.title+'”?',...checks].join('\n'))) return
+        save.disabled=true
+        const response=await api('/link-usage',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id:job.id,usage})})
+        if(!response.ok) throw Error((await response.json()).error)
+        await refresh()
+      }catch(error){status.textContent=error.message}
+      finally{save.disabled=false}
+    }
+  }
+  return panel
+}
+
 function repeatPanel(job){
   const panel=node('details','')
   panel.append(node('summary','Zaplanuj powtórkę'))
@@ -273,6 +359,7 @@ function drawHistory(){
       if(j.usage.every(u=>u.editable)) row.append(fix)
       else row.append(node('p','Tylko podgląd rozliczenia. Brak zgodnych danych o koszcie w eksporcie.'))
     }
+    if(!j.usage.length&&j.grams>0&&j.request_id?.startsWith('legacy-')) row.append(linkPanel(j))
     if(!j.failed&&j.usage.length) row.append(repeatPanel(j))
     if(j.printer) row.append(node('p',j.printer))
     if(j.note){

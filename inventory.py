@@ -291,6 +291,47 @@ def annotate(db, job_id, data, revision):
                 data.get("favorite") == "on", revision + 1))
 
 
+def link_usage(db,data):
+    job_id=number(data,"id",minimum=1)
+    job=db.execute("SELECT * FROM jobs WHERE id=?",(job_id,)).fetchone()
+    if (not job or not (job["request_id"] or "").startswith("legacy-") or
+            db.execute("SELECT 1 FROM usage WHERE job_id=?",(job_id,)).fetchone()):
+        raise ValueError("Sprawdź przypisania w historii i odśwież dane")
+    entries=lines(data)
+    if sum(round(mass(entry,minimum=1)*100) for entry in entries.values())!=round(job["grams"]*100):
+        raise ValueError("Suma pozycji musi być równa masie wydruku")
+    labels=[]
+    cost=0
+    protected=None
+    for rid,entry in entries.items():
+        reel=get_reel(db,entry)
+        grams=mass(entry,minimum=1)
+        if entry.get("mode") not in ("history","debit"):
+            raise ValueError("Wybierz sposób rozliczenia")
+        history=entry["mode"]=="history"
+        if not history:
+            if protected is None and job["created"]:
+                protected=set(cloud.protected(db,cloud.instant(job["created"],True)))
+            if protected is None or rid in protected:
+                raise ValueError(f"SP-{rid} · po ważeniu lub bez daty dostępna jest tylko historia")
+            if db.execute("SELECT 1 FROM archive WHERE reel_id=?",(rid,)).fetchone():
+                raise ValueError("Szpula w archiwum. Możesz powiązać ją tylko w historii")
+            prior=mass(entry,"prior")
+            debit=round(grams-prior,2)
+            if debit<=0 or debit>reel["grams"]:
+                raise ValueError(f"Sprawdź odjętą masę i dostępny filament na SP-{rid}")
+            db.execute("UPDATE reels SET grams=round(grams-?,2),version=version+1 WHERE id=?",(debit,rid))
+        label=reel["name"]+" · "+reel["material"]
+        labels.append(label)
+        cost+=material_cost(reel["price"],grams)
+        db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
+                   (job_id,rid,label,grams,reel["price"]))
+        db.execute("INSERT INTO imported_usage VALUES(?,?,0,?)",(job_id,rid,history))
+    if job["material_cost"]==cost:
+        db.execute("UPDATE imported_usage SET editable=1 WHERE job_id=?",(job_id,))
+    db.execute("UPDATE jobs SET reel=? WHERE id=?",(", ".join(labels),job_id))
+
+
 def correct_job(db, data):
     job_id = number(data, "id")
     entries = lines(data)
@@ -355,6 +396,8 @@ def change(db, action, data):
             return record_job(db, data)
         if action == "annotate":
             return annotate(db, number(data,"id"), data, number(data,"revision"))
+        if action == "link-usage":
+            return link_usage(db,data)
         if action == "correct":
             return correct_job(db, data)
         if action != "add":

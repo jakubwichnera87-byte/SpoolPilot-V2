@@ -24,7 +24,7 @@ def request(path, action, body):
             if action=="/cloud-preview":
                 return json.dumps(cloud.parse(db,json.loads(body)))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/add","/edit","/archive","/restore","/delete",
-                              "/weigh","/job","/correct","/annotate"):
+                              "/weigh","/job","/correct","/annotate","/link-usage"):
                 raise ValueError("Nieznane działanie")
             data = json.loads(body)
             if not isinstance(data, dict):

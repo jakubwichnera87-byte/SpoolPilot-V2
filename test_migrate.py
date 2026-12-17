@@ -161,3 +161,70 @@ class Migration(TestCase):
                     change(db,"correct",dict(id=i,usage=[dict(id=1,revision=1,grams=20)]))
             change(db,"correct",dict(id=1,usage=[dict(id=1,revision=1,grams=12.50)]))
             self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+
+    def test_single_and_history_references(self):
+        from inventory import change
+        base=dict(id=1,title="Bracket",status="success",spool_id=-5,filament_grams=10,
+                  completed_at="2025-03-29T23:15:00Z",cost_pln=.73)
+        self.data["prints"]=[
+            base,dict(base,id=2,status="unfinished",slot_breakdown=[]),
+            dict(base,id=3,slot_breakdown=[dict(spool_id=None,history_spool_id=-5,grams=10)]),
+            dict(base,id=4,slot_breakdown=[dict(spool_id=None,grams=10)]),
+            dict(base,id=5,slot_breakdown=[dict(spool_id=-5,grams=4),
+                                           dict(history_spool_id=-5,grams=6)]),
+            dict(base,id=6,spool_id=14,status="cancelled",cost_pln=None)]
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["single_spool"],report["history_only_lines"]),(3,2))
+        self.assertEqual((report["summary_only"],report["missing_links"]),(1,1))
+        with closing(connect(self.target)) as db:
+            state=snapshot(db)
+            jobs=list(reversed(state["jobs"]))
+            self.assertEqual([j["failed"] for j in jobs],[0,1,0,0,0,1])
+            self.assertEqual(jobs[3]["usage"],[])
+            self.assertEqual(jobs[5]["usage"][0]["reel_id"],2)
+            self.assertEqual(state["reels"][-1]["grams"],934.15)
+            for i in [3,5]:
+                change(db,"correct",dict(id=i,usage=[dict(id=1,revision=1,grams=12)]))
+                self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+            change(db,"correct",dict(id=1,usage=[dict(id=1,revision=1,grams=12)]))
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],932.15)
+
+    def test_link_unassigned_once_and_atomic(self):
+        from inventory import change
+        job=self.data["prints"][0]
+        job.update(completed_at="2025-03-29T23:15:00Z",slot_breakdown=[],filament_grams=20)
+        self.write()
+        migrate(self.source,self.target)
+        with closing(connect(self.target)) as db:
+            first=dict(id=1,version=1,grams=15,mode="debit",prior=10)
+            other=dict(id=2,version=2,grams=5,mode="debit",prior=0)
+            payload=dict(id=1,usage=[first,other])
+            with self.assertRaisesRegex(ValueError,"archiwum"):
+                change(db,"link-usage",payload)
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+            self.assertFalse(snapshot(db)["jobs"][0]["usage"])
+            other["mode"]="history"
+            change(db,"link-usage",payload)
+            with self.assertRaises(ValueError):
+                change(db,"link-usage",payload)
+            state=snapshot(db)
+            self.assertEqual([r["grams"] for r in state["reels"]],[5,929.15])
+            self.assertEqual([u["history_only"] for u in state["jobs"][0]["usage"]],[0,1])
+            self.assertEqual(state["jobs"][0]["material_cost"],477)
+            self.assertFalse(state["jobs"][0]["usage"][0]["editable"])
+
+    def test_link_weighed_job_only_in_history(self):
+        from inventory import change
+        job=self.data["prints"][0]
+        job.update(completed_at="2025-03-29T23:15:00Z",slot_breakdown=[])
+        self.data["spools"][0]["last_weighed_at"]="2025-03-30 11:10:00"
+        self.write()
+        migrate(self.source,self.target)
+        with closing(connect(self.target)) as db:
+            entry=dict(id=1,version=1,grams=65.85,mode="debit",prior=0)
+            with self.assertRaisesRegex(ValueError,"ważeniu"):
+                change(db,"link-usage",dict(id=1,usage=[entry]))
+            entry["mode"]="history"
+            change(db,"link-usage",dict(id=1,usage=[entry]))
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
