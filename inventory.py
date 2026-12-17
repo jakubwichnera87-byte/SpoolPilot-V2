@@ -8,11 +8,7 @@ from decimal import Decimal, DecimalException
 import re
 
 
-def connect(path):
-    db = sqlite3.connect(path)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys=ON")
-    db.executescript(cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
+SCHEMA = cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS cost_defaults(
         id INTEGER PRIMARY KEY CHECK(id=1),
         revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0),
@@ -63,8 +59,27 @@ def connect(path):
     CREATE INDEX IF NOT EXISTS reel_usage ON usage(reel_id,job_id);
     CREATE INDEX IF NOT EXISTS measurement_order ON measurements(reel_id,id);
     CREATE INDEX IF NOT EXISTS measured_reels ON measurements(reel_id,through_job);
-    """)
-    return db
+    """
+
+
+def connect(path):
+    db = sqlite3.connect(path)
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        # Commit schema creation as one unit. Normal opens can remain readers.
+        try:
+            db.executescript("BEGIN;"+SCHEMA+"COMMIT;")
+        except sqlite3.OperationalError as exc:
+            if getattr(exc,"sqlite_errorcode",0) & 255 != sqlite3.SQLITE_BUSY:
+                raise
+            # A second first-open can race an upgrade from read to write.
+            db.rollback()
+            db.executescript("BEGIN IMMEDIATE;"+SCHEMA+"COMMIT;")
+        return db
+    except BaseException:
+        db.close()
+        raise
 
 
 def field(data, key, required=True, limit=80):

@@ -17,6 +17,37 @@ class Storage(TestCase):
         with closing(connect(self.path)) as db:
             change(db, "add", self.reel)
 
+    def test_first_open_is_atomic(self):
+        import sqlite3
+        from unittest.mock import patch
+        from inventory import SCHEMA
+        fresh=self.path.with_name("first.sqlite")
+        with patch("inventory.SCHEMA",SCHEMA+"CREATE TABLE reels(id);"):
+            with self.assertRaises(sqlite3.OperationalError):
+                connect(fresh)
+        with closing(sqlite3.connect(fresh)) as db:
+            self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(),[])
+        with closing(connect(fresh)) as db:
+            self.assertFalse(db.in_transaction)
+            self.assertEqual(snapshot(db)["reels"],[])
+
+    def test_parallel_initialization_and_open_during_write(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        fresh=self.path.with_name("concurrent.sqlite")
+        gate=Barrier(6,timeout=15)
+        def read(_):
+            gate.wait()
+            with closing(connect(fresh)) as db:
+                return snapshot(db)["reels"]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            self.assertEqual(list(pool.map(read,range(6))),[[]]*6)
+        with closing(connect(fresh)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            with closing(connect(fresh)) as reader:
+                self.assertEqual(snapshot(reader)["reels"],[])
+            writer.rollback()
+
     def test_restart_after_commit_and_lost_response(self):
         with closing(connect(self.path)) as db:
             change(db, "job", self.job)

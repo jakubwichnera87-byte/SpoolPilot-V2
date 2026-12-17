@@ -4,7 +4,7 @@ import json
 from shutil import which
 from tempfile import TemporaryDirectory
 from threading import Thread
-from contextlib import closing
+from contextlib import closing, ExitStack
 from playwright.sync_api import sync_playwright
 import server
 from test_slices import project
@@ -17,12 +17,14 @@ class StartupHandler(server.Handler):
         super().do_GET()
 
 
-with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),StartupHandler) as http, sync_playwright() as pw:
+with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),StartupHandler) as http, ExitStack() as cleanup, sync_playwright() as pw:
     http.first_poll=False
     server.DB = tmp+'/test.sqlite'
     with closing(server.connect(server.DB)):
         pass
+    http.daemon_threads=False
     Thread(target=http.serve_forever,daemon=True).start()
+    cleanup.callback(http.shutdown)
     binary = os.getenv('SPOOL_BROWSER', which('chromium'))
     browser = pw.chromium.launch(executable_path=None if binary == 'bundled' else binary)
     p = browser.new_page(viewport=dict(width=375,height=812))
@@ -293,7 +295,8 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.get_by_text('Dostępny tylko podgląd.',exact=False).wait_for()
     assert p.locator('#restoreBackup').is_hidden()
     server.DB = tmp+'/fresh.sqlite'
-    p.reload()
+    with p.expect_response(lambda r:r.url.endswith('/state') and r.status==200,timeout=25000):
+        p.reload()
     p.click('#settings')
     assert p.input_value('#theme')=='dark'
     p.click('#recovery summary')
@@ -387,7 +390,8 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.locator("#legacyStatus").filter(has_text="tylko podgląd").wait_for()
     assert p.locator("#applyLegacy").is_hidden()
     server.DB = tmp+'/migration.sqlite'
-    p.reload()
+    with p.expect_response(lambda r:r.url.endswith('/state') and r.status==200,timeout=25000):
+        p.reload()
     p.click("#settings")
     p.click("#legacy summary")
     p.set_input_files("#legacyFile",legacy)
@@ -855,4 +859,3 @@ G1 E400"""
     peer.close()
     assert not errors, errors
     browser.close()
-    http.shutdown()
