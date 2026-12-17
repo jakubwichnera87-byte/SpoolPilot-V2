@@ -134,6 +134,8 @@ Gdy drukarka podaje identyfikator zadania i liczbę warstw, monitor LAN szuka po
 
 W widoku drukarki zobaczysz masę całej płyty po sprawdzeniu liczby warstw i numeru płyty w projekcie wielopłytowym. Masa jest prognozą z pliku. Nie wywołuje odliczenia. Po zmianie zadania wyniki poprzedniego odczytu wygasają. Brak identyfikatora, niepełny raport, inna liczba warstw lub brak dostępu do pliku mogą uniemożliwić odczyt.
 
+Dla pliku z kompletnym zapisem ekstruzji V2 pokazuje szacunkowe zużycie na początku i na końcu bieżącej warstwy. Dla każdego materiału dzieli masę z planu proporcjonalnie do ruchu filamentu w kolejnych warstwach po uwzględnieniu retrakcji. Nie przelicza procentu czasu na gramy. Startowe płukanie i zmiana przepływu mogą zmienić wynik. Po otrzymaniu informacji o pominięciu obiektu monitor ukrywa wyliczenie warstw i zostawia pierwotny plan.
+
 Przy pracy z Raspberry Pi włącz udostępnianie stanu drukarki podczas parowania telefonu. Android może wtedy wyświetlić plan odebrany z Pi, także po wyłączeniu PC. Bez tej zgody dane o wydruku pozostają lokalne. Widżet nie otrzymuje ścieżki pliku, tytułu ani identyfikatora zadania.
 
 ## Pliki drukarki przez FTPS

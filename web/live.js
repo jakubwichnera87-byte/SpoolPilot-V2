@@ -37,6 +37,12 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time}){
       missing:'Brak pliku w drukarce',transfer:'Nie udało się pobrać planu',weight:'Brak masy w pliku'}
     line('p',plan.grams?'Plan całej płyty'+(plan.plate?' nr '+plan.plate:'')+' · '+plan.grams.toLocaleString('pl-PL',{minimumFractionDigits:2})+' g · FTPS':
       'FTPS · '+(issue[plan.reason]??'Brak planu'))
+    if(plan.skipped&&plan.grams) line('p','Plan sprzed pominięcia obiektów. Sprawdź rozliczenie.')
+    if(plan.startGrams!=null){
+      const grams=n=>n.toLocaleString('pl-PL',{minimumFractionDigits:2})
+      line('p','Szacowane zużycie od początku druku · '+grams(plan.startGrams)+' g na początku warstwy '+v.layer_num+
+        ' · '+grams(plan.endGrams)+' g po tej warstwie')
+    }
   }
   const metrics=[]
   if(v.layer_num!=null) metrics.push('Warstwa '+v.layer_num+' / '+(v.total_layer_num??'—'))

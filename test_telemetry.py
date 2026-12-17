@@ -186,3 +186,13 @@ class Reports(TestCase):
             self.assertEqual(tick()["grams"],16.4)
             self.assertEqual(read.call_count,2)
             self.assertNotIn("platePlan",self.send(gcode_state="FINISH"))
+
+    def test_curve_stays_private_and_skip_disables_estimate(self):
+        self.send(gcode_state="RUNNING",subtask_id="77",total_layer_num=2)
+        self.monitor.file_key=("77",(),2)
+        self.monitor.file_info=dict(layers=2,grams=28.72,curve=(0,1077,2872))
+        plan=self.send(layer_num=2,mc_percent=99)["platePlan"]
+        self.assertEqual(plan,dict(layers=2,grams=28.72,startGrams=10.77,endGrams=28.72))
+        plan=self.send(s_obj=[1])["platePlan"]
+        self.assertEqual(plan,dict(layers=2,grams=28.72,skipped=True))
+        self.assertNotIn("startGrams",self.send(mc_percent=100)["platePlan"])

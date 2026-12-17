@@ -159,3 +159,26 @@ G1 E6"""
             self.assertTrue(result["objectWarning"])
             self.assertFalse(result["objects"])
             self.assertEqual(result["extrusion"],plate["extrusion"])
+
+
+class LayerEstimates(TestCase):
+    def test_weight_each_tool_independently(self):
+        from slices import plate_curve
+        data=dict(layers=2,tools=[30,20],grams=50,extrusion=[[0,1,3],[0,2,7],[1,1,20],[1,2,20]])
+        self.assertEqual(plate_curve(data),(0,1900,5000))
+        for changes in (dict(grams=40),dict(tools=[49,0,1]),dict(extrusion=[]),
+                        dict(extrusion=data["extrusion"]*2),dict(extrusion=[[0,1,5]])):
+            self.assertEqual(plate_curve(dict(data,**changes)),())
+
+    def test_nonuniform_layers_and_retraction(self):
+        from slices import plate_curve
+        gcode=b"""; filament used [g] = 28.72
+M83
+; layer num/total_layer_count: 1/2
+G1 E3
+G1 E-1
+; layer num/total_layer_count: 2/2
+G1 E1
+G1 E5"""
+        self.assertEqual(plate_curve(inspect_file(gcode)),(0,1077,2872))
+        self.assertFalse(plate_curve(inspect_file(gcode.replace(b'M83',b'G20'))))

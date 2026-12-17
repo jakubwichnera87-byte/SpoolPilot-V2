@@ -331,3 +331,39 @@ def inspect_stream(stream, selected=None,target=1):
                 return dict(plate=selected,**analyze(stream,target))
     except (BadZipFile,EOFError,RuntimeError,zlib.error,NotImplementedError) as exc:
         raise ValueError("Uszkodzony lub nieobsługiwany plik 3MF") from exc
+
+
+def plate_curve(summary):
+    """Cumulative centigrams at each layer boundary, normalized per material."""
+    from collections import defaultdict
+    from math import isfinite, fsum
+    points=summary.get("extrusion")
+    layers=summary.get("layers")
+    total=summary.get("grams")
+    if not points or not layers or not total or not 1<=layers<=100000 or not 0<total<=100000:
+        return ()
+    supplies=summary.get("tools") or [total]
+    if (any(not isfinite(g) or g<0 for g in supplies) or
+            abs(fsum(supplies)-total)>.005):
+        return ()
+    # Filter unknown, incomplete and duplicate per-feed records. This estimate
+    # cannot locate startup waste in time or account for arbitrary object skips.
+    seen=set()
+    lengths=defaultdict(float)
+    for tool,layer,mm in points:
+        if ((tool,layer) in seen or not 0<=tool<len(supplies) or not supplies[tool]
+                or not 1<=layer<=layers or not isfinite(mm) or mm<=0):
+            return ()
+        seen.add((tool,layer))
+        lengths[tool]+=mm
+    if any(grams>0 and not lengths[i] for i,grams in enumerate(supplies)):
+        return ()
+    delta=[0.]*(layers+1)
+    for tool,layer,mm in points:
+        delta[layer]+=mm/lengths[tool]*supplies[tool]
+    cumulative=[0]
+    running=0.
+    for amount in delta[1:]:
+        running+=amount
+        cumulative.append(round(100*running))
+    return tuple(cumulative) if cumulative[-1]==round(total*100) else ()

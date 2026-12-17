@@ -105,6 +105,7 @@ class Monitor:
         self.file_info=None
         self.file_next=0
         self.file_labels={}
+        self.skipped=False
 
     def track_file(self,source):
         from printer_files import inspect_job,locate_job
@@ -211,6 +212,9 @@ class Monitor:
                 value = numeric(data.get(key),high=100 if key=="mc_percent" else 1000000)
                 if value is not None:
                     patch[key] = value
+            skip=bool(data.get("s_obj") or data.get("skipped_objects"))
+            if not patch and self.job and skip:
+                self.skipped=True
             if not patch and "subtask_id" not in data:
                 return False
             task = data.get("subtask_id")
@@ -283,6 +287,8 @@ class Monitor:
                         self.file_revision=object()
                         self.file_info=None
                         self.file_next=0
+            if self.job and skip:
+                self.skipped=True
             name = data.get("subtask_name")
             if state!="IDLE" and isinstance(name,str) and name.strip():
                 patch["name"] = name[:160]
@@ -307,7 +313,15 @@ class Monitor:
                 values.pop("mc_remaining_time",None)
             if (self.file_info and values.get("state") in ("RUNNING","PAUSE")
                     and self.file_key and values.get("total_layer_num")==self.file_key[-1]):
-                values["platePlan"]=dict(self.file_info)
+                plan={k:v for k,v in self.file_info.items() if k in ("plate","grams","layers","reason")}
+                curve=self.file_info.get("curve")
+                layer=values.get("layer_num")
+                if self.skipped:
+                    plan["skipped"]=True
+                elif curve and layer and 0<layer<len(curve):
+                    plan["startGrams"]=curve[layer-1]/100
+                    plan["endGrams"]=curve[layer]/100
+                values["platePlan"]=plan
             if private:
                 values["feed_generation"]=self.feed_generation
                 if self.job:

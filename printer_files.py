@@ -10,7 +10,7 @@ import tempfile
 from threading import Lock, Timer
 from time import monotonic
 
-from slices import LIMIT, inspect_stream
+from slices import LIMIT, inspect_stream, plate_curve
 
 FOLDERS=("/", "/cache", "/model")
 
@@ -217,7 +217,11 @@ def inspect_job(source,candidates,layers):
             mass=summary.get("grams")
             if not mass or not 0<mass<=100000:
                 return {"reason":"weight"}
-            return dict(grams=mass,plate=summary.get("plate"),layers=layers)
+            result=dict(grams=mass,plate=summary.get("plate"),layers=layers)
+            curve=plate_curve(summary)
+            if curve:
+                result["curve"]=curve
+            return result
         return {"reason":"missing"}
     except (OSError,Error,EOFError,ValueError,RecursionError,OverflowError):
         return {"reason":"transfer"}

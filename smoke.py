@@ -46,11 +46,12 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.get_by_text('Stół 62 °C').wait_for()
     p.get_by_text(re.compile(r'Pozostało 1500 min · Koniec ok\. \d{2}\.\d{2}.*\d{2}:\d{2}')).wait_for()
     assert p.locator('#live progress').get_attribute('value')=='46'
-    server.monitor.update({"print":{"gcode_state":"RUNNING","subtask_id":"simulation","total_layer_num":37}})
+    server.monitor.update({"print":{"gcode_state":"RUNNING","subtask_id":"simulation","total_layer_num":37,"layer_num":2}})
     with server.monitor.lock:
         server.monitor.file_key=("simulation",(),37)
-        server.monitor.file_info=dict(plate=3,grams=44.25,layers=37)
+        server.monitor.file_info=dict(plate=3,grams=44.25,layers=37,curve=(0,148,620)+tuple(620+i*108 for i in range(1,35))+(4425,))
     p.get_by_text('Plan całej płyty nr 3 · 44,25 g · FTPS').wait_for()
+    p.get_by_text('1,48 g na początku warstwy 2 · 6,20 g po tej warstwie',exact=False).wait_for()
     server.monitor.update({"print":{"gcode_state":"PAUSE"}})
     p.reload()
     p.get_by_text('Pauza',exact=True).wait_for()
