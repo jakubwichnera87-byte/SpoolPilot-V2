@@ -69,7 +69,9 @@ def feeds(report):
                         else:
                             slots[name] = info
             for name in ambiguous:
-                slots.pop(name)
+                # Empty AMS Lite positions can contain only an id. Keep the
+                # other trays and status fields from this same MQTT packet.
+                slots.pop(name,None)
             result["units"]=units_info
             result["unverified_slots"]=sorted(ambiguous)
             result["slots"] = slots

@@ -13,6 +13,23 @@ class Reports(TestCase):
         self.monitor.update({"print":fields})
         return self.monitor.read()["values"]
 
+    def test_ams_lite_empty_or_duplicate_positions_keep_neighbours_and_job(self):
+        trays=[dict(id=str(n)) for n in range(4)]
+        trays[1].update(tray_type="PLA",tray_color="334455FF",remain=100)
+        frame=dict(ams=dict(tray_now="1",ams=[dict(id="0",tray=trays)]),
+                   subtask_id="101",gcode_state="RUNNING",layer_num=4)
+        sample=self.send(**frame)
+        self.assertEqual(list(sample["slots"]),["A2"])
+        self.assertEqual(sample["active"],"A2")
+        self.assertNotIn("unverified_slots",sample)
+        self.assertEqual(self.monitor.read(private=True)["values"]["unverified_slots"],["A1","A3","A4"])
+        trays.append(dict(id="1",tray_type="PETG"))
+        sample=self.send(**dict(frame,layer_num=5))
+        self.assertEqual(sample["slots"],{})
+        self.assertEqual(sample["layer_num"],5)
+        self.assertIn("A2",self.monitor.read(private=True)["values"]["unverified_slots"])
+        self.assertEqual(self.send(gcode_state="FINISH")["state"],"FINISH")
+
     def test_partial_does_not_refresh_other_sensors(self):
         self.send(bed_temper="48.5", nozzle_temper=200)
         self.now = 20

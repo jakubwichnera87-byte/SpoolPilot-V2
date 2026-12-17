@@ -112,7 +112,7 @@ def replay(root,cycles,interval):
                     plate=dict(command="push_status",subtask_id=task,subtask_name="Repeated part",
                                gcode_state="RUNNING",layer_num=layer,total_layer_num=225,
                                mc_percent=min(95,layer*100//225),mc_remaining_time=6,
-                               ams=dict(tray_now=tray,ams=[dict(id=0,tray=[dict(id=tray,
+                               ams=dict(tray_now=tray,ams=[dict(id=0,tray=[dict(id=0),dict(id=3),dict(id=tray,
                                    tray_type=plastic,tray_color="000000FF",remain=100)])]))
                     if layer==100:
                         publish(peer,dict(plate,gcode_state="PAUSE"))
@@ -128,6 +128,7 @@ def replay(root,cycles,interval):
                     values=view.read()
                     assert values["source"]=="cloud" and values["values"]["active"]==slot
                     assert values["values"]["layer_num"]==layer
+                    assert list(values["values"]["slots"])==[slot]
                     if interval:
                         if layer in (1,100,113,225):
                             print(f"Print {index+1}, layer {layer}, {plastic}, {slot}",flush=True)

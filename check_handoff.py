@@ -45,9 +45,11 @@ def simulate(root,index,seconds):
         nonlocal reports
         reports+=1
         tray=2 if mode=="switch" and layer>=129 else 1
+        trays=[dict(id=str(i)) for i in range(4)]
+        trays[tray].update(tray_type="PLA",tray_color="334455FF",remain=100)
         data=dict(gcode_state=state,subtask_id=task,subtask_name="Visible print title",
                   gcode_file="Metadata/plate_2.gcode",layer_num=layer,total_layer_num=225,
-                  mc_percent=percent,ams=dict(tray_now=tray),**extra)
+                  mc_percent=percent,ams=dict(tray_now=tray,ams=[dict(id=0,tray=trays)]),**extra)
         if pc_on:
             assert desktop.update(dict(print=data))
             pc(desktop.read(private=True)["values"])
