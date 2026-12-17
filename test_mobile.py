@@ -15,6 +15,14 @@ class MobileStore(TestCase):
     def call(self,action,**kw):
         return json.loads(request(self.path,action,json.dumps(kw)))
 
+    def test_empty_on_phone(self):
+        self.call("/add",name="Rolka",material="PETG",grams=500,color="#111111",price=68,tare=210,weighed=True)
+        self.call("/job",id=1,version=1,title="Łuk",grams=480,wh=80,rate=1,request_id="print")
+        self.assertTrue(self.call("/depleted",id=1,version=2,learn=True)["ok"])
+        self.assertIn("error",self.call("/depleted",id=1,version=2,learn=True))
+        reel,=self.call("/state")["reels"]
+        self.assertEqual((reel["grams"],reel["calibration"]["percent"]),(0,4.167))
+
     def test_cloud_offline(self):
         from test_cloud import task
         report=self.call("/cloud-preview",**task())

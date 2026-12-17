@@ -63,3 +63,15 @@ test('omit a part starting on layer two without redistributing its mass after a 
   assert.throws(()=>allocate(data,feeds,{...config,skips:[4]}))
   assert.throws(()=>allocate(data,feeds,{...config,skips:[0]}))
 })
+test('learned profile replaces reserve only for matching selected segments',()=>{
+  const rolls=segments.map(s=>({...s,reel:{...s.reel}}))
+  rolls[0].reel.calibration={percent:3.093}
+  const setup={...opts,learned:true}
+  assert.equal(allocate(plate,rolls,opts).total,103.5)
+  const computed=allocate(plate,rolls,setup)
+  assert.equal(computed.total,103.61)
+  assert.equal(computed.rows[0].waste,.31)
+  assert.equal(computed.rows[1].waste,.4)
+  rolls[0].reel.calibration.percent=12
+  assert.throws(()=>allocate(plate,rolls,setup))
+})

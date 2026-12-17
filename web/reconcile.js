@@ -187,9 +187,15 @@ export function reconcile(openDraft,refresh){
       const skips=[...$('#skipLayers').querySelectorAll('input')].map(el=>el.value===''&&!el.validity.badInput?null:el.valueAsNumber)
       const removed=skips.flatMap((start,i)=>start==null?[]:[source.objects[i].name+' od warstwy '+start])
       if(removed.length) result.append(node('p','Pominięcia: '+removed.join(' / ')))
-      const options={skips,stop:val('#stopAt'),include:$('#includeStop').checked,
+      const options={skips,learned:$('#useCalibration').checked,stop:val('#stopAt'),include:$('#includeStop').checked,
         waste:val('#allowance'),startup:val('#startup'),loss:val('#purge'),
         progress:source?.extrusion.length?0:val('#progressPct')}
+      if(options.learned){
+        for(const r of new Set(segments.map(s=>s.reel).filter(Boolean))){
+          const label=r.calibration?'z pustych szpul +'+fmt(r.calibration.percent)+'%':'bez próbek, zapas +'+fmt(options.waste)+'%'
+          result.append(node('p','SP-'+r.id+' · '+label))
+        }
+      }
       if(running){
         if(!linked.layer) throw Error('Brak odczytu warstwy.')
         if(linked.layers&&linked.layers!==data.layers) throw Error('Sprawdź liczbę warstw w raporcie.')

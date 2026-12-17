@@ -61,6 +61,12 @@ SCHEMA = stations.SCHEMA + cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + main
     CREATE TABLE IF NOT EXISTS measurements(
       id INTEGER PRIMARY KEY, reel_id INTEGER NOT NULL, grams INTEGER NOT NULL,
       through_job INTEGER NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS depletion(
+      measurement INTEGER PRIMARY KEY REFERENCES measurements(id),
+      baseline INTEGER NOT NULL UNIQUE REFERENCES measurements(id),
+      material TEXT NOT NULL, variant TEXT NOT NULL,
+      raw INTEGER NOT NULL CHECK(typeof(raw)='integer' AND raw>=20000),
+      actual INTEGER NOT NULL CHECK(typeof(actual)='integer' AND actual BETWEEN raw AND raw*1.10));
     CREATE INDEX IF NOT EXISTS reel_usage ON usage(reel_id,job_id);
     CREATE INDEX IF NOT EXISTS measurement_order ON measurements(reel_id,id);
     CREATE INDEX IF NOT EXISTS measured_reels ON measurements(reel_id,through_job);
@@ -200,6 +206,20 @@ def _snapshot(db):
         GROUP BY m.id HAVING SUM(u.grams)>0"""))
     uncertain=dict(db.execute("SELECT reel_id,imported FROM weigh_guards"))
     weighed_dates=dict(db.execute("SELECT reel_id,measured FROM legacy_weighings"))
+    # Corrections can invalidate a previously accepted sample. Check the
+    # historical interval on read so it cannot silently affect future reels.
+    calibration={(m,v):dict(samples=n,percent=round(100*(actual/raw-1),3))
+                 for m,v,n,actual,raw in db.execute("""
+        SELECT d.material,d.variant,count(*),sum(d.actual),sum(d.raw)
+        FROM depletion d JOIN measurements a ON a.id=d.baseline
+        JOIN measurements b ON b.id=d.measurement
+        WHERE a.reel_id=b.reel_id AND b.grams=0 AND a.id<b.id
+        AND ROUND(a.grams*100)=d.actual AND d.raw=(
+          SELECT ROUND(SUM(u.grams)*100) FROM usage u
+          WHERE u.reel_id=a.reel_id AND u.job_id>a.through_job AND u.job_id<=b.through_job
+          AND NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
+                          AND i.reel_id=u.reel_id AND i.history_only=1))
+        GROUP BY d.material,d.variant""")}
     variants=dict(db.execute("SELECT reel_id,subtype FROM variants"))
     locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
     tagged={row[0] for row in db.execute("SELECT reel_id FROM reel_tags")}
@@ -212,6 +232,7 @@ def _snapshot(db):
         reel["legacyWeighed"]=weighed_dates.get(reel["id"])
         reel["drift"]=drift.get(reel["id"])
         reel["reference"] = references.get(reel["id"])
+        reel["calibration"]=calibration.get((reel["material"].casefold(),reel["subtype"].casefold()))
         reel["archived"] = reel["id"] in archived
         detail = details.get(reel["id"])
         for key,scale in PROFILE_SCALES.items():
@@ -453,6 +474,36 @@ def mark_measurement(db, reel_id, grams, measured=None):
                (reel_id,grams,measured))
 
 
+def depleted(db,item,data):
+    rid=item["id"]
+    stations.check_slot(db,None,rid)
+    if item["slot"] or db.execute("""SELECT 1 FROM feed_events f JOIN runs r ON r.id=f.run_id
+                                WHERE f.reel_id=? AND r.job_id IS NULL""",(rid,)).fetchone():
+        raise ValueError("Najpierw rozlicz wydruk i odłącz szpulę od podajnika.")
+    if item["grams"]<=0:
+        raise ValueError("Szpula jest już pusta.")
+    sample=None
+    if data.get("learn") is True:
+        ref=db.execute("SELECT * FROM measurements WHERE reel_id=? ORDER BY id DESC LIMIT 1",(rid,)).fetchone()
+        if not ref:
+            raise ValueError("Brak ważenia początkowego. Zapisz zero bez uczenia.")
+        rows=db.execute("""SELECT u.grams,u.label,j.failed,j.request_id,i.history_only
+            FROM usage u JOIN jobs j ON j.id=u.job_id
+            LEFT JOIN imported_usage i ON i.job_id=u.job_id AND i.reel_id=u.reel_id
+            WHERE u.reel_id=? AND u.job_id>?""",(rid,ref["through_job"])).fetchall()
+        actual=round(ref["grams"]*100)
+        raw=sum(round(u["grams"]*100) for u in rows)
+        if (raw<20000 or actual*10>raw*11 or actual!=raw+round(item["grams"]*100)
+            or any(u["failed"] or u["history_only"] is not None or disputed_material(u)
+                   or not u["label"].endswith(" · "+item["material"]) for u in rows)):
+            raise ValueError("Brak spójnej próbki co najmniej 200 g z odchyleniem do 10%. Zapisz zero bez uczenia.")
+        variant=db.execute("SELECT subtype FROM variants WHERE reel_id=?",(rid,)).fetchone()
+        sample=(ref["id"],item["material"].casefold(),variant[0].casefold() if variant else "",raw,actual)
+    weigh(db,item,{"gross":item["tare"]})
+    if sample:
+        db.execute("INSERT INTO depletion VALUES(last_insert_rowid(),?,?,?,?,?)",sample)
+
+
 def weigh(db, item, data, measured=None):
     rid = item["id"]
     if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (rid,)).fetchone():
@@ -564,6 +615,8 @@ def change(db, action, data):
             return update_profile_fields(db, data)
         if action != "add":
             item = get_reel(db, data)
+        if action == "depleted":
+            return depleted(db,item,data)
         if action == "weigh":
             return weigh(db,item,data)
         if action in ("archive","delete"):

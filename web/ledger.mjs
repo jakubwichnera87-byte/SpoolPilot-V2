@@ -81,7 +81,10 @@ export function allocate({tools,layers,extrusion=[],densities=[],objects=[]},seg
   let exact=0,allocated=0
   for(const [i,r] of result.entries()){
     r.startup=i?0:startup
-    const calc=adjusted(r.base,r.ratio,waste,r.startup,r.changes,loss)
+    const learned=options.learned?r.reel.calibration?.percent:null
+    if(learned!=null&&(!Number.isFinite(learned)||learned<0||learned>10))
+      throw Error('Sprawdź korektę materiału.')
+    const calc=adjusted(r.base,r.ratio,learned??waste,r.startup,r.changes,loss)
     exact+=calc.exact
     const cents=Math.round(rounded(exact)*100)
     Object.assign(r,{grams:(cents-allocated)/100,waste:calc.waste,purge:calc.purge,base:rounded(r.base)})

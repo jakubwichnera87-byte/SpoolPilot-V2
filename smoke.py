@@ -251,7 +251,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     assert p.locator('#jobs article').count()==2
     p.click('#stock')
     card=p.locator('#items article').filter(has_text='Czarny')
-    card.locator('summary').click()
+    card.get_by_text('Zakupy i suszenie',exact=True).click()
     card.locator('[name=quantity]').fill('3')
     card.get_by_text('Dodaj do zakupów').click()
     p.click('#workTab')
@@ -263,7 +263,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     assert p.locator('#items article').count()==4
     p.click('#stock')
     first=p.locator('#items article').first
-    first.locator('summary').click()
+    first.get_by_text('Zakupy i suszenie',exact=True).click()
     first.locator('[name=minutes]').fill('60')
     first.locator('[name=temperature]').fill('42')
     first.get_by_text('Uruchom minutnik').click()
@@ -768,7 +768,7 @@ G1 E400"""
     p.locator('#batchStatus').filter(has_text='Zachowano SP-1').wait_for()
     assert p.locator('#items article').count()==1
     assert p.inner_text('#weight')=='391 g'
-    p.click('#items article summary')
+    p.locator('#items article').get_by_text('Zakupy i suszenie',exact=True).click()
     p.fill('#items [name=quantity]','5')
     p.fill('#items [name=refills]','3')
     p.fill('#items [name=note]','Sklep')
@@ -960,4 +960,25 @@ G1 E400"""
     assert p.input_value("#chooseStation")=="2"
     assert p.input_value("#printerForm [name=serial]")=="TEST002"
     assert not errors, errors
+    server.DB=tmp+'/depletion.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        for _ in range(2):
+            server.change(db,'add',dict(name='Test',material='PLA',grams=1000,
+                                        price=60,tare=160,color='#004444',weighed=True))
+        server.change(db,'job',dict(id=1,version=1,title='Test',grams=970,wh=68,rate=1,request_id='sim'))
+    p.reload()
+    depletion=p.locator("#items details").filter(has_text="Od ważenia 1000 g odliczono 970 g")
+    depletion.locator("summary").click()
+    depletion.locator("input").check()
+    p.once("dialog",lambda d:d.accept())
+    depletion.get_by_text("Zapisz 0 g").click()
+    p.locator("#items").get_by_text("Korekta dla tego wariantu +3,093%").first.wait_for()
+    p.click("#plan")
+    p.click("#split>summary")
+    p.fill("#fullMass","100")
+    p.select_option("#segments select","2")
+    p.check("#useCalibration")
+    p.locator("#estimateResult").get_by_text("Warstwy 1/1 · 103,09 g").wait_for()
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors,errors
     browser.close()

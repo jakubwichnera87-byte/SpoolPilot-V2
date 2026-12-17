@@ -201,7 +201,37 @@ function draw() {
     }
     if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',line+' · '+r.name),shelfButton(r.shelf),node('p',r.grams+' g'))
     if(r.archived) card.append(toggle)
-    else actions.append(toggle)
+    else {
+      if(r.grams>0){
+        const empty=node('details','')
+        empty.append(node('summary','Szpula się skończyła'))
+        const learn=node('input','')
+        learn.type='checkbox'
+        const label=node('label','')
+        label.append(learn,' Ucz się z samych mas slicera. Potwierdzam, że od ostatniego ważenia rozliczono wszystkie wydruki bez dodatkowych korekt na tym samym materiale i wariancie.')
+        const save=node('button','Zapisz 0 g'), message=node('p','')
+        message.setAttribute('role','status')
+        const ref=r.reference
+        const possible=ref&&ref.used>=200&&ref.used*1.1>=ref.grams&&Math.abs(ref.grams-ref.used-r.grams)<.005
+        if(possible) empty.append(node('p','Od ważenia '+ref.grams+' g odliczono '+ref.used+' g. Różnica '+r.grams+' g.'),label)
+        else empty.append(node('p','Bez uczenia. Potrzebne ważenie, co najmniej 200 g zużycia i odchylenie do 10%.'))
+        save.onclick=async()=>{
+          if(!confirm('Potwierdzić fizyczne zużycie SP-'+r.id+' i zmienić '+r.grams+' g na 0 g? Historia pozostanie bez zmian.')) return
+          save.disabled=true
+          try{
+            const response=await api('/depleted',{method:'POST',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({id:r.id,version:r.version,learn:learn.checked})})
+            if(!response.ok) throw Error((await response.json()).error)
+            await refresh()
+          }catch(e){message.textContent=e.message}
+          finally{save.disabled=false}
+        }
+        empty.append(save,message)
+        card.append(empty)
+      }
+      if(r.calibration) card.append(node('p','Korekta dla tego wariantu +'+r.calibration.percent.toLocaleString('pl-PL')+'% · próbek '+r.calibration.samples))
+      actions.append(toggle)
+    }
     supply.tools(card,r)
     $('#items').append(card)
   }
