@@ -36,6 +36,12 @@ def connect(path):
       job_id INTEGER REFERENCES jobs(id), reel_id INTEGER, label TEXT NOT NULL,
       grams INTEGER NOT NULL CHECK(grams>=0), price INTEGER NOT NULL,
       revision INTEGER DEFAULT 1, PRIMARY KEY(job_id,reel_id));
+    CREATE TABLE IF NOT EXISTS imported_usage(
+      job_id INTEGER NOT NULL, reel_id INTEGER NOT NULL,
+      editable INTEGER NOT NULL CHECK(editable IN (0,1)),
+      history_only INTEGER NOT NULL CHECK(history_only IN (0,1)),
+      PRIMARY KEY(job_id,reel_id),
+      FOREIGN KEY(job_id,reel_id) REFERENCES usage(job_id,reel_id));
     CREATE TABLE IF NOT EXISTS measurements(
       id INTEGER PRIMARY KEY, reel_id INTEGER NOT NULL, grams INTEGER NOT NULL,
       through_job INTEGER NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -125,8 +131,9 @@ def snapshot(db):
         jobs[row["job_id"]].update({k:row[k] for k in ("note","printer","favorite","revision")})
     for row in db.execute("""SELECT u.*, EXISTS(
         SELECT 1 FROM measurements m WHERE m.reel_id=u.reel_id AND m.through_job>=u.job_id
-        ) AS weighed, r.id IS NULL AS removed
-        FROM usage u LEFT JOIN reels r ON r.id=u.reel_id ORDER BY u.job_id,u.reel_id"""):
+        ) AS weighed, r.id IS NULL AS removed,
+        COALESCE(i.editable,1) AS editable, COALESCE(i.history_only,0) AS history_only
+        FROM usage u LEFT JOIN reels r ON r.id=u.reel_id LEFT JOIN imported_usage i USING(job_id,reel_id) ORDER BY u.job_id,u.reel_id"""):
         jobs[row["job_id"]]["usage"].append(dict(row))
     return state
 
@@ -201,7 +208,11 @@ def annotate(db, job_id, data, revision):
 def correct_job(db, data):
     job_id = number(data, "id")
     entries = lines(data)
-    original = db.execute("SELECT * FROM usage WHERE job_id=?", (job_id,)).fetchall()
+    original = db.execute("""SELECT u.*, i.editable, i.history_only FROM usage u
+                             LEFT JOIN imported_usage i USING(job_id,reel_id)
+                             WHERE u.job_id=?""", (job_id,)).fetchall()
+    if any(row["editable"]==0 for row in original):
+        raise ValueError("Brak zgodnych danych o koszcie w eksporcie")
     if not original or {u["reel_id"] for u in original} != entries.keys():
         raise ValueError("Sprawdź listę szpul")
     total = cost = 0
@@ -216,7 +227,7 @@ def correct_job(db, data):
         delta = round(row["grams"] - grams,2)
         measured = db.execute("SELECT 1 FROM measurements WHERE reel_id=? AND through_job>=?",
                               (rid, job_id)).fetchone()
-        if delta and not measured:
+        if delta and not measured and not row["history_only"]:
             updated = db.execute("""UPDATE reels SET grams=round(grams+?,2),version=version+1
                                  WHERE id=? AND round(grams+?,2) BETWEEN 0 AND 10000000""",
                                  (delta,rid,delta))

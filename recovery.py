@@ -8,12 +8,12 @@ import sqlite3
 
 from inventory import connect
 
-FORMAT = "SpoolPilot-V2/2"
+FORMAT = "SpoolPilot-V2/3"
 LIMIT = 16 * 1024 * 1024
 # Order is also the insertion order for foreign keys. Never accept table or
 # column names from the uploaded file as SQL identifiers.
 TABLES = ("reels","archive","profiles","jobs","annotations","usage",
-          "measurements","shopping","receipts","drying","workshop_events","material_details")
+          "measurements","shopping","receipts","drying","workshop_events","material_details","imported_usage")
 SEQUENCES = ("reels","jobs","shopping","drying")
 
 
@@ -41,12 +41,16 @@ def decode(document):
         raise ValueError("Kopia przekracza limit 16 MiB")
     try:
         envelope = json.loads(document)
-        if envelope["format"] not in (FORMAT,"SpoolPilot-V2/1"):
+        if envelope["format"] not in (FORMAT,"SpoolPilot-V2/1","SpoolPilot-V2/2"):
             raise ValueError()
         payload = envelope["content"]
         if not isinstance(payload,str) or sha256(payload.encode()).hexdigest()!=envelope["sha256"]:
             raise ValueError()
         content = json.loads(payload)
+        if envelope["format"]!=FORMAT:
+            if not isinstance(content["tables"],dict) or "imported_usage" in content["tables"]:
+                raise ValueError()
+            content["tables"]["imported_usage"]=[]
         if envelope["format"]=="SpoolPilot-V2/1":
             if not isinstance(content["tables"],dict) or "material_details" in content["tables"]:
                 raise ValueError()

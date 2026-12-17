@@ -70,6 +70,12 @@ class Recovery(TestCase):
     def test_previous_format(self):
         envelope = json.loads(self.backup)
         content = json.loads(envelope["content"])
+        del content["tables"]["imported_usage"]
+        envelope.update(format="SpoolPilot-V2/2",content=encode(content))
+        envelope["sha256"]=sha256(envelope["content"].encode()).hexdigest()
+        with closing(connect(":memory:")) as target:
+            recover(target,encode(envelope),True)
+            self.assertEqual(snapshot(target),snapshot(self.db))
         del content["tables"]["material_details"]
         envelope.update(format="SpoolPilot-V2/1",content=encode(content))
         envelope["sha256"]=sha256(envelope["content"].encode()).hexdigest()

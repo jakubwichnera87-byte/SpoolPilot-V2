@@ -49,12 +49,20 @@ SPOOL_DB=~/proba-v2.sqlite python3 server.py
 
 Porównaj liczbę aktywnych i archiwalnych szpul, przypisania oraz stan kilku szpul po ważeniu. W historii sprawdź liczbę wydruków i ich koszty. Zachowaj oryginalną bazę i eksport do pełnej weryfikacji. Istniejący plik docelowy pozostaje chroniony przed nadpisaniem.
 
-Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolory, lokalizacje, ceny, archiwum, podajniki A1–D4 i EXT oraz podsumowania wydruków. Nadaje nowe identyfikatory. Historia nie odejmuje filamentu ponownie. Importowane rozliczenia nie obsługują jeszcze korekty poszczególnych szpul. Daty bez strefy traktowane są jako UTC. Anulowane wydruki trafiają do grupy nieudanych.
+Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolory, lokalizacje, ceny, archiwum, podajniki A1–D4 i EXT oraz podsumowania wydruków. Nadaje nowe identyfikatory. Historia nie odejmuje filamentu ponownie. Dla poprawnych rozliczeń wieloszpulowych dostępna jest korekta opisana poniżej. Daty bez strefy traktowane są jako UTC. Anulowane wydruki trafiają do grupy nieudanych.
 
 - `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
 - `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
 - `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
 - `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS, ustawienia i serwis.
+
+Raport importu rozdziela wydruki na trzy grupy.
+
+- `editable_jobs` pozwala skorygować zużycie poszczególnych szpul. Suma mas w `slot_breakdown` musi odpowiadać masie wydruku. Koszt materiału obliczony z cen za kg musi zgadzać się z `cost_pln` do grosza. Importer najpierw sprawdza cenę pozycji, a następnie cenę szpuli. Powtarzające się wpisy tej samej szpuli sumuje.
+- `readonly_jobs` pokazuje podział, gdy brakuje ceny lub wynik obliczeń nie zgadza się z zapisanym kosztem. Korekta zużycia jest wtedy zablokowana.
+- `summary_only` zachowuje podsumowanie, gdy brakuje podziału, mas lub powiązań, suma jest niespójna albo wydruk obejmuje ponad 100 szpul.
+
+`history_only_lines` zlicza pozycje, dla których korekta pozostawia masę w magazynie bez zmian. Dotyczy to ważenia po wydruku lub w chwili zakończenia, błędnej daty ważenia i braku rozpoznanej daty zakończenia. Jeśli w eksporcie brakuje `last_weighed_at`, importer zakłada brak ważenia. Przed korektą sprawdź stan fizyczny. Zapisanie nowego pomiaru w V2 chroni tę szpulę przy korektach wcześniejszych wydruków.
 
 Archiwizacja zwalnia podajnik. Zaznacz „Pokaż archiwum”, aby przywrócić szpulę. Po przywróceniu wybierz podajnik ponownie.
 
@@ -64,7 +72,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 2 zawierają nowe pola, w tym notatki. Aplikacja odczytuje także wcześniejszy format 1.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 3 zawierają pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty 1 i 2.
 
 ## Eksperymentalny odczyt Bambu LAN
 

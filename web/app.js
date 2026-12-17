@@ -151,7 +151,8 @@ function drawHistory(){
       for(const u of j.usage) row.append(node('p','SP-'+u.reel_id+' · '+u.label+' · '+u.grams+' g'))
       const fix=node('button','Skoryguj zużycie')
       fix.onclick=()=>openForm('correct',j)
-      row.append(fix)
+      if(j.usage.every(u=>u.editable)) row.append(fix)
+      else row.append(node('p','Tylko podgląd rozliczenia. Brak zgodnych danych o koszcie w eksporcie.'))
     }
     if(j.printer) row.append(node('p',j.printer))
     if(j.note){
@@ -250,7 +251,7 @@ function openForm(mode,r={}){
   for(const u of lines){
     const id=correction?u.reel_id:u.id
     const name=correction?u.label:u.name+' · '+u.material
-    const note=correction?(u.removed?'usunięta, tylko historia':u.weighed?'po ważeniu, tylko historia':'aktualizuje stan'):u.grams+' g dostępne'
+    const note=correction?(u.removed?'usunięta, tylko historia':u.weighed?'po ważeniu, tylko historia':u.history_only?'daty w eksporcie, tylko historia':'aktualizuje stan'):u.grams+' g dostępne'
     const label=node('label','SP-'+id+' · '+name+' ('+note+')')
     const input=node('input','')
     input.type='number'

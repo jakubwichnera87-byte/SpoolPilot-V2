@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from inventory import annotate, change, connect, mass, number
+from inventory import material_cost, annotate, change, connect, mass, number
 
 
 def rows(data, key):
@@ -39,10 +39,50 @@ def date(value):
         return None
 
 
+def import_usage(db, job_id, job, originals, reel_ids, labels, report):
+    # The export already contains net inventory. Only record the breakdown.
+    parts = rows(job,"slot_breakdown")
+    if not parts:
+        report["summary_only"] += 1
+        return
+    amounts = {}
+    prices = {}
+    trusted = True
+    for part in parts:
+        key = identity(part.get("spool_id"))
+        if key not in reel_ids or part.get("grams") is None:
+            report["summary_only"] += 1
+            return
+        amounts[key] = amounts.get(key,0) + number(part,"grams",100,0,1000000000)
+        source = part if part.get("cost_per_kg") is not None else originals[key]
+        price = None if source.get("cost_per_kg") is None else number(source,"cost_per_kg",100)
+        if price is None or (key in prices and prices[key]!=price):
+            trusted = False
+        prices[key] = price or 0
+    if sum(amounts.values())!=number(job,"filament_grams",100,0,1000000000) or len(amounts)>100:
+        report["summary_only"] += 1
+        return
+    cost = sum(material_cost(prices[k],amount/100) for k,amount in amounts.items())
+    trusted = trusted and job.get("cost_pln") is not None and cost==number(job,"cost_pln",100)
+    report["editable_jobs" if trusted else "readonly_jobs"] += 1
+    finished = date(job.get("completed_at"))
+    for key,amount in amounts.items():
+        weighed = originals[key].get("last_weighed_at")
+        measured = date(weighed)
+        history_only = not finished or (weighed not in ("",None) and
+            (not measured or datetime.fromisoformat(measured)>=datetime.fromisoformat(finished)))
+        rid = reel_ids[key]
+        db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
+                   (job_id,rid,labels[key].split(" · ",1)[1],amount/100,prices[key]))
+        db.execute("INSERT INTO imported_usage VALUES(?,?,?,?)",(job_id,rid,trusted,history_only))
+        report["history_only_lines"] += int(history_only)
+
+
 def build(db, data):
     if not isinstance(data, dict) or not ("spools" in data or "prints" in data):
         raise ValueError("Brak sekcji spools lub prints")
-    report = dict(derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
+    report = dict(summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
+                  derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
                       "slots","printers_list","shopping_items","drying_logs","app_name","version","exported_at"}))
@@ -158,6 +198,7 @@ def build(db, data):
                                 power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
                                 (created,title,", ".join(references) or "Brak przypisania",
                                  mass(job,"filament_grams"),*costs,status not in ("completed","finished"),f"legacy-{key}"))
+            import_usage(db,result.lastrowid,job,originals,reel_ids,labels,report)
             annotate(db,result.lastrowid,dict(note=job.get("notes") or "",
                      printer=printers.get(job.get("printer_id")) or "",
                      favorite="on" if job.get("is_favorite") else ""),0)

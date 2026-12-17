@@ -85,3 +85,51 @@ class Migration(TestCase):
             with self.assertRaises(ValueError):
                 migrate(self.source,self.target)
             self.assertFalse(self.target.exists())
+
+    def test_usage_rules_survive_backup(self):
+        from inventory import change
+        from recovery import export, recover
+        self.data["spools"]=[
+            dict(id=14,brand="A",material="PLA",remaining_g=102,cost_per_kg=80,
+                 last_weighed_at="2025-03-30 11:10:00"),
+            dict(id=-5,brand="B",material="PLA",remaining_g=67,cost_per_kg=50)]
+        self.data["archived_spools"]=[]
+        self.data["prints"][0].update(completed_at="2025-03-29T23:15:00Z",filament_grams=45,
+            cost_pln=3.15,slot_breakdown=[dict(spool_id=14,grams=30),
+                dict(spool_id=-5,grams=10.12),dict(spool_id=-5,grams=4.88)])
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["editable_jobs"],report["history_only_lines"]),(1,1))
+        with closing(connect(self.target)) as source,closing(connect(":memory:")) as db:
+            recover(db,export(source),True)
+            state=snapshot(db)
+            self.assertEqual([r["grams"] for r in state["reels"]],[67,102])
+            self.assertEqual([u["grams"] for u in state["jobs"][0]["usage"]],[30,15])
+            change(db,"correct",dict(id=1,usage=[dict(id=1,revision=1,grams=32),
+                                                  dict(id=2,revision=1,grams=12)]))
+            state=snapshot(db)
+            self.assertEqual([r["grams"] for r in state["reels"]],[70,102])
+            self.assertEqual(state["jobs"][0]["material_cost"],316)
+            self.assertEqual(state["jobs"][0]["power_cost"],25)
+            change(db,"weigh",dict(id=2,version=2,gross=71))
+            change(db,"correct",dict(id=1,usage=[dict(id=1,revision=2,grams=34),
+                                                  dict(id=2,revision=2,grams=15)]))
+            self.assertEqual([r["grams"] for r in snapshot(db)["reels"]],[71,102])
+
+    def test_incomplete_cost_and_mass(self):
+        from inventory import change
+        job=self.data["prints"][0]
+        job.update(cost_pln=4.77,slot_breakdown=[dict(spool_id=-5,grams=65.85)])
+        self.data["prints"].extend([
+            dict(job,id=101,cost_pln=None),
+            dict(job,id=102,cost_pln=3.21),
+            dict(job,id=103,filament_grams=10)])
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["editable_jobs"],report["readonly_jobs"],report["summary_only"]),(1,2,1))
+        with closing(connect(self.target)) as db:
+            for i in [2,3,4]:
+                with self.assertRaises(ValueError):
+                    change(db,"correct",dict(id=i,usage=[dict(id=1,revision=1,grams=20)]))
+            change(db,"correct",dict(id=1,usage=[dict(id=1,revision=1,grams=12.50)]))
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
