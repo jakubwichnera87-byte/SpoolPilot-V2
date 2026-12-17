@@ -7,6 +7,7 @@ on:
       - 'inventory.py'
       - 'workshop.py'
       - 'recovery.py'
+      - 'migrate.py'
       - 'pairing.py'
       - 'emulator_test.py'
       - 'web/**'

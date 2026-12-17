@@ -41,3 +41,22 @@ class MobileStore(TestCase):
         self.assertTrue(json.loads(request(new_path,"/preview",doc))["empty"])
         self.assertTrue(json.loads(request(new_path,"/recover",doc))["restored"])
         self.assertEqual(self.call("/state"),json.loads(request(new_path,"/state","{}")))
+
+    def test_preview_legacy_does_not_replace_local_data(self):
+        sample=dict(spools=[dict(id=12,material="PLA",label_weight=750,weight_used=20)],
+                    cloud=dict(token="PRIVATE_TOKEN"))
+        response=self.call("/legacy-preview",**sample)
+        self.assertNotIn("PRIVATE_TOKEN",json.dumps(response))
+        self.assertEqual(response["report"]["derived_mass"],1)
+        self.assertEqual(self.call("/state")["reels"],[])
+        self.call("/add",name="A",material="PLA",grams=100,price=10,tare=100,color="#ffffff")
+        self.assertIsNone(self.call("/legacy-preview",**sample)["document"])
+        result=json.loads(request(self.path,"/recover",response["document"]))
+        self.assertIn("error",result)
+        self.assertEqual(self.call("/state")["reels"][0]["grams"],100)
+
+    def test_malformed_legacy(self):
+        for data in [dict(spools=[]),dict(spools=[None]),dict(spools=[dict(id=1)]),
+                     dict(prints=[dict(id=1,status=[])])]:
+            self.assertIn("error",self.call("/legacy-preview",**data))
+        self.assertFalse(self.call("/state")["reels"])

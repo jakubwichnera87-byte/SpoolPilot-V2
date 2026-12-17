@@ -124,7 +124,28 @@ def recover(db, document, apply=False):
         raise ValueError("Nie można odtworzyć danych V2") from exc
 
 
+def preview_legacy(db, body):
+    # Stage only supported fields. The original export can contain credentials.
+    from decimal import Decimal
+    from migrate import build
+    try:
+        if len(body.encode("utf-8"))>LIMIT:
+            raise ValueError("Limit eksportu to 16 MiB.")
+        data=json.loads(body.lstrip("\ufeff"),parse_float=Decimal)
+        with closing(connect(":memory:")) as staged:
+            report=build(staged,data)
+            if not (report["active"] or report["archived"] or report["prints"]):
+                raise ValueError("Eksport nie zawiera szpul ani wydruków.")
+            document=export(staged)
+        ready=recover(db,document)["empty"]
+        return dict(report=report,document=document if ready else None)
+    except (sqlite3.Error,OverflowError,UnicodeError,TypeError,RecursionError,OSError) as exc:
+        raise ValueError("Niepoprawne dane w eksporcie 20.0.3") from exc
+
+
 def handle(db, action, body):
+    if action=="/legacy-preview":
+        return preview_legacy(db,body)
     if action=="/backup":
         return {"document":export(db)}
     if action in ("/preview","/recover"):

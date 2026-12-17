@@ -127,3 +127,7 @@ body:not([data-view=stock]) :is(.stockTools,#batchStatus),#batchStatus:empty{dis
 #catalogue label{margin-top:12px}
 #catalogue p{font-size:14px;overflow-wrap:anywhere}
 #catalogue[open]{background:var(--tint);padding:14px;border-radius:12px}
+#legacy{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:20px;overflow-wrap:anywhere}
+#legacyReport{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin-top:16px}
+#legacyReport div{display:flex;justify-content:space-between;gap:12px;padding:6px;border-bottom:1px solid var(--line)}
+#legacyReport .review{color:var(--warn)}

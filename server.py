@@ -61,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size = int(self.headers.get("Content-Length", 0))
-            restore = self.path in ("/preview","/recover")
+            restore = self.path in ("/preview","/recover","/legacy-preview")
             if not 0 < size <= (LIMIT if upload else recovery.LIMIT if restore else 16384):
                 return self.send_error(413)
             if upload:

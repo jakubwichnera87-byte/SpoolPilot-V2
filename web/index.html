@@ -105,6 +105,14 @@
 <p role="status" id="pairStatus"></p>
 <div id="remoteItems"></div>
 </details>
+<details id="legacy">
+<summary>Import z wersji 20.0.3</summary>
+<p>Wybierz prywatny eksport JSON. Import obejmuje część danych. Zachowaj oryginał. Połączenia z drukarkami i ustawienia wymagają ponownej konfiguracji.</p>
+<label>Eksport 20.0.3 (do 16 MiB)<input type="file" id="legacyFile" accept="application/json"></label>
+<div id="legacyReport"></div>
+<p role="status" id="legacyStatus"></p>
+<button type="button" class="accent" id="applyLegacy" hidden>Importuj do pustej bazy V2</button>
+</details>
 <details id="recovery">
 <summary>Kopia danych V2</summary>
 <p>Zapisz prywatnie lokalne dane magazynu i historii. Kopia jest niezaszyfrowana. Nie obejmuje połączeń ani kolejki telefonu.</p>

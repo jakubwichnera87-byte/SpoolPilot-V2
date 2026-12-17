@@ -27,7 +27,7 @@ chaquopy {
 
 def syncCore = tasks.register('syncCore', Sync) {
     from '..'
-    include 'inventory.py','workshop.py','recovery.py'
+    include 'inventory.py','workshop.py','recovery.py','migrate.py'
     into 'generated'
 }
 tasks.configureEach {

@@ -61,3 +61,53 @@ apply.onclick=async()=>{
   }catch(e){status.textContent=e.message}
   finally{apply.disabled=file.disabled=false}
 }
+
+const legacyFile=$('#legacyFile'), legacyStatus=$('#legacyStatus'), importButton=$('#applyLegacy')
+const reportNames={
+  active:'Aktywne szpule', archived:'Archiwum', slots:'Podajniki', prints:'Wydruki',
+  drying:'Cykle suszenia', shopping:'Pozycje zakupowe', editable_jobs:'Wydruki z korektą',
+  readonly_jobs:'Rozliczenia tylko do odczytu', summary_only:'Tylko podsumowania',
+  history_only_lines:'Korekta tylko w historii', derived_mass:'Masa wyliczona z zużycia',
+  missing_price:'Brak ceny szpuli', missing_cost:'Niepełny koszt wydruku',
+  unknown_color:'Zastępczy kolor', undated:'Brak daty wydruku',
+  missing_links:'Brak powiązania', skipped_supply:'Pominięte zakupy i suszenie',
+  unsupported_sections:'Pominięte sekcje'
+}
+let staged=null
+legacyFile.onchange=async()=>{
+  const selected=legacyFile.files[0]
+  const panel=$('#legacyReport')
+  panel.replaceChildren()
+  staged=null
+  importButton.hidden=true
+  legacyStatus.textContent=''
+  if(!selected) return
+  try{
+    if(selected.size>16*1024*1024) throw Error('Limit eksportu to 16 MiB.')
+    legacyFile.disabled=true
+    legacyStatus.textContent='Sprawdzanie eksportu…'
+    const result=await request('/legacy-preview',await selected.text())
+    for(const [key,name] of Object.entries(reportNames)){
+      const row=document.createElement('div')
+      const count=document.createElement('b')
+      count.textContent=result.report[key]
+      if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs'].includes(key))
+        row.className='review'
+      row.append(name,count)
+      panel.append(row)
+    }
+    staged=result.document
+    legacyStatus.textContent=staged?'Sprawdź raport przed importem.':'Baza była już używana. Dostępny tylko podgląd.'
+    importButton.hidden=!staged
+  }catch(e){legacyStatus.textContent=e.message}
+  finally{legacyFile.disabled=false;legacyFile.value=''}
+}
+importButton.onclick=async()=>{
+  if(!staged||!confirm('Zaimportować obsługiwane dane z raportu do pustej bazy V2?')) return
+  try{
+    importButton.disabled=legacyFile.disabled=true
+    const result=await request('/recover',staged)
+    if(result.restored) location.reload()
+  }catch(e){legacyStatus.textContent=e.message}
+  finally{importButton.disabled=legacyFile.disabled=false}
+}

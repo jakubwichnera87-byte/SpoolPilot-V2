@@ -1,4 +1,5 @@
 import os
+import json
 from shutil import which
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -242,6 +243,35 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
                           barcode="0012345678905",diameter="1.75").items():
         assert p.input_value('dialog [name='+key+']')==value,key
     p.click('#cancel')
+    legacy=dict(name='export.json',mimeType='application/json',buffer=json.dumps(dict(
+        spools=[dict(id=34,brand="Test importu",material="PLA",label_weight=750,weight_used=20,
+                     cost_per_kg=80,last_weighed_at="2025-03-30 11:10:00")],
+        prints=[dict(id=2,title="Wspornik",status="completed",completed_at="2025-03-29T23:15:00Z",
+                     filament_grams=20,cost_pln=1.6,energy_cost_pln=0,
+                     slot_breakdown=[dict(spool_id=34,grams=20)])])).encode())
+    p.click("#settings")
+    p.click("#legacy summary")
+    p.set_input_files("#legacyFile",legacy)
+    p.locator("#legacyStatus").filter(has_text="tylko podgląd").wait_for()
+    assert p.locator("#applyLegacy").is_hidden()
+    server.DB = tmp+'/migration.sqlite'
+    p.reload()
+    p.click("#settings")
+    p.click("#legacy summary")
+    p.set_input_files("#legacyFile",legacy)
+    p.locator("#applyLegacy").wait_for()
+    assert p.locator("#legacyReport div").filter(has_text="Wydruki z korektą").locator("b").inner_text()=="1"
+    p.once("dialog",lambda d:d.accept())
+    with p.expect_navigation():
+        p.click("#applyLegacy")
+    p.locator("#items").get_by_text("730 g",exact=True).wait_for()
+    p.click("#log")
+    p.get_by_text("Skoryguj zużycie").click()
+    p.locator("#amounts input").fill("24")
+    p.click("form .accent")
+    p.locator("#jobs").get_by_text("24 g",exact=False).first.wait_for()
+    p.click("#stock")
+    p.locator("#items").get_by_text("730 g",exact=True).wait_for()
     assert not errors, errors
     browser.close()
     http.shutdown()

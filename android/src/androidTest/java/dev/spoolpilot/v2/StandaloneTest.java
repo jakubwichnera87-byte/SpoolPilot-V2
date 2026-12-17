@@ -54,6 +54,20 @@ public class StandaloneTest {
         }
     }
 
+    @Test public void legacyPreviewInPackage() throws Exception {
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"!!document.querySelector('#legacyFile')?.onchange");
+            evaluate(app,"document.querySelector('#settings').click();"+
+                "document.querySelector('#legacy').open=true;"+
+                "const input=document.querySelector('#legacyFile');"+
+                "const transfer=new DataTransfer();"+
+                "const data={spools:[{id:12,material:'PLA',label_weight:750,weight_used:20}]};"+
+                "transfer.items.add(new File([JSON.stringify(data)],'test.json',{type:'application/json'}));"+
+                "input.files=transfer.files;input.dispatchEvent(new Event('change'))");
+            waitUntil(app,"document.querySelector('#legacyReport b')?.textContent==='1'");
+        }
+    }
+
     @Test public void inventorySurvivesRecreation() throws Exception {
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#add')?.onclick");

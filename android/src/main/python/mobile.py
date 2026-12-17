@@ -10,7 +10,7 @@ from inventory import connect, change, snapshot
 
 def request(path, action, body):
     try:
-        if action in ("/backup","/preview","/recover"):
+        if action in ("/backup","/preview","/recover","/legacy-preview"):
             with closing(connect(path)) as db:
                 return json.dumps(recovery.handle(db,action,body))
         if len(body)>16384:
