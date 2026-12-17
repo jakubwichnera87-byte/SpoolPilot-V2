@@ -128,7 +128,7 @@ const reportNames={
   creation_dates:'Wydruki z datą utworzenia zamiast zakończenia',
   cost_defaults:'Domyślne ustawienia kosztów',dry_intervals:'Odstępy kontroli suszenia',refills:'Wkłady',reserves:'Progi zapasu',skipped_settings:'Pominięte ustawienia',
   weigh_dates:'Daty ważeń',invalid_weigh_dates:'Błędne daty ważeń',
-  cloud_ids:'Rozpoznane zadania Cloud',invalid_cloud_ids:'Błędne identyfikatory Cloud',
+  repeated_cloud_ids:'Powtórzenia ID Cloud',cloud_ids:'Rozpoznane zadania Cloud',invalid_cloud_ids:'Błędne identyfikatory Cloud',
   single_spool:'Wydruki z pojedynczym przypisaniem',active:'Aktywne szpule', archived:'Archiwum', slots:'Podajniki', prints:'Wydruki',
   drying:'Cykle suszenia', shopping:'Pozycje zakupowe', editable_jobs:'Wydruki z korektą',
   readonly_jobs:'Rozliczenia tylko do odczytu', summary_only:'Tylko podsumowania',

@@ -136,6 +136,82 @@ class Migration(TestCase):
             self.assertEqual(parse(db,task())["protected"],[1])
             self.assertIsNone(snapshot(db)["reels"][-1]["reference"])
 
+    def test_migrated_cloud_replay_via_lan(self):
+        from capture import observe
+        from recovery import export, recover
+        from inventory import change
+        self.data["prints"][0]["cloud_task_id"]=801
+        self.write()
+        migrate(self.source,self.target)
+        with closing(connect(self.target)) as source,closing(connect(":memory:")) as db:
+            recover(db,export(source),True)
+            original=snapshot(db)
+            for phase in ("RUNNING","PAUSE","FINISH"):
+                observe(db,"SERIAL",dict(task="801",state=phase,active="A2",layer_num=1))
+            self.assertEqual(snapshot(db),original)
+            observe(db,"SERIAL",dict(task="802",state="RUNNING",layer_num=1,active="A2"))
+            observe(db,"SERIAL",dict(task="802",state="FINISH"))
+            run,=snapshot(db)["runs"]
+            change(db,"job",dict(run=run["id"],runRevision=run["revision"],id=1,version=1,
+                                 grams=13.12,title="Next",wh=10,rate=1))
+            state=snapshot(db)
+            self.assertEqual(state["reels"][-1]["grams"],921.03)
+            self.assertEqual(len(state["jobs"]),2)
+
+    def test_repeated_cloud_ids_warn_without_discarding_history(self):
+        self.data["prints"][0]["cloud_task_id"]=801
+        self.data["prints"].append(dict(self.data["prints"][0],id=101,cloud_task_id="801"))
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual((report["prints"],report["cloud_ids"],report["repeated_cloud_ids"]),(2,2,1))
+        with closing(connect(self.target)) as db:
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+
+    def test_replay_closes_pending_run_from_older_v2_without_debit(self):
+        from capture import observe
+        from cloud import task_digest
+        from inventory import change
+        from recovery import export, recover, obstacle
+        self.write()
+        migrate(self.source,self.target)
+        with closing(connect(self.target)) as source,closing(connect(":memory:")) as db:
+            observe(source,"DEVICE",dict(state="RUNNING",task="801",layer_num=1,active="A2"))
+            observe(source,"DEVICE",dict(state="FINISH",task="801"))
+            run,=snapshot(source)["runs"]
+            with source:
+                source.execute("INSERT INTO legacy_cloud VALUES(1,?)",(task_digest(801),))
+            recover(db,export(source),True)
+            observe(db,"DEVICE",dict(state="FINISH",task="801"))
+            self.assertFalse(snapshot(db)["runs"])
+            self.assertIsNone(obstacle(db))
+            with self.assertRaisesRegex(ValueError,"20.0.3"):
+                change(db,"job",dict(run=run["id"],runRevision=run["revision"]))
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+
+    def test_invalid_exported_weighing_keeps_old_debits_out_of_stock(self):
+        from inventory import change
+        from recovery import export, recover
+        from cloud import parse
+        from test_cloud import task
+        self.data["prints"][0].update(completed_at="2025-03-29T23:15:00Z",slot_breakdown=[])
+        self.data["spools"][0]["last_weighed_at"]="broken-private-value"
+        self.write()
+        result=migrate(self.source,self.target)
+        self.assertEqual(result["invalid_weigh_dates"],1)
+        with closing(connect(self.target)) as source,closing(connect(":memory:")) as db:
+            document=export(source)
+            self.assertNotIn("broken-private-value",document)
+            recover(db,document,True)
+            self.assertIsNone(snapshot(db)["reels"][-1]["legacyWeighed"])
+            old=dict(task(),startTime=None,endTime="2020-01-01T10:00:00Z")
+            self.assertEqual(parse(db,old)["protected"],[1])
+            self.assertEqual(parse(db,dict(old,endTime="2099-01-01T00:00:00Z"))["protected"],[])
+            entry=dict(id=1,version=1,grams=65.85,mode="debit",prior=0)
+            with self.assertRaisesRegex(ValueError,"ważeniu"):
+                change(db,"link-usage",dict(id=1,usage=[entry]))
+            change(db,"link-usage",dict(id=1,usage=[dict(entry,mode="history")]))
+            self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+
     def test_usage_rules_survive_backup(self):
         from inventory import change
         from recovery import export, recover

@@ -211,6 +211,8 @@ function linkPanel(job){
       const debit=new Option('Odejmij brakującą masę','debit')
       mode.add(debit)
       const prior=field('Już odjęto (g)',node('input',''))
+      const guard=node('small','Niepełna data ważenia w eksporcie. Dla tej szpuli dostępne jest tylko powiązanie w historii.')
+      box.append(guard)
       for(const n of [grams,prior]){
         n.type='number'
         n.min=0
@@ -221,7 +223,8 @@ function linkPanel(job){
       function update(){
         const r=reels.find(x=>x.id===Number(reel.value))
         const end=timestamp(job)
-        debit.disabled=!r||!!r.archived||!end||job.creationOnly||
+        guard.hidden=!r?.guardUntil
+        debit.disabled=!r||!!r.guardUntil||!!r.archived||!end||job.creationOnly||
           [r?.reference?.created,r?.legacyWeighed].some(t=>t&&timestamp({created:t})>end)
         mode.value='history'
         prior.value=''
@@ -842,6 +845,7 @@ function showReading(){
   const ref=r.reference
   $('#reference').textContent=ref?
     'Ostatni zapis masy '+ref.grams+' g ('+ref.created+' UTC) · późniejsze wydruki '+ref.used+' g':
+    r.guardUntil?'Niepełna data ważenia z 20.0.3. Sprawdź masę na wadze.':
     r.legacyWeighed?'Data ważenia z 20.0.3 · '+new Date(r.legacyWeighed).toLocaleString('pl-PL')+' · brak masy odniesienia':
     'Brak wcześniejszego pomiaru. Sprawdź masę na wadze.'
   reading.min=r.tare

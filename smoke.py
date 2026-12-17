@@ -506,6 +506,12 @@ G1 E400"""
     p.locator("#jobs .note").filter(has_text="Lid od warstwy 3").wait_for()
     from capture import Recorder
     record=Recorder(server.DB, "sim-1")
+    record(dict(state="RUNNING", task="802",name="Wspornik",layer_num=1,total_layer_num=4,active="A2"))
+    record(dict(state="FINISH",task="802",layer_num=4,total_layer_num=4,active="A2"))
+    p.reload()
+    p.click("#log")
+    p.get_by_text("Wspornik",exact=True).wait_for()
+    assert p.locator("#reviewRuns").is_hidden()
     record(dict(state="RUNNING", task="job-1",name="Druk LAN",layer_num=1,total_layer_num=4,active="A2"))
     record(dict(state="RUNNING", task="job-1",layer_num=3,active="A3"))
     p.reload()

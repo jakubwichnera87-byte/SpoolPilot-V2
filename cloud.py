@@ -7,6 +7,9 @@ from capture import identity
 
 TABLES=("legacy_weighings","legacy_cloud")
 SCHEMA="""
+CREATE TABLE IF NOT EXISTS weigh_guards(
+    reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+    imported TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS legacy_weighings(
     reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
     measured TEXT NOT NULL);
@@ -20,6 +23,15 @@ def task_digest(value):
     if type(value) not in (str,int) or not re.fullmatch("[1-9][0-9]{0,30}",str(value)):
         return None
     return sha256(("cloud-task:"+str(value)).encode()).hexdigest()
+
+
+def migrated_job(db,task_id):
+    digest=task_digest(task_id)
+    if not digest:
+        return None
+    match=db.execute("SELECT job_id FROM legacy_cloud WHERE digest=? ORDER BY job_id LIMIT 1",
+                     (digest,)).fetchone()
+    return match[0] if match else None
 
 
 def slot_key(item):
@@ -55,7 +67,9 @@ def instant(value,local_db=False):
 
 
 def protected(db,end):
-    return [rid for rid,stamp in db.execute("SELECT reel_id,created FROM measurements UNION ALL SELECT reel_id,measured FROM legacy_weighings")
+    return [rid for rid,stamp in db.execute("""SELECT reel_id,created FROM measurements
+            UNION ALL SELECT reel_id,measured FROM legacy_weighings
+            UNION ALL SELECT reel_id,imported FROM weigh_guards""")
             if instant(stamp,True)>end]
 
 
@@ -68,7 +82,7 @@ def parse(db,task):
     if (not task_digest(key)
             or not re.fullmatch("[A-Za-z0-9_-]+",device)):
         raise ValueError("Brak identyfikatora drukarki lub zadania")
-    if db.execute("SELECT 1 FROM legacy_cloud WHERE digest=?",(task_digest(key),)).fetchone():
+    if migrated_job(db,key) is not None:
         raise ValueError("Ten identyfikator zadania Cloud występuje w historii z 20.0.3")
     digest=identity(device,str(key))
     if db.execute("SELECT 1 FROM jobs WHERE request_id=?",("lan-"+digest,)).fetchone():

@@ -52,7 +52,7 @@ def validate(db,a,b):
     ids=(a["id"],b["id"])
     if a["archived"] or b["archived"]:
         raise ValueError("Najpierw przywróć wpisy z archiwum.")
-    if db.execute("SELECT 1 FROM runs WHERE finished IS NULL").fetchone():
+    if db.execute("SELECT 1 FROM runs WHERE finished IS NULL AND phase!='MIGRATED'").fetchone():
         raise ValueError("Poczekaj na zakończenie druku LAN.")
     if db.execute("SELECT 1 FROM drying WHERE reel_id IN (?,?) AND status='running'",ids).fetchone():
         raise ValueError("Najpierw zakończ suszenie szpuli.")
@@ -81,6 +81,10 @@ def transfer(db,a,b,memo):
         db.execute("INSERT OR IGNORE INTO feed_locks VALUES(?)",pair[:1])
     if not a["subtype"] and b["subtype"]:
         db.execute("UPDATE variants SET reel_id=? WHERE reel_id=?",pair)
+    if b["guardUntil"]:
+        from cloud import instant
+        if not a["guardUntil"] or instant(b["guardUntil"],True)>instant(a["guardUntil"],True):
+            db.execute("INSERT OR REPLACE INTO weigh_guards VALUES(?,?)",(pair[0],b["guardUntil"]))
     if b["legacyWeighed"]:
         from cloud import instant
         if not a["legacyWeighed"] or instant(b["legacyWeighed"],True)>instant(a["legacyWeighed"],True):

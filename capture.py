@@ -31,7 +31,8 @@ def observe(db,device,report):
     phase=report.get("state")
     if not task or phase not in ACTIVE+FINAL:
         return
-    key=identity(device,task)
+    from cloud import migrated_job
+    key=identity(device,str(task))
     layer=report.get("layer_num",0)
     layers=report.get("total_layer_num",0)
     percent=report.get("mc_percent",0)
@@ -40,6 +41,13 @@ def observe(db,device,report):
     with db:
         db.execute("BEGIN IMMEDIATE")
         row=db.execute("SELECT * FROM runs WHERE identity=?",(key,)).fetchone()
+        # Legacy Cloud IDs survive migration separately from device-specific IDs.
+        # A replay can also match an unfinished run saved by an earlier V2 build.
+        prior=migrated_job(db,task)
+        if prior is not None:
+            if row and row["job_id"] is None and row["phase"]!="MIGRATED":
+                db.execute("UPDATE runs SET phase='MIGRATED',revision=revision+1 WHERE id=?",(row["id"],))
+            return
         if row is None:
             if phase in FINAL or db.execute("SELECT 1 FROM jobs WHERE request_id=?",("lan-"+key,)).fetchone():
                 return
@@ -97,7 +105,7 @@ def protected(db,run_id=None):
     for key,rid in db.execute("""SELECT DISTINCT r.id,m.reel_id FROM runs r
                               JOIN measurements m ON m.id>r.measurement
                               AND julianday(m.created)>=julianday(r.finished)
-                              WHERE r.job_id IS NULL AND (? IS NULL OR r.id=?)
+                              WHERE r.job_id IS NULL AND r.phase!='MIGRATED' AND (? IS NULL OR r.id=?)
                               ORDER BY r.id,m.reel_id""",(run_id,run_id)):
         result.setdefault(key,[]).append(rid)
     return result
@@ -106,12 +114,12 @@ def protected(db,run_id=None):
 def pending(db):
     runs={}
     for row in db.execute("""SELECT id,title,phase,layer,layers,percent,started,finished,revision
-                            FROM runs WHERE job_id IS NULL ORDER BY id DESC"""):
+                            FROM runs WHERE job_id IS NULL AND phase!='MIGRATED' ORDER BY id DESC"""):
         runs[row["id"]]=dict(row,events=[],protected=[])
     for run_id,ids in protected(db).items():
         runs[run_id]["protected"]=ids
     for row in db.execute("""SELECT e.run_id,e.layer,e.slot,e.reel_id FROM feed_events e
-                            JOIN runs r ON r.id=e.run_id WHERE r.job_id IS NULL ORDER BY e.id"""):
+                            JOIN runs r ON r.id=e.run_id WHERE r.job_id IS NULL AND r.phase!='MIGRATED' ORDER BY e.id"""):
         runs[row["run_id"]]["events"].append(dict(row))
     return list(runs.values())
 
@@ -119,6 +127,8 @@ def pending(db):
 def settlement(db,data):
     from inventory import number
     run=db.execute("SELECT * FROM runs WHERE id=?",(number(data,"run"),)).fetchone()
+    if run and run["phase"]=="MIGRATED":
+        raise ValueError("To zadanie jest już w historii z 20.0.3.")
     if not run or not run["finished"] or run["revision"]!=number(data,"runRevision"):
         raise ValueError("Odśwież zakończone wydruki LAN.")
     return run

@@ -175,6 +175,7 @@ def _snapshot(db):
         WHERE NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
                           AND i.reel_id=u.reel_id AND i.history_only=1)
         GROUP BY m.id HAVING SUM(u.grams)>0"""))
+    uncertain=dict(db.execute("SELECT reel_id,imported FROM weigh_guards"))
     weighed_dates=dict(db.execute("SELECT reel_id,measured FROM legacy_weighings"))
     variants=dict(db.execute("SELECT reel_id,subtype FROM variants"))
     locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
@@ -183,6 +184,7 @@ def _snapshot(db):
         reel["subtype"]=variants.get(reel["id"],"")
         reel["locked"]=reel["id"] in locked
         reel["tagged"]=reel["id"] in tagged
+        reel["guardUntil"]=uncertain.get(reel["id"])
         reel["legacyWeighed"]=weighed_dates.get(reel["id"])
         reel["drift"]=drift.get(reel["id"])
         reel["reference"] = references.get(reel["id"])
@@ -355,7 +357,8 @@ def link_usage(db,data):
         if not history:
             if protected is None and job["created"] and not job["request_id"].startswith("legacy-created-"):
                 protected=set(cloud.protected(db,cloud.instant(job["created"],True)))
-            if protected is None or rid in protected:
+            if protected is None or rid in protected or db.execute(
+                    "SELECT 1 FROM weigh_guards WHERE reel_id=?",(rid,)).fetchone():
                 raise ValueError(f"SP-{rid} · po ważeniu lub bez daty dostępna jest tylko historia")
             if db.execute("SELECT 1 FROM archive WHERE reel_id=?",(rid,)).fetchone():
                 raise ValueError("Szpula w archiwum. Możesz powiązać ją tylko w historii")

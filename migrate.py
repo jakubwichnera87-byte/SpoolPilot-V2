@@ -176,7 +176,7 @@ def build(db, data):
     counts=Counter(fingerprints.values())
     report.update(locked_slots=db.execute("SELECT COUNT(*) FROM feed_locks").fetchone()[0],
                   linked_tags=0,skipped_tags=0)
-    report.update(weigh_dates=0,invalid_weigh_dates=0,cloud_ids=0,invalid_cloud_ids=0)
+    report.update(weigh_dates=0,invalid_weigh_dates=0,cloud_ids=0,invalid_cloud_ids=0,repeated_cloud_ids=0)
     with db:
         settings=data.get("settings",{})
         if not isinstance(settings,dict):
@@ -230,6 +230,9 @@ def build(db, data):
                 db.execute("INSERT INTO legacy_weighings VALUES(?,?)",(reel_ids[key],measured))
                 report["weigh_dates"]+=1
             else:
+                # Import time is a conservative upper bound, not a measured date.
+                db.execute("INSERT INTO weigh_guards VALUES(?,?)",
+                           (reel_ids[key],datetime.now(timezone.utc).isoformat()))
                 report["invalid_weigh_dates"]+=1
         for key,digest in fingerprints.items():
             if not digest or counts[digest]>1:
@@ -321,6 +324,8 @@ def build(db, data):
             if task_id not in (None,""):
                 digest=cloud.task_digest(task_id)
                 if digest:
+                    if cloud.migrated_job(db,task_id) is not None:
+                        report["repeated_cloud_ids"]+=1
                     db.execute("INSERT INTO legacy_cloud VALUES(?,?)",(result.lastrowid,digest))
                     report["cloud_ids"]+=1
                 else:

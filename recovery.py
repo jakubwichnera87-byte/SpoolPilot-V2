@@ -33,6 +33,7 @@ GENERATIONS = (
     workshop.TABLES,
     ("dry_intervals",),
     ("cost_defaults",),
+    ("weigh_guards",),
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]
@@ -142,6 +143,8 @@ def populate(db, data):
     if db.execute("""SELECT 1 FROM order_details d JOIN shopping s ON s.id=d.order_id
                      WHERE d.refills>s.quantity OR typeof(d.refills)!='integer'""").fetchone():
         raise ValueError("Nieprawidłowa liczba wkładów")
+    for row in db.execute("SELECT imported FROM weigh_guards"):
+        cloud.instant(row[0])
     if db.execute("PRAGMA foreign_key_check").fetchone() or db.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
         raise ValueError("Błąd spójności danych")
 
@@ -153,11 +156,11 @@ def summary(db):
     return dict(**(dict(defaults=costs) if costs["revision"] else {}),active=active,grams=round(grams/100,2),
                 favorites=db.execute("SELECT count(*) FROM annotations WHERE favorite=1").fetchone()[0],
                 openOrders=db.execute("SELECT count(*) FROM shopping WHERE closed=0").fetchone()[0],
-                unfinished=db.execute("SELECT count(*) FROM runs WHERE finished IS NULL").fetchone()[0])
+                unfinished=db.execute("SELECT count(*) FROM runs WHERE finished IS NULL AND phase!='MIGRATED'").fetchone()[0])
 
 
 def obstacle(db):
-    if db.execute("SELECT 1 FROM runs WHERE finished IS NULL").fetchone():
+    if db.execute("SELECT 1 FROM runs WHERE finished IS NULL AND phase!='MIGRATED'").fetchone():
         return "Poczekaj na zapis zakończenia druku LAN."
     if db.execute("SELECT 1 FROM drying WHERE status='running'").fetchone():
         return "Zakończ aktywne suszenie przed zastąpieniem danych."
