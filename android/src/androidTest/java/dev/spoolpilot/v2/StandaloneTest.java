@@ -249,8 +249,12 @@ public class StandaloneTest {
                 "document.querySelector('dialog [name=name]').value='Android test';"+
                 "document.querySelector('form .accent').click()");
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('Android test')");
-            evaluate(app,"document.querySelector('#items button').click();"+
-                "document.querySelector('dialog [name=title]').value='Pierwszy wydruk';"+
+            evaluate(app,"document.querySelector('#items .shelfLink').click()");
+            waitUntil(app,"!document.querySelector('#shelfFilter').hidden");
+            evaluate(app,"document.querySelector('#shelfFilter').click();"+
+                "document.querySelector('#items [data-action=record-job]').click()");
+            waitUntil(app,"document.querySelector('dialog[open] [name=title]')?.disabled===false");
+            evaluate(app,"document.querySelector('dialog [name=title]').value='Pierwszy wydruk';"+
                 "document.querySelector('form .accent').click()");
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
             app.recreate();

@@ -161,6 +161,7 @@ function draw() {
     dot.style.backgroundColor = r.color
     const edit = node('button','Edytuj'), job = node('button','Rozlicz wydruk')
     edit.onclick = ()=>openForm('edit',r)
+    job.dataset.action='record-job'
     job.onclick = ()=>openForm('job',r)
     job.disabled = !r.grams
     const copies=estimate(r,options())?.copies??'—'
