@@ -36,6 +36,7 @@ GENERATIONS = (
     ("cost_defaults",),
     ("weigh_guards",),
     (*stations.TABLES,"feed_issues"),
+    ("imported_plans",),
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]

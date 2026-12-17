@@ -36,6 +36,10 @@ SCHEMA = stations.SCHEMA + cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + main
       id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
       title TEXT, reel TEXT, grams INTEGER, material_cost INTEGER,
       power_cost INTEGER, failed INTEGER, request_id TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS imported_plans(
+      job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
+      planned INTEGER CHECK(planned IS NULL OR (typeof(planned)='integer' AND planned BETWEEN 1 AND 1000000000)),
+      file_available INTEGER CHECK(file_available IN (0,1)));
     CREATE TABLE IF NOT EXISTS energy(
       job_id INTEGER PRIMARY KEY REFERENCES jobs(id), mwh INTEGER CHECK(mwh>=0),
       seconds INTEGER CHECK(seconds>=0), tariff TEXT, offpeak INTEGER,
@@ -220,6 +224,11 @@ def _snapshot(db):
     jobs = {j["id"]: j for j in state["jobs"]}
     for job in jobs.values():
         job.update(materialConflict=disputed_material(job),creationOnly=(job["request_id"] or "").startswith("legacy-created-"),usage=[],energy=None,note="",printer="",favorite=0,revision=0)
+    for row in db.execute("SELECT * FROM imported_plans"):
+        job=jobs[row["job_id"]]
+        plan=row["planned"]
+        job["legacyPlan"]=dict(grams=plan/100 if plan else None, file=row["file_available"],
+            below=bool(not job["failed"] and plan and plan-round(job["grams"]*100)>2))
     for row in db.execute("SELECT * FROM energy"):
         jobs[row["job_id"]]["energy"]=dict(row)
     for row in db.execute("SELECT * FROM annotations"):

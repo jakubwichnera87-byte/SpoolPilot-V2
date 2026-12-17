@@ -193,7 +193,8 @@ def build(db, data):
     sections = {"spools", "archived_spools", "prints", "maintenance_items", "maintenance_logs", "shopping_items"}
     if not isinstance(data, dict) or sections.isdisjoint(data):
         raise ValueError("Brak sekcji szpul, historii, zakupów lub serwisu")
-    report = dict(material_conflicts=0,creation_dates=0,dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
+    report = dict(with_plan=0,file_without_plan=0,below_plan=0,invalid_plan=0,
+                  material_conflicts=0,creation_dates=0,dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints","settings",
@@ -419,6 +420,24 @@ def build(db, data):
                                 power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
                                 (created,title,", ".join(dict.fromkeys(references)) or "Brak przypisania",
                                  mass(job,"filament_grams"),*costs,status not in SUCCESS,token))
+            # A historical plan does not prove what a reel supplied. Preserve
+            # evidence separately, never rebalance stock to match a projection.
+            planned=None
+            if job.get("planned_grams") not in (None,""):
+                try:
+                    planned=number(job,"planned_grams",100,0,1000000000) or None
+                except ValueError:
+                    report["invalid_plan"]+=1
+            available=job.get("has_3mf")
+            available=int(available) if type(available) is bool else None
+            if planned or available is not None:
+                db.execute("INSERT INTO imported_plans VALUES(?,?,?)",(result.lastrowid,planned,available))
+            if planned:
+                report["with_plan"]+=1
+                if status in SUCCESS and planned-number(job,"filament_grams",100,0,1000000000)>2:
+                    report["below_plan"]+=1
+            elif available:
+                report["file_without_plan"]+=1
             task_id=job.get("cloud_task_id")
             if task_id not in (None,""):
                 digest=cloud.task_digest(task_id)

@@ -92,3 +92,10 @@ test('selection respects linked materials, missing costs, and CSV provenance',()
   const csv=exportCSV(current.rows)
   assert.ok(csv.includes('"30,01"')&&csv.includes('"Utworzenie"')&&!csv.includes('Omitted'))
 })
+
+test('separate reviews for plans, file evidence and material conflicts',()=>{
+  const items=[{...base,legacyPlan:{below:true,grams:14,file:1}},
+    {...base,legacyPlan:{grams:null,file:1}},{...base,materialConflict:true},base]
+  for(const [index,review] of ['below','file','conflict'].entries())
+    assert.deepEqual(analyze(items,{review}).current.rows,[items[index]])
+})

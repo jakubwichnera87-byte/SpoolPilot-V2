@@ -390,7 +390,7 @@ function comparison(current,prior){
 
 function drawHistory(){
   const view=analyze(jobs,{
-    query:$('#query').value,printer:$('#machine').value,result:$('#result').value,
+    review:$('#planFilter').value,query:$('#query').value,printer:$('#machine').value,result:$('#result').value,
     from:$('#from').value,to:$('#to').value,star:$('#star').checked
   })
   const {current,prior,delta}=view
@@ -428,6 +428,15 @@ function drawHistory(){
     row.append(node('small',(j.favorite?'★ ':'')+(j.creationOnly?'Utworzono ':'')+date(j)+' · '+(j.failed?'Nieudany':'Udany')),node('h2',j.title),
       node('p',j.reel+' · '+j.grams+' g'),node('b',cost(j)===null?'Brak kosztu':money(cost(j))),
       node('p',cost(j)===null?'Niepełne dane':'Filament '+money(j.material_cost)+' · Energia '+money(j.power_cost)))
+    if(j.legacyPlan){
+      const {grams,file,below}=j.legacyPlan
+      const plan=grams==null?'Brak masy planu':'Plan '+grams.toLocaleString('pl-PL')+' g'
+      const archive=file==null?'':file?' · 3MF w dawnym archiwum':' · W kopii nie oznaczono 3MF'
+      row.append(node('p',plan+archive))
+      if(below) row.append(node('p','Zużycie niższe od planu o '+
+        ((Math.round(grams*100)-Math.round(j.grams*100))/100).toLocaleString('pl-PL')+
+        ' g. Sprawdź pominięte obiekty i ważenia.'))
+    }
     if(j.energy){
       const e=j.energy
       const info=[e.seconds?(e.seconds/60).toLocaleString('pl-PL',{maximumFractionDigits:2})+' min':'',e.mwh!=null?e.mwh/1000+' Wh':'',

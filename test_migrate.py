@@ -454,3 +454,25 @@ class Migration(TestCase):
                     change(db,"link-usage",dict(id=job["id"],usage=[entry]))
             after=snapshot(db)
             self.assertEqual([(r["grams"],r["version"]) for r in after["reels"]],before)
+
+    def test_plans_survive_without_paths_or_debits(self):
+        from recovery import export, recover
+        self.data["prints"]=[dict(id=i,title="test",status=status,filament_grams=12,
+             planned_grams=planned,has_3mf=file,archive_3mf_path="private-path") for i,(status,planned,file) in enumerate([
+                 ("completed",12.02,True),("completed",12.03,False),("failed",20,True),
+                 ("completed",0,True),("completed","not-a-number",True)],1)]
+        self.write()
+        report=migrate(self.source,self.target)
+        self.assertEqual([report[k] for k in ("with_plan","below_plan","file_without_plan","invalid_plan")],[3,1,2,1])
+        with closing(connect(self.target)) as source, closing(connect(":memory:")) as target:
+            document=export(source)
+            self.assertNotIn("private-path",document)
+            recover(target,document,True)
+            state=snapshot(target)
+            plans={r["request_id"]:r["legacyPlan"] for r in state["jobs"]}
+            self.assertFalse(plans["legacy-1"]["below"])
+            self.assertTrue(plans["legacy-2"]["below"])
+            self.assertEqual(plans["legacy-2"]["grams"],12.03)
+            self.assertFalse(plans["legacy-3"]["below"])
+            self.assertIsNone(plans["legacy-4"]["grams"])
+            self.assertEqual(sorted(r["grams"] for r in state["reels"]),[5,934.15])

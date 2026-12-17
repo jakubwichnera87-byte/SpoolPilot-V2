@@ -22,6 +22,8 @@ Edycje obejmujące zmianę masy netto, tary, ważenie, przypisanie AMS, jego blo
 
 ## Testy
 
+`python3 check_continuity.py` odtwarza serię wydruków z przerwaniem połączenia, pauzą, powtórzonymi raportami oraz odtworzeniem kopii po każdym rozliczeniu. Dłuższy test uruchom z opcjami `--cycles 30 --interval 14.85`. Każdy cykl ma 64 warstwy, a odstęp jest w sekundach. Symulator korzysta z tymczasowej bazy i dwóch szpul testowych.
+
 - `python3 -m unittest -v` uruchamia testy bez zewnętrznych zależności.
 - Zainstaluj Playwright przez `python3 -m pip install playwright==1.58.0` i `python3 -m playwright install chromium`. Wykonaj `python3 smoke.py`. Test wybiera systemowy Chromium, jeśli jest dostępny. Zmienna SPOOL_BROWSER ustawiona na `bundled` wymusza wersję Playwright. Test używa osobnej bazy tymczasowej.
 
@@ -246,7 +248,11 @@ W ustawieniach dodasz profile drukarek. Każdy zachowuje własne przypisania i b
 
 Przy podawaniu z suszarki przez AMS ustaw materiał w drukarce i przypisz do używanego wejścia szpulę z suszarki. Przy rozliczaniu sprawdź każdy odcinek. Sprzeczny odczyt materiału, koloru, odmiany lub identyfikatora RFID wymaga ręcznego wskazania szpuli.
 
-Format SpoolPilot-V2/14 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia przechowuje nazwy profili i przypisania podajników. Nie zawiera adresów ani numerów seryjnych z konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+Format SpoolPilot-V2/15 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia przechowuje nazwy profili i przypisania podajników. Nie zawiera adresów ani numerów seryjnych z konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+
+### Porównanie planu z historią po imporcie
+
+W historii użyj filtra „Kontrola importu”. Przegląd wykrywa rozbieżność materiału, oznaczenie archiwalnego 3MF bez masy planu i zakończone pomyślnie wydruki z zużyciem mniejszym od planu o ponad 0,02 g. Pominięte obiekty lub korekty mogą obniżyć zużycie. Wartości z planu nie zmieniają stanu magazynu. Oznaczenie pliku informuje o stanie w chwili eksportu. Sam plik i ścieżka pozostają poza kopią. Starsze kopie V2 nadal można odczytać, ale bez odtworzenia pominiętych w nich planów.
 
 ## Ważenie seryjne
 

@@ -399,7 +399,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
         spools=[dict(id=34,brand="Test importu",material="PLA",label_weight=750,weight_used=20,
                      cost_per_kg=80,last_weighed_at="2025-03-30 11:10:00")],
         prints=[dict(id=2,title="Wspornik",cloud_task_id="802",status="completed",completed_at="2025-03-29T23:15:00Z",
-                     filament_grams=20,duration_seconds=5400,cost_pln=1.6,energy_cost_pln=0,
+                     filament_grams=20,planned_grams=21.24,has_3mf=True,duration_seconds=5400,cost_pln=1.6,energy_cost_pln=0,
                      slot_breakdown=[dict(spool_id=34,grams=20)]),
                 dict(id=3,title="Adapter",status="success",completed_at="2025-04-04T10:00:00Z",
                      filament_grams=12.5)])).encode())
@@ -447,6 +447,10 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.click("#cancel")
     p.click("#log")
     imported=p.locator("#jobs article").filter(has_text="Wspornik")
+    p.select_option("#planFilter","below")
+    assert p.locator("#jobs article").count()==1
+    imported.get_by_text("Zużycie niższe od planu o 1,24 g",exact=False).wait_for()
+    p.select_option("#planFilter","")
     imported.get_by_text("Zaplanuj powtórkę").click()
     imported.get_by_label("Liczba kopii").fill("3")
     imported.get_by_text("Szacunek 450 Wh",exact=False).wait_for()

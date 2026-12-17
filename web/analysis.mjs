@@ -53,7 +53,7 @@ function summarize(rows) {
   return {rows,grams:grams/100,cents,failed,mwh,power,seconds}
 }
 
-export function analyze(jobs,{from='',to='',query='',result='',star=false,printer=''}={}) {
+export function analyze(jobs,{from='',to='',query='',result='',review='',star=false,printer=''}={}) {
   const start=from?day(from):-Infinity, end=to?day(to):Infinity
   if (!(start<=end)) return {error:'Data końcowa musi przypadać w dniu rozpoczęcia lub później.'}
   const compare=Boolean(from&&to)
@@ -61,6 +61,8 @@ export function analyze(jobs,{from='',to='',query='',result='',star=false,printe
   const q=query.trim().toLocaleLowerCase('pl')
   const selected=[], earlier=[]
   for(const job of jobs){
+    if (review==='below'&&!job.legacyPlan?.below || review==='conflict'&&!job.materialConflict ||
+        review==='file'&&(!job.legacyPlan?.file||job.legacyPlan.grams!=null)) continue
     if (star&&!job.favorite || printer&&printer!==job.printer) continue
     if (result && result!==(job.failed?'failed':'success')) continue
     if (q && ![job.title,job.reel,job.note,...(job.usage??[]).map(u=>u.label)].join(' ').toLocaleLowerCase('pl').includes(q)) continue
