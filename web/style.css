@@ -31,3 +31,6 @@ dialog .line{margin-bottom:16px}
 [role=alert],#remove{color:#ad3020}
 [hidden]{display:none!important}
 @media(max-width:600px){.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:span 2}header{font-size:17px}button{padding:10px}dialog{padding:16px}fieldset{gap:10px}}
+details,#weighLabel{margin:14px 0}
+summary{cursor:pointer;font-weight:600}
+#amounts label{margin-top:12px}

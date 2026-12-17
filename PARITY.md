@@ -6,7 +6,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 |---|---|---|
 | Magazyn | Dodawanie, edycja, usuwanie, pojedyncze ważenie, filtr i liczba kopii w gramach | Katalog, profile, metry, serie pomiarów, archiwum, scalanie, kody i etykiety, zakupy i suszenie |
 | AMS | Ręczne przypisania A1–D4 oraz EXT, kontrola zajętości | Urządzenia, RFID, blokady, zmiany szpul podczas pracy, ubytki i wznowienie |
-| Historia | Ręczny wpis z jedną szpulą, materiał i energia, CSV PL | Zapis automatyczny, korekty uwzględniające ważenie, filtry, okresy, taryfy, serwis |
+| Historia | Ręczne rozliczenie wielu szpul, korekty po ważeniu, materiał i energia, CSV PL | Zapis automatyczny, korekty dla zadań z chmury, filtry, okresy, taryfy, serwis |
 | Synchronizacja | Kontrola wersji rekordu i powtórzeń rozliczenia | Połączenie telefonu, kolejka offline, scalanie pól, konflikty i odzyskiwanie |
 | Drukarki | Brak | Konfiguracja wielu drukarek, MQTT/TLS, FTPS, Cloud, status, temperatura, ETA, warstwy, kontrole zależne od uprawnień, weryfikacja sprzętowa |
 | Pliki | Brak | G-code, 3MF, wybór płyty, analiza zmian, podgląd, integracja slicera |

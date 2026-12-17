@@ -38,3 +38,42 @@ class Inventory(TestCase):
         for x in [-1,0.5,'NaN','Infinity','1e999999999']:
             with self.assertRaises(ValueError):
                 change(self.db,'job',dict(self.job,grams=x))
+
+    def multi(self):
+        change(self.db,'add',dict(self.reel,slot='A2',name='B',price='100'))
+        change(self.db,'job',dict(self.job,usage=[
+            dict(id=1,version=1,grams=30),dict(id=2,version=1,grams=15)]))
+        return dict(id=1,usage=[dict(id=1,revision=1,grams=32),dict(id=2,revision=1,grams=12)])
+
+    def test_correct_after_weighing(self):
+        correction = self.multi()
+        change(self.db,'edit',dict(self.reel,id=1,version=2,grams=570,price=10))
+        change(self.db,'correct',correction)
+        state = snapshot(self.db)
+        self.assertEqual([x['grams'] for x in state['reels']],[596,570])
+        job = state['jobs'][0]
+        self.assertEqual((job['grams'],job['material_cost'],job['power_cost']),(44,376,30))
+        self.assertEqual([u['weighed'] for u in job['usage']],[1,0])
+        with self.assertRaises(ValueError):
+            change(self.db,'correct',correction)
+
+    def test_atomic_correction(self):
+        correction = self.multi()
+        before = snapshot(self.db)
+        correction['usage'][1]['grams']=700
+        with self.assertRaises(ValueError):
+            change(self.db,'correct',correction)
+        self.assertEqual(before,snapshot(self.db))
+
+    def test_matching_measurement_and_later_job(self):
+        correction = self.multi()
+        change(self.db,'edit',dict(self.reel,id=1,version=2,grams=578,weighed=True))
+        change(self.db,'job',dict(self.job,version=3,request_id='j2'))
+        change(self.db,'correct',correction)
+        change(self.db,'correct',dict(id=2,usage=[dict(id=1,revision=1,grams=100)]))
+        self.assertEqual(snapshot(self.db)['reels'][1]['grams'],478)
+
+    def test_duplicate_reels(self):
+        with self.assertRaises(ValueError):
+            change(self.db,'job',dict(self.job,usage=[self.job,self.job]))
+        self.assertEqual(snapshot(self.db)['reels'][0]['grams'],608)

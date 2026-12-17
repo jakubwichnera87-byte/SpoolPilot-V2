@@ -14,3 +14,9 @@ Szpulę dodasz przez formularz w magazynie. Możesz podać pozostałą masę net
 
 - `python3 -m unittest -v` uruchamia testy bez zewnętrznych zależności.
 - `python3 -m pip install playwright` oraz `python3 smoke.py` wykonują test interfejsu na Linuksie z Chromium w /usr/bin/chromium. Test używa osobnej bazy tymczasowej.
+
+## Rozliczenie kilku szpul
+
+Wybierz główną szpulę i rozwiń „Inne szpule w tym wydruku”. Wprowadź gramy dla każdej użytej szpuli. Zapis obejmuje wszystkie szpule jednocześnie, a energię liczy raz. Korekta w historii korzysta z cen z dnia zapisu.
+
+Ręczna zmiana pozostałej masy ustanawia nowy punkt odniesienia. Gdy waga wskazuje dokładnie tyle, ile pokazuje magazyn, wpisz masę brutto lub zaznacz potwierdzenie ważenia. Korekta wcześniejszego rozliczenia zmieni wtedy tylko historię tej szpuli. Kolejność ustala zapis lokalny, dlatego zapisuj wydruk przed ważeniem. Pierwsze wpisy rozwojowe V2 bez identyfikatorów szpul pozostają tylko do odczytu.

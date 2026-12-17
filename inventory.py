@@ -16,6 +16,14 @@ def connect(path):
       id INTEGER PRIMARY KEY AUTOINCREMENT, created TEXT DEFAULT CURRENT_TIMESTAMP,
       title TEXT, reel TEXT, grams INTEGER, material_cost INTEGER,
       power_cost INTEGER, failed INTEGER, request_id TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS usage(
+      job_id INTEGER REFERENCES jobs(id), reel_id INTEGER, label TEXT NOT NULL,
+      grams INTEGER NOT NULL CHECK(grams>=0), price INTEGER NOT NULL,
+      revision INTEGER DEFAULT 1, PRIMARY KEY(job_id,reel_id));
+    CREATE TABLE IF NOT EXISTS measurements(
+      id INTEGER PRIMARY KEY, reel_id INTEGER NOT NULL, grams INTEGER NOT NULL,
+      through_job INTEGER NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE INDEX IF NOT EXISTS measured_reels ON measurements(reel_id,through_job);
     """)
     return db
 
@@ -38,22 +46,109 @@ def number(data, key, scale=1, minimum=0):
 
 
 def snapshot(db):
-    return {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id DESC")]
+    state = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id DESC")]
             for table in ("reels", "jobs")}
+
+
+    jobs = {j["id"]: j for j in state["jobs"]}
+    for job in jobs.values():
+        job["usage"] = []
+    for row in db.execute("""SELECT u.*, EXISTS(
+        SELECT 1 FROM measurements m WHERE m.reel_id=u.reel_id AND m.through_job>=u.job_id
+        ) AS weighed, r.id IS NULL AS removed
+        FROM usage u LEFT JOIN reels r ON r.id=u.reel_id ORDER BY u.job_id,u.reel_id"""):
+        jobs[row["job_id"]]["usage"].append(dict(row))
+    return state
+
+
+def get_reel(db, data):
+    item = db.execute("SELECT * FROM reels WHERE id=? AND version=?",
+                      (number(data, "id"), number(data, "version"))).fetchone()
+    if not item:
+        raise ValueError("Stan szpuli zmienił się. Odśwież stronę.")
+    return item
+
+
+def lines(data):
+    entries = data.get("usage", [data])
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 100:
+        raise ValueError("Wybierz od 1 do 100 szpul")
+    result = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("Niepoprawne dane szpuli")
+        key = number(entry, "id")
+        if key in result:
+            raise ValueError("Powtórzona szpula")
+        result[key] = entry
+    return result
+
+
+def material_cost(price, grams):
+    return (price * grams + 500) // 1000
+
+
+def record_job(db, data):
+    token = field(data, "request_id")
+    if db.execute("SELECT 1 FROM jobs WHERE request_id=?", (token,)).fetchone():
+        return
+    usage = []
+    for entry in lines(data).values():
+        reel = get_reel(db, entry)
+        grams = number(entry, "grams", minimum=1)
+        if grams > reel["grams"]:
+            raise ValueError(f"Za mało filamentu na SP-{reel['id']}")
+        usage.append((reel["id"], reel["name"] + " · " + reel["material"], grams, reel["price"]))
+    electricity = number(data, "wh") * number(data, "rate", 100)
+    job = db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
+                     VALUES(?,?,?,?,?,?,?)""",
+                     (field(data, "title"), ", ".join(u[1] for u in usage),
+                      sum(u[2] for u in usage), sum(material_cost(u[3],u[2]) for u in usage),
+                      (electricity + 500)//1000, data.get("failed") == "on", token))
+    for entry in usage:
+        db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
+                   (job.lastrowid, *entry))
+        db.execute("UPDATE reels SET grams=grams-?,version=version+1 WHERE id=?", (entry[2],entry[0]))
+
+
+def correct_job(db, data):
+    job_id = number(data, "id")
+    entries = lines(data)
+    original = db.execute("SELECT * FROM usage WHERE job_id=?", (job_id,)).fetchall()
+    if not original or {u["reel_id"] for u in original} != entries.keys():
+        raise ValueError("Sprawdź listę szpul")
+    total = cost = 0
+    for row in original:
+        rid = row["reel_id"]
+        entry = entries[rid]
+        if number(entry, "revision") != row["revision"]:
+            raise ValueError("Rozliczenie zmieniło się. Odśwież stronę.")
+        grams = number(entry, "grams")
+        total += grams
+        cost += material_cost(row["price"], grams)
+        delta = row["grams"] - grams
+        measured = db.execute("SELECT 1 FROM measurements WHERE reel_id=? AND through_job>=?",
+                              (rid, job_id)).fetchone()
+        if delta and not measured:
+            updated = db.execute("""UPDATE reels SET grams=grams+?,version=version+1
+                                 WHERE id=? AND grams+? BETWEEN 0 AND 10000000""",
+                                 (delta,rid,delta))
+            if not updated.rowcount and db.execute("SELECT 1 FROM reels WHERE id=?", (rid,)).fetchone():
+                raise ValueError(f"Sprawdź dostępny filament na SP-{rid}")
+        db.execute("UPDATE usage SET grams=?,revision=revision+1 WHERE job_id=? AND reel_id=?",
+                   (grams,job_id,rid))
+    db.execute("UPDATE jobs SET grams=?,material_cost=? WHERE id=?", (total,cost,job_id))
 
 
 def change(db, action, data):
     with db:
         db.execute("BEGIN IMMEDIATE")
         if action == "job":
-            token = field(data, "request_id")
-            if db.execute("SELECT 1 FROM jobs WHERE request_id=?", (token,)).fetchone():
-                return
+            return record_job(db, data)
+        if action == "correct":
+            return correct_job(db, data)
         if action != "add":
-            item = db.execute("SELECT * FROM reels WHERE id=? AND version=?",
-                              (number(data, "id"), number(data, "version"))).fetchone()
-            if not item:
-                raise ValueError("Stan szpuli zmienił się. Odśwież stronę.")
+            item = get_reel(db, data)
         if action in ("add", "edit"):
             slot = field(data, "slot", False) or None
             color = field(data, "color")
@@ -70,20 +165,13 @@ def change(db, action, data):
                 else:
                     db.execute("""UPDATE reels SET name=?,material=?,color=?,shelf=?,slot=?,
                                grams=?,price=?,tare=?,version=version+1 WHERE id=?""", (*fields, item["id"]))
+                    if fields[5] != item["grams"] or data.get("weighed") is True:
+                        # IDs order manual jobs and weighings even in the same second.
+                        db.execute("""INSERT INTO measurements(reel_id,grams,through_job)
+                                   SELECT ?,?,COALESCE(MAX(id),0) FROM jobs""", (item["id"],fields[5]))
             except sqlite3.IntegrityError:
                 raise ValueError("Slot jest zajęty. Zwolnij go na poprzedniej szpuli.")
         elif action == "delete":
             db.execute("DELETE FROM reels WHERE id=?", (item["id"],))
-        elif action == "job":
-            grams = number(data, "grams", minimum=1)
-            if grams > item["grams"]:
-                raise ValueError("Za mało filamentu")
-            cost = (item["price"] * grams + 500) // 1000
-            electricity = number(data, "wh") * number(data, "rate", 100)
-            db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
-                       VALUES(?,?,?,?,?,?,?)""",
-                       (field(data, "title"), item["name"] + " · " + item["material"],
-                        grams, cost, (electricity + 500)//1000, data.get("failed") == "on", token))
-            db.execute("UPDATE reels SET grams=grams-?,version=version+1 WHERE id=?", (grams,item["id"]))
         else:
             raise ValueError("Nieznane działanie")
