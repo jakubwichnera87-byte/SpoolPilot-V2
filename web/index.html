@@ -244,6 +244,8 @@
 </div>
 <div id="mobilePair" hidden>
 <p>Podgląd serwera jest oddzielony od magazynu telefonu. Wklej link z własnego komputera lub Pi.</p>
+<button type="button" id="pairCamera" hidden>Skanuj aparatem</button>
+<video id="pairFinder" muted playsinline hidden aria-label="Podgląd kodu parowania"></video>
 <label>Zdjęcie kodu parowania<input type="file" id="pairPhoto" accept="image/*"></label>
 <label>Link parowania<input type="password" id="secret" autocomplete="off"></label>
 <button id="join">Połącz</button><button id="pull">Odśwież</button><button id="sync" hidden>Synchronizuj</button><button id="forget">Zapomnij</button>

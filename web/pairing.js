@@ -1,4 +1,4 @@
-import {graphic,readPhoto} from './labels.js'
+import {graphic,attachScanner} from './labels.js'
 const $=s=>document.querySelector(s)
 const status=$('#pairStatus')
 const mobile=window.SpoolPilotMobile
@@ -99,6 +99,7 @@ if(mobile){
   }
   function remote(action,data){
     if(busy) return
+    stopCamera()
     busy=true
     for(const b of controls) b.disabled=true
     const link=$('#secret').value
@@ -107,15 +108,16 @@ if(mobile){
     status.textContent='Przetwarzanie…'
     mobile.remote(action,data?JSON.stringify(data):link)
   }
-  $('#pairPhoto').onchange=async e=>{
-    try{
-      const code=await readPhoto(e.target.files[0])
-      if(!/^spoolpilot:\/\/[0-9.]+:\d+\/[0-9a-f]{64}\/[a-zA-Z0-9_-]{43}$/.test(code)) throw Error()
+  const stopCamera=attachScanner({
+    camera:$('#pairCamera'),video:$('#pairFinder'),photo:$('#pairPhoto'),result:status,
+    valid:code=>/^spoolpilot:\/\/[0-9.]+:\d+\/[0-9a-f]{64}\/[a-zA-Z0-9_-]{43}$/.test(code),
+    invalid:'Nie znaleziono kodu parowania V2.',
+    reset:()=>{$('#secret').value=''},
+    accept:code=>{
       $('#secret').value=code
       status.textContent='Serwer '+code.split('/')[2]+'. Sprawdź adres i naciśnij Połącz.'
-    }catch{status.textContent='Nie znaleziono kodu parowania V2.'}
-    finally{e.target.value=''}
-  }
+    }
+  })
   $('#join').onclick=()=>remote('pair')
   $('#pull').onclick=()=>remote('refresh')
   $('#sync').onclick=()=>remote('sync')
@@ -124,7 +126,11 @@ if(mobile){
   }
   box.ontoggle=()=>{
     if(box.open) remote('refresh')
-    else rows.replaceChildren()
+    else {
+      stopCamera()
+      $('#secret').value=''
+      rows.replaceChildren()
+    }
   }
 }else{
   const ticket=$('#ticket')

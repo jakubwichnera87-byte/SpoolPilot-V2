@@ -195,4 +195,4 @@ body:not([data-view=plan]) #split{display:none}
 #cloudTasks button{text-align:left}
 
 #legacyReport>p{grid-column:1/-1;margin:4px 0}
-#finder{width:100%;max-height:42vh;object-fit:contain;background:#121417;border-radius:10px}
+#finder,#pairFinder{width:100%;max-height:42vh;object-fit:contain;background:#121417;border-radius:10px}

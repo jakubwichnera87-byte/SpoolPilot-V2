@@ -23,6 +23,8 @@ Na danych przykładowych z 20.0.3 sprawdzono import do pustej bazy, eksport kopi
 | [Podgląd kopii](https://github.com/jakubwichnera87-byte/SpoolPilot/blob/v20.0.3/tests/fixtures/backup_preview.json) | 876,55 | 6 | 12,5 | 1 / 1 |
 | [Uzupełnianie zapasów](https://github.com/jakubwichnera87-byte/SpoolPilot/blob/v20.0.3/tests/fixtures/restock.json) | 309 | 750 | 0 | 0 / 0 |
 
+Test syntetyczny `python check_migration_scale.py` generuje 1000 szpul, 10 000 wydruków i 20 000 powiązań zużycia w tymczasowym katalogu. Po migracji i odtworzeniu kopii V2 sprawdza każdą parę wydruk–szpula, masy, koszty, skrót danych oraz integralność SQLite. Test wymaga osobnego uzupełnienia o prywatny eksport użytkownika.
+
 ## Testy przenośności
 
 [Test instalatora i WebView2](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/runs/50093883225) uruchomił okno na Windows Server 2022 x64. W zainstalowanym pakiecie potwierdzono odczyt masy po ponownym uruchomieniu i przejście do historii. Windows 10 i 11, aktualizacja między wersjami, interaktywne logowanie LAN i rzeczywista drukarka wymagają osobnego sprawdzenia.

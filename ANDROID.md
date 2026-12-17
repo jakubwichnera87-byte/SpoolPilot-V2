@@ -47,7 +47,7 @@ Uprawnienie „Zezwól na zapisywanie ważeń szpul” działa niezależnie od e
 
 Zmiana samej lokalizacji pozostawia ważenie aktualne. Zmiana masy, tary lub nowsze ważenie, nawet z identycznym wynikiem, unieważnia stary pomiar. Jeżeli tylko lokalizacja jest sporna, serwer może przyjąć ważenie i pozostawić w kolejce wyłącznie lokalizację. Starsze wpisy bez identyfikatora stanu pomiaru wymagają zgodności pełnej wersji szpuli. Sprawdź najnowszy stan, odrzuć konflikt i wykonaj nowe ważenie. Serwer odrzuca pomiary podczas suszenia i w archiwum. Po utracie odpowiedzi najpierw ponów synchronizację, aby odebrać potwierdzenie już wykonanego zapisu. Użycie „Zapomnij” usuwa także kolejkę po potwierdzeniu.
 
-Zamiast wklejać link możesz wybrać zdjęcie prywatnego kodu QR z panelu parowania. Sprawdź adres i naciśnij „Połącz”. Zdjęcie traktuj jak jednorazowe hasło. Nie publikuj go i usuń po użyciu. Zdjęcia etykiet szpul odczytuj w osobnej sekcji magazynu. Wybór zdjęcia korzysta z systemowego selektora plików.
+Możesz wkleić link, wybrać zdjęcie prywatnego kodu QR lub nacisnąć „Skanuj aparatem” w panelu parowania. Odczyt kodu uzupełnia pole linku. Sprawdź adres i naciśnij „Połącz”. Zdjęcie traktuj jak jednorazowe hasło. Nie publikuj go i usuń po użyciu. Zdjęcia etykiet szpul odczytuj w osobnej sekcji magazynu. Wybór zdjęcia korzysta z systemowego selektora plików.
 
 ## Widżety ekranu głównego
 

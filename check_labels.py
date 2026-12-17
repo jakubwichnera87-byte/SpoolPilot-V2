@@ -26,7 +26,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     assert p.locator('#items article').count()==1
     p.fill('#search','')
     # Feed the real video decoder synthetic frames. No physical camera is opened.
-    p.evaluate("""async () => {
+    fake_camera="""async () => {
         const {graphic}=await import('/labels.js')
         const frame=document.createElement('canvas')
         frame.width=frame.height=348
@@ -53,10 +53,19 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
         navigator.mediaDevices.getUserMedia=async constraints=>{
             if(constraints.audio!==false) throw Error()
             window.source=frame.captureStream(10)
-            ctx.drawImage(frame,0,0)
+            const track=source.getVideoTracks()[0]
+            // Feed a continuous stream even if a QR changes between two captures.
+            const pump=setInterval(()=>{
+                if(track.readyState==='ended') clearInterval(pump)
+                else {
+                    ctx.drawImage(frame,0,0)
+                    track.requestFrame()
+                }
+            },80)
             return source
         }
-    }""")
+    }"""
+    p.evaluate(fake_camera)
     p.click('#scanCamera')
     p.get_by_text('To nie jest etykieta',exact=False).wait_for(timeout=5000)
     assert p.input_value('#search')==''
@@ -108,5 +117,29 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
             assert sum(page.get_text().count('SP-') for page in doc)==34
             print(paper,len(doc),doc[0].rect)
         export.close()
+    p.route('**/app.js',lambda route:route.fulfill(content_type='text/javascript',
+            body="import './pairing.js'"))
+    p.add_init_script("""window.actions=[]
+        window.SpoolPilotMobile={remote(action){
+            actions.push(action)
+            pairResult('{"paired":false}')
+        }}""")
+    p.reload()
+    p.evaluate(fake_camera)
+    p.evaluate("document.querySelector('#preferences').hidden=false")
+    p.click('#pairSummary')
+    p.evaluate("paintLabel('SP-1')")
+    p.click('#pairCamera')
+    expect(p.locator('#pairStatus')).to_have_text('Nie znaleziono kodu parowania V2.')
+    ticket='spoolpilot://192.168.1.3:1234/'+'a'*64+'/'+'b'*43
+    p.evaluate('code=>paintLabel(code)',ticket)
+    expect(p.locator('#secret')).to_have_value(ticket)
+    assert p.evaluate("source.getTracks()[0].readyState==='ended'")
+    assert p.evaluate('actions')==['refresh']
+    assert ticket not in p.inner_text('body')
+    p.click('#join')
+    assert p.evaluate('actions')==['refresh','pair']
+    assert not p.input_value('#secret')
+    print('Pairing QR requires explicit confirmation')
     browser.close()
     http.shutdown()
