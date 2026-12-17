@@ -1,5 +1,5 @@
 """One device's most recent measurements, independent of MQTT transport."""
-from feeders import fingerprint
+from feeders import fingerprint, variant
 import math
 import re
 from threading import Lock
@@ -24,9 +24,9 @@ def tray(value):
     color = value.get("tray_color")
     if not isinstance(material, str) or not material.strip():
         return None
-    variant=value.get("tray_sub_brands")
+    subtype=variant(material.strip(),value.get("tray_sub_brands"),value.get("tray_info_idx"))
     return dict(digest=fingerprint(value.get("tag_uid")),weight=numeric(value.get("tray_weight"),high=10000),
-                variant=variant.strip()[:64] if isinstance(variant,str) else None,
+                variant=subtype,
                 material=material.strip()[:48], remain=numeric(value.get("remain"), high=100),
                 color=color[:6] if isinstance(color,str) and re.fullmatch(r"[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?",color) else None)
 

@@ -74,7 +74,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 6 zawierają blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 5.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 7 zawierają warianty materiałów, blokady podajników, skróty RFID, dane energii, dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty od 1 do 6.
 
 ## Eksperymentalny odczyt Bambu LAN
 
@@ -189,3 +189,9 @@ Przy aktywnym połączeniu Bambu LAN na komputerze lub Pi otwórz „Dopasuj szp
 Po utracie połączenia, zmianie raportu AMS lub zmianie stanu szpul ponów podgląd. V2 obsługuje cztery moduły po cztery pozycje i wyświetla osobny podajnik EXT. Poziom wilgotności 1–5 pochodzi z raportu AMS. Obsługa RFID dotyczy pozycji A1–D4. Android pozwala zarządzać blokadami lokalnie, a odczyt AMS wymaga serwera z monitorem LAN.
 
 Importer rozpoznaje `manual_lock` przy przypisaniu i zapisuje skrót `tag_uid`. Liczniki `locked_slots`, `linked_tags` i `skipped_tags` wskazują przeniesione blokady, zapisane znaczniki oraz pominięte identyfikatory, w tym duplikaty. Skrót pozwala skojarzyć znacznik w różnych kopiach. Przechowuj kopie prywatnie.
+
+### Prognoza zapasu AMS
+
+W planerze zaznacz jedną szpulę w AMS i podaj zużycie, liczbę sztuk oraz rezerwę. Gdy wybrana szpula nie wystarczy, V2 pokaże prognozę dla pozostałych pozycji tego samego modułu. Dla każdej szpuli uzupełnij pole „Wariant materiału”, np. Basic lub Matte. Import odczytuje je z pola `subtype`.
+
+Prognoza korzysta z lokalnych przypisań. V2 wymaga zgodności materiału i wariantu, odrzuca różne znane średnice i przyjmuje tolerancję do dwóch jednostek na kanał RGB. Pomija suszone i zarchiwizowane szpule, pozostałe moduły i EXT. To orientacyjny dobór. Przed drukiem sprawdź stan fizyczny, zgodność profili i ustawienie Auto Refill w drukarce. Prognoza nie zmienia kosztu ani planu serii.

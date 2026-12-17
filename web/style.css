@@ -150,3 +150,4 @@ body:not([data-view=stock]) :is(.stockTools,#batchStatus),#batchStatus:empty{dis
 #tagOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
 #tagOptions form{padding:16px;border:1px solid var(--line);border-radius:12px}
 #tagOptions label,#tagOptions button{margin-top:10px}
+.refill{margin:12px 0;padding:14px;background:var(--paper);border-radius:12px}

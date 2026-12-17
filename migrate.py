@@ -138,7 +138,7 @@ def build(db, data):
                 used = number(reel,"weight_used",100,0,label_mass)
                 payload["grams"] = (label_mass-used)/100
                 report["derived_mass"] += 1
-            payload.update(nominal=reel.get("label_weight"),barcode=reel.get("ean_barcode") or "",
+            payload.update(subtype=reel.get("subtype") or "",nominal=reel.get("label_weight"),barcode=reel.get("ean_barcode") or "",
                            memo=reel.get("notes") or "",diameter=reel.get("diameter_mm"),
                            density=reel.get("density_g_cm3"),flow=reel.get("flow_ratio"),
                            pa=reel.get("pa_k"))

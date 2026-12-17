@@ -28,6 +28,8 @@ class Assignments(TestCase):
     def test_create_once_move_and_manual_lock(self):
         row=self.preview()
         self.assertEqual((row["action"],row["grams"]),("create",450))
+        self.assertEqual(row["subtype"],"Basic")
+        self.assertIn("Bambu Green",row["name"])
         self.assertNotIn("digest",json.dumps(self.monitor.read()))
         self.assertNotIn("E5F60718",json.dumps(row))
         request=dict(token=row["token"],grams=448.25,tare=180,price=81)
@@ -39,6 +41,7 @@ class Assignments(TestCase):
         self.assertEqual(matched["action"],"match")
         sync(self.db,self.monitor,matched)
         reel,=snapshot(self.db)["reels"]
+        self.assertEqual(reel["subtype"],"Basic")
         self.assertEqual((reel["slot"],reel["grams"],reel["nominal"]),("A3",448.25,750))
         change(self.db,"edit",dict(self.reel,slot="A3",id=1,version=2,locked=True))
         self.send(dict(self.tray,id=1))

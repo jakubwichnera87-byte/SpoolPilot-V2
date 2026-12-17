@@ -74,6 +74,8 @@ def change_workshop(db, action, data):
                                    (row["name"],row["material"],row["color"],shelf,grams,price,tare))
                 db.execute("INSERT INTO receipts(reel_id,order_id,refill) VALUES(?,?,?)",
                            (added.lastrowid,row["id"],row["refill"]))
+                db.execute("INSERT INTO variants SELECT ?,subtype FROM variants WHERE reel_id=?",
+                           (added.lastrowid,row["source"]))
                 db.execute("""INSERT INTO profiles(reel_id,diameter,density)
                            SELECT ?,diameter,density FROM profiles WHERE reel_id=?""",
                            (added.lastrowid,row["source"]))

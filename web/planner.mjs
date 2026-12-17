@@ -43,3 +43,28 @@ export function plan(reels,options) {
   }
   return {allocations,remaining,cents}
 }
+
+// A forecast only. We cannot infer whether firmware will switch feeds.
+export function refill(active,reels,after,reserve){
+  const key=s=>s?.trim().toUpperCase()
+  function similar(a,b){
+    if(!/^#[\da-f]{6}$/i.test(a)||!/^#[\da-f]{6}$/i.test(b)) return false
+    return [1,3,5].every(i=>Math.abs(parseInt(a.slice(i,i+2),16)-parseInt(b.slice(i,i+2),16))<=2)
+  }
+  const slots=new Set(),ids=new Set()
+  const matches=[]
+  if(/^[A-D][1-4]$/.test(active.slot)&&key(active.subtype)&&!active.archived){
+    for(const r of reels){
+      if(r.archived||r.id===active.id||r.grams<=0||!Number.isFinite(r.grams)) continue
+      if(!/^[A-D][1-4]$/.test(r.slot)||r.slot[0]!==active.slot[0]||r.slot===active.slot) continue
+      if(key(r.material)!==key(active.material)||key(r.subtype)!==key(active.subtype)) continue
+      if(r.diameter&&active.diameter&&r.diameter!==active.diameter) continue
+      if(!similar(r.color,active.color)||slots.has(r.slot)||ids.has(r.id)) continue
+      matches.push(r)
+      ids.add(r.id)
+      slots.add(r.slot)
+    }
+  }
+  const pooled=matches.reduce((n,r)=>n+Math.round(r.grams*100),Math.round(after*100))/100
+  return {matches,pooled,covered:matches.length>0&&pooled>=reserve}
+}

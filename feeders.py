@@ -8,6 +8,9 @@ import secrets
 
 _KEY=secrets.token_bytes(32)
 SCHEMA="""
+CREATE TABLE IF NOT EXISTS variants(
+  reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+  subtype TEXT NOT NULL CHECK(length(subtype)<=64));
 CREATE TABLE IF NOT EXISTS feed_locks(
   reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS reel_tags(
@@ -15,6 +18,31 @@ CREATE TABLE IF NOT EXISTS reel_tags(
   digest TEXT NOT NULL UNIQUE CHECK(length(digest)=64));
 """
 TABLES=("feed_locks","reel_tags")
+
+
+# Product identifiers and colour names checked against public compatibility examples.
+LINES={"GFA00":("PLA","Basic"),"GFA01":("PLA","Matte"),
+       "GFG00":("PETG","Basic"),"GFG02":("PETG","HF")}
+COLORS={
+    ("PLA","BASIC"):{"00AE42":"Bambu Green","161616":"Black","C12E1F":"Red","FEC600":"Sunflower Yellow"},
+    ("PLA","MATTE"):{"9B9EA0":"Ash Gray","E8DBB7":"Desert Tan","F7D959":"Lemon Yellow"},
+    ("PETG","HF"):{"000000":"Black"}
+}
+
+
+def variant(material,description,code):
+    name=description.strip() if isinstance(description,str) else ""
+    if name.upper().startswith(material.upper()+" "):
+        name=name[len(material):].strip()
+    if name and name.upper()!=material.upper():
+        return name[:64]
+    base,line=LINES.get(str(code),("",""))
+    return line if base==material.upper() else ""
+
+
+def product_name(material,subtype,rgb):
+    color=COLORS.get((material.upper(),subtype.upper()),{}).get(rgb.upper(),"")
+    return " · ".join(part for part in ("Bambu Lab",subtype,color) if part)[:80]
 
 
 def fingerprint(value):
@@ -35,9 +63,9 @@ def describe(db,values):
     trays=values.get("slots",{})
     counts=Counter(t.get("digest") for t in trays.values())
     reels=[dict(r) for r in db.execute("""SELECT r.id,r.slot,r.material,r.color,r.name,r.version,
-               t.digest,l.reel_id IS NOT NULL locked,a.reel_id IS NOT NULL archived,
+               v.subtype,t.digest,l.reel_id IS NOT NULL locked,a.reel_id IS NOT NULL archived,
                EXISTS(SELECT 1 FROM drying WHERE reel_id=r.id AND status='running') drying
-               FROM reels r LEFT JOIN reel_tags t ON r.id=t.reel_id
+               FROM reels r LEFT JOIN variants v ON v.reel_id=r.id LEFT JOIN reel_tags t ON r.id=t.reel_id
                LEFT JOIN feed_locks l ON r.id=l.reel_id LEFT JOIN archive a ON r.id=a.reel_id
                ORDER BY r.id""")]
     tags={r["digest"]:r for r in reels if r["digest"]}
@@ -63,6 +91,8 @@ def describe(db,values):
             row["reason"]="Szpula jest w archiwum"
         elif known and known["material"].casefold()!=tray["material"].casefold():
             row["reason"]="RFID wskazuje inny materiał. Sprawdź szpulę."
+        elif known and known["subtype"] and tray.get("variant") and known["subtype"].casefold()!=tray["variant"].casefold():
+            row["reason"]="Inny wariant materiału w magazynie"
         elif known and known["slot"]==slot:
             row["reason"]="Przypisanie zgodne z RFID"
         elif known and (known["locked"] or known["drying"]):
@@ -82,8 +112,9 @@ def describe(db,values):
             row["reason"]="Możliwy duplikat. Przypisz pasującą szpulę ręcznie."
         else:
             capacity,grams=estimate(tray.get("remain"),tray.get("weight"))
-            name=tray.get("variant") or tray["material"]
-            row.update(action="create",name="Bambu Lab · "+name[:64],grams=grams,capacity=capacity)
+            subtype=tray.get("variant") or ""
+            row.update(action="create",name=product_name(tray["material"],subtype,tray["color"]),
+                       subtype=subtype,grams=grams,capacity=capacity)
         if row["action"]:
             state=json.dumps([row,revision],sort_keys=True).encode()
             row["token"]=hmac.new(_KEY,state,"sha256").hexdigest()
@@ -92,6 +123,8 @@ def describe(db,values):
 
 def compatible(reel,tray):
     return (reel["material"].casefold()==tray["material"].casefold()
+            and (not reel["subtype"] or not tray.get("variant")
+                 or reel["subtype"].casefold()==tray["variant"].casefold())
             and reel["color"].upper()=="#"+tray["color"].upper())
 
 
@@ -121,6 +154,10 @@ def sync(db,monitor,request=None):
         else:
             rid=row["id"]
             db.execute("UPDATE reels SET slot=?,version=version+1 WHERE id=?",(slot,rid))
+            if row["action"]=="bind":
+                row["subtype"]=values["slots"][slot].get("variant")
+        if row.get("subtype"):
+            db.execute("INSERT OR IGNORE INTO variants VALUES(?,?)",(rid,row["subtype"]))
         if row["action"]!="match":
             db.execute("INSERT INTO reel_tags VALUES(?,?)",(rid,uid))
         return dict(id=rid,slot=slot)

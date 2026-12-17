@@ -1,7 +1,7 @@
 import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
-import {estimate,gramsPerMeter,plan} from './planner.mjs'
+import {estimate,gramsPerMeter,plan,refill} from './planner.mjs'
 import {analyze, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
 async function api(path,options){
@@ -46,6 +46,28 @@ function drawPlan(){
     const r=chosen.find(x=>x.id===a.id)
     box.append(node('div','SP-'+a.id+' · '+r.name+' · '+a.quantity+' szt. · '+a.used+' g · pozostanie '+a.left+' g'))
   }
+  if(chosen.length===1&&/^[A-D][1-4]$/.test(chosen[0].slot)){
+    const active=chosen[0]
+    const {count,reserve}=options()
+    const after=active.grams-estimate(active,options()).grams*count
+    if(after<reserve){
+      const backup=refill(active,reels.filter(r=>!dryingIds.has(r.id)),after,reserve)
+      const forecast=node('div','')
+      forecast.className='refill'
+      forecast.append(node('b','Szacowany zapas AMS · '+active.slot))
+      if(!active.subtype) forecast.append(node('p','Uzupełnij wariant materiału w edycji szpuli.'))
+      else if(dryingIds.has(active.id)) forecast.append(node('p','Trwa suszenie wybranej szpuli.'))
+      else if(!backup.matches.length) forecast.append(node('p','Brak zgodnej szpuli zapasowej w tym module.'))
+      else{
+        const list=backup.matches.map(r=>r.slot+' (SP-'+r.id+')').join(', ')
+        forecast.append(node('p','Możliwe rezerwy · '+list),
+          node('b',backup.covered?'Z rezerwą AMS pozostanie '+backup.pooled+' g':
+            'Do pokrycia serii i rezerwy brakuje '+Number((reserve-backup.pooled).toFixed(2))+' g'),
+          node('p','Sprawdź fizyczne szpule i Auto Refill na drukarce. Prognoza nie zmienia planu ani kosztu.'))
+      }
+      box.append(forecast)
+    }
+  }
   box.append(node('p','Wybrane szpule: '+chosen.map(x=>'SP-'+x.id).join(', ')+'. Sprawdź kolory i profile. Plan nie zmienia stanu magazynu.'))
 }
 $('#unpick').onclick=()=>{selectedReels.clear();draw()}
@@ -71,6 +93,8 @@ function draw() {
   }
   for (const r of list) {
     const card = node('article','')
+    const line=r.subtype&&!r.name.toLowerCase().includes(r.subtype.toLowerCase())?
+      r.material+' '+r.subtype:r.material
     const dot = node('i','')
     dot.style.backgroundColor = r.color
     const edit = node('button','Edytuj'), job = node('button','Rozlicz wydruk')
@@ -95,7 +119,7 @@ function draw() {
     actions.className='actions'
     actions.append(job,edit)
     card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')+(r.locked?' · Blokada':'')+(r.tagged?' · RFID':'')),
-      node('h2',r.material+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
+      node('h2',line+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
       node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,copiesText,actions)
     const toggle=node('button',r.archived?'Przywróć':'Archiwizuj')
     toggle.onclick=async()=>{
@@ -108,7 +132,7 @@ function draw() {
         await refresh()
       }catch(e){$('#error').textContent=e.message}
     }
-    if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',r.material+' · '+r.name),node('p',r.grams+' g'))
+    if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',line+' · '+r.name),node('p',r.grams+' g'))
     if(r.archived) card.append(toggle)
     else actions.append(toggle)
     supply.tools(card,r)
@@ -204,10 +228,10 @@ async function refresh(){
 }
 function matchesReel(r,q){
   if(/^sp-\d+$/.test(q)) return q==='sp-'+r.id
-  return [r.name,r.material,r.shelf,r.slot,r.color,r.barcode,'SP-'+r.id].join(' ').toLowerCase().includes(q)
+  return [r.name,r.material,r.subtype,r.shelf,r.slot,r.color,r.barcode,'SP-'+r.id].join(' ').toLowerCase().includes(q)
 }
 
-const profileFields=['name','material','color','tare','diameter','density','flow','pa','nominal','barcode']
+const profileFields=['name','material','subtype','color','tare','diameter','density','flow','pa','nominal','barcode']
 function fillProfile(r){
   for(const key of profileFields) fields[key].value=r[key]??''
   fields.price.value=r.price/100

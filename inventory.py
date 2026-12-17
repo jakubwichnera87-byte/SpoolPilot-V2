@@ -120,9 +120,11 @@ def snapshot(db):
           ON m.id=last.latest
         LEFT JOIN usage u ON u.reel_id=m.reel_id AND u.job_id>m.through_job
         GROUP BY m.id""")}
+    variants=dict(db.execute("SELECT reel_id,subtype FROM variants"))
     locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
     tagged={row[0] for row in db.execute("SELECT reel_id FROM reel_tags")}
     for reel in state["reels"]:
+        reel["subtype"]=variants.get(reel["id"],"")
         reel["locked"]=reel["id"] in locked
         reel["tagged"]=reel["id"] in tagged
         reel["reference"] = references.get(reel["id"])
@@ -352,6 +354,11 @@ def change(db, action, data):
                         mark_measurement(db,item["id"],fields[5])
                 reel_id = added.lastrowid if action == "add" else item["id"]
                 store_details(db,reel_id,data)
+                if "subtype" in data:
+                    subtype=field(data,"subtype",False,64)
+                    db.execute("DELETE FROM variants WHERE reel_id=?",(reel_id,))
+                    if subtype:
+                        db.execute("INSERT INTO variants VALUES(?,?)",(reel_id,subtype))
                 if not slot or data.get("locked") is False:
                     db.execute("DELETE FROM feed_locks WHERE reel_id=?",(reel_id,))
                 elif data.get("locked") is True:
