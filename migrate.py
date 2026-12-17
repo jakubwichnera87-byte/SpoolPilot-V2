@@ -1,0 +1,162 @@
+"""Offline import of supported 20.0.3 export fields into a new V2 database."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+from decimal import Decimal
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+
+from inventory import annotate, change, connect, mass, number
+
+
+def rows(data, key):
+    records = data.get(key, [])
+    if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
+        raise ValueError(f"Niepoprawna sekcja {key}")
+    return records
+
+
+def identity(value):
+    if type(value) is not int:
+        raise ValueError("Identyfikator musi być liczbą całkowitą")
+    return value
+
+
+def date(value):
+    if not value:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Niepoprawna data wydruku")
+    try:
+        dt = datetime.fromisoformat(value)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError):
+        return None
+
+
+def build(db, data):
+    if not isinstance(data, dict) or not ("spools" in data or "prints" in data):
+        raise ValueError("Brak sekcji spools lub prints")
+    report = dict(active=0, archived=0, prints=0, slots=0, missing_price=0,
+                  missing_cost=0, undated=0, missing_links=0, unknown_color=0,
+                  unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
+                      "slots","printers_list","app_name","version","exported_at"}))
+    slots = {}
+    for slot in rows(data, "slots"):
+        if slot.get("spool_id") is None:
+            continue
+        key = identity(slot["spool_id"])
+        title = slot.get("title","")
+        if not isinstance(title,str) or not re.fullmatch(r"[A-D][1-4]|EXT",title):
+            report["missing_links"] += 1
+            continue
+        if key in slots:
+            raise ValueError("Szpula przypisana do wielu podajników")
+        slots[key] = title
+    labels = {}
+    originals = {}
+    for section in ("spools", "archived_spools"):
+        for reel in rows(data,section):
+            key = identity(reel.get("id"))
+            if key in labels:
+                if section == "archived_spools" and originals[key] == reel and reel.get("archived"):
+                    continue
+                raise ValueError("Powtórzony identyfikator szpuli")
+            originals[key] = reel
+            inactive = section=="archived_spools" or bool(reel.get("archived"))
+            color = str(reel.get("rgba","")).lstrip("#")
+            if not re.fullmatch(r"[a-fA-F0-9]{6}([a-fA-F0-9]{2})?",color):
+                color = "808080"
+                report["unknown_color"] += 1
+            brand = reel.get("brand") or f"Szpula {key}"
+            parts = [brand, reel.get("subtype"), reel.get("color_name")]
+            if any(part and not isinstance(part,str) for part in parts):
+                raise ValueError("Nieprawidłowa nazwa szpuli")
+            name = " · ".join(part for part in parts if part)
+            price = reel.get("cost_per_kg")
+            if price is None:
+                report["missing_price"] += 1
+            feed = None if inactive else slots.pop(key,None)
+            payload = dict(name=name, material=reel.get("material"), color="#"+color[:6],
+                           shelf=reel.get("storage_location") or "", slot=feed or "",
+                           grams=reel.get("remaining_g"), price=0 if price is None else price,
+                           tare=reel.get("core_weight",0))
+            change(db,"add",payload)
+            rid = db.execute("SELECT MAX(id) FROM reels").fetchone()[0]
+            labels[key] = f"SP-{rid} · {name} · {payload['material']}"
+            if inactive:
+                change(db,"archive",dict(id=rid,version=1))
+            report["archived" if inactive else "active"] += 1
+            report["slots"] += int(bool(feed))
+    report["missing_links"] += len(slots)
+    printers = {identity(p.get("id")):p.get("name") for p in rows(data,"printers_list")}
+    seen = set()
+    with db:
+        for job in rows(data,"prints"):
+            key = identity(job.get("id"))
+            if key in seen:
+                raise ValueError("Powtórzony identyfikator wydruku")
+            seen.add(key)
+            status = job.get("status")
+            if status not in ("completed","finished","failed","cancelled","canceled","stopped"):
+                raise ValueError("Nierozpoznany wynik wydruku")
+            title = job.get("title")
+            if not isinstance(title,str) or not title.strip():
+                raise ValueError("Brak tytułu wydruku")
+            created = date(job.get("completed_at"))
+            report["undated"] += int(created is None)
+            costs = []
+            for value in (job.get("cost_pln"),job.get("energy_cost_pln",job.get("energy_pln"))):
+                costs.append(None if value is None else number({"cost":value},"cost",100))
+            report["missing_cost"] += int(None in costs)
+            references = []
+            for part in rows(job,"slot_breakdown"):
+                label = labels.get(identity(part.get("spool_id")))
+                if not label:
+                    report["missing_links"] += 1
+                references.append(label or "Nieznana szpula")
+            result = db.execute("""INSERT INTO jobs(created,title,reel,grams,material_cost,
+                                power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
+                                (created,title,", ".join(references) or "Brak przypisania",
+                                 mass(job,"filament_grams"),*costs,status not in ("completed","finished"),f"legacy-{key}"))
+            annotate(db,result.lastrowid,dict(note=job.get("notes") or "",
+                     printer=printers.get(job.get("printer_id")) or "",
+                     favorite="on" if job.get("is_favorite") else ""),0)
+            report["prints"] += 1
+    return report
+
+
+def migrate(source, target=None):
+    data = json.loads(source.read_text(encoding="utf-8-sig"),parse_float=Decimal)
+    with closing(connect(":memory:")) as db:
+        report = build(db,data)
+        if target is not None:
+            fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+            try:
+                with closing(sqlite3.connect(target)) as output:
+                    db.backup(output)
+                    if output.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                        raise ValueError("Błąd integralności bazy")
+            except BaseException:
+                target.unlink(missing_ok=True)
+                raise
+        return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source",type=Path)
+    parser.add_argument("--new-db",type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(migrate(args.source,args.new_db),indent=2))
+    except FileExistsError:
+        parser.error("Plik docelowy już istnieje")
+    except (OSError,ValueError,TypeError,sqlite3.Error,RecursionError) as error:
+        parser.error(str(error))

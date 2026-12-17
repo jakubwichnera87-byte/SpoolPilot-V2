@@ -12,6 +12,8 @@ def connect(path):
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
       tare INTEGER, version INTEGER DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS archive(
+      reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS profiles(
       reel_id INTEGER PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
       diameter INTEGER, density INTEGER);
@@ -41,14 +43,18 @@ def field(data, key, required=True, limit=80):
     return value.strip()
 
 
-def number(data, key, scale=1, minimum=0):
+def number(data, key, scale=1, minimum=0, maximum=10000000):
     try:
         n = Decimal(str(data[key])) * scale
-        if n.is_finite() and minimum <= n <= 10000000 and n == int(n):
+        if n.is_finite() and minimum <= n <= maximum and n == int(n):
             return int(n)
     except (DecimalException, KeyError, OverflowError):
         pass
     raise ValueError(f"Sprawdź wartość {key}")
+
+
+def mass(data, key="grams", minimum=0):
+    return number(data,key,100,minimum,1000000000) / 100
 
 
 def snapshot(db):
@@ -56,8 +62,10 @@ def snapshot(db):
             for table in ("reels", "jobs")}
 
 
+    archived = {r[0] for r in db.execute("SELECT reel_id FROM archive")}
     profiles = {r["reel_id"]:r for r in db.execute("SELECT * FROM profiles")}
     for reel in state["reels"]:
+        reel["archived"] = reel["id"] in archived
         profile = profiles.get(reel["id"])
         for key in ("diameter","density"):
             reel[key] = profile[key]/1000 if profile and profile[key] else None
@@ -98,7 +106,7 @@ def lines(data):
 
 
 def material_cost(price, grams):
-    return (price * grams + 500) // 1000
+    return (price * round(grams * 100) + 50000) // 100000
 
 
 def record_job(db, data):
@@ -108,7 +116,9 @@ def record_job(db, data):
     usage = []
     for entry in lines(data).values():
         reel = get_reel(db, entry)
-        grams = number(entry, "grams", minimum=1)
+        if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (reel["id"],)).fetchone():
+            raise ValueError("Szpula jest w archiwum")
+        grams = mass(entry, minimum=1)
         if grams > reel["grams"]:
             raise ValueError(f"Za mało filamentu na SP-{reel['id']}")
         usage.append((reel["id"], reel["name"] + " · " + reel["material"], grams, reel["price"]))
@@ -116,13 +126,13 @@ def record_job(db, data):
     job = db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
                      VALUES(?,?,?,?,?,?,?)""",
                      (field(data, "title"), ", ".join(u[1] for u in usage),
-                      sum(u[2] for u in usage), sum(material_cost(u[3],u[2]) for u in usage),
+                      round(sum(u[2] for u in usage),2), sum(material_cost(u[3],u[2]) for u in usage),
                       (electricity + 500)//1000, data.get("failed") == "on", token))
     annotate(db, job.lastrowid, data, 0)
     for entry in usage:
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
                    (job.lastrowid, *entry))
-        db.execute("UPDATE reels SET grams=grams-?,version=version+1 WHERE id=?", (entry[2],entry[0]))
+        db.execute("UPDATE reels SET grams=round(grams-?,2),version=version+1 WHERE id=?", (entry[2],entry[0]))
 
 
 def annotate(db, job_id, data, revision):
@@ -151,21 +161,21 @@ def correct_job(db, data):
         entry = entries[rid]
         if number(entry, "revision") != row["revision"]:
             raise ValueError("Rozliczenie zmieniło się. Odśwież stronę.")
-        grams = number(entry, "grams")
+        grams = mass(entry)
         total += grams
         cost += material_cost(row["price"], grams)
-        delta = row["grams"] - grams
+        delta = round(row["grams"] - grams,2)
         measured = db.execute("SELECT 1 FROM measurements WHERE reel_id=? AND through_job>=?",
                               (rid, job_id)).fetchone()
         if delta and not measured:
-            updated = db.execute("""UPDATE reels SET grams=grams+?,version=version+1
-                                 WHERE id=? AND grams+? BETWEEN 0 AND 10000000""",
+            updated = db.execute("""UPDATE reels SET grams=round(grams+?,2),version=version+1
+                                 WHERE id=? AND round(grams+?,2) BETWEEN 0 AND 10000000""",
                                  (delta,rid,delta))
             if not updated.rowcount and db.execute("SELECT 1 FROM reels WHERE id=?", (rid,)).fetchone():
                 raise ValueError(f"Sprawdź dostępny filament na SP-{rid}")
         db.execute("UPDATE usage SET grams=?,revision=revision+1 WHERE job_id=? AND reel_id=?",
                    (grams,job_id,rid))
-    db.execute("UPDATE jobs SET grams=?,material_cost=? WHERE id=?", (total,cost,job_id))
+    db.execute("UPDATE jobs SET grams=?,material_cost=? WHERE id=?", (round(total,2),cost,job_id))
 
 
 def change(db, action, data):
@@ -179,7 +189,16 @@ def change(db, action, data):
             return correct_job(db, data)
         if action != "add":
             item = get_reel(db, data)
+        if action in ("archive","restore"):
+            if action == "archive":
+                db.execute("INSERT OR IGNORE INTO archive VALUES(?)",(item["id"],))
+            else:
+                db.execute("DELETE FROM archive WHERE reel_id=?",(item["id"],))
+            db.execute("UPDATE reels SET version=version+1,slot=NULL WHERE id=?",(item["id"],))
+            return
         if action in ("add", "edit"):
+            if action == "edit" and db.execute("SELECT 1 FROM archive WHERE reel_id=?", (item["id"],)).fetchone():
+                raise ValueError("Najpierw przywróć szpulę")
             slot = field(data, "slot", False) or None
             color = field(data, "color")
             if slot and not re.fullmatch(r"[A-D][1-4]|EXT", slot):
@@ -187,8 +206,8 @@ def change(db, action, data):
             if not re.fullmatch(r"#[a-fA-F0-9]{6}", color):
                 raise ValueError("Nieprawidłowy kolor")
             fields = (field(data, "name"), field(data, "material"), color,
-                      field(data, "shelf", False), slot, number(data, "grams"),
-                      number(data, "price", 100), number(data, "tare"))
+                      field(data, "shelf", False), slot, mass(data),
+                      number(data, "price", 100), mass(data, "tare"))
             try:
                 if action == "add":
                     added = db.execute("INSERT INTO reels(name,material,color,shelf,slot,grams,price,tare) VALUES(?,?,?,?,?,?,?,?)", fields)

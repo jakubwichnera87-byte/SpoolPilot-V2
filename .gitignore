@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 dist/
 .env
+/*.json
+*.db
+*.db-*

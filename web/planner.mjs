@@ -39,7 +39,7 @@ export function plan(reels,options) {
     const used=quantity*grams
     remaining-=quantity
     cents+=Math.round(used*r.price/1000)
-    allocations.push({id:r.id,quantity,used,left:r.grams-used})
+    allocations.push({id:r.id,quantity,used,left:Number((r.grams-used).toFixed(2))})
   }
   return {allocations,remaining,cents}
 }

@@ -9,6 +9,7 @@
 <main>
 <section id="inventory">
 <div class="line"><h1>Szpule</h1><button class="accent" id="add">＋ Dodaj szpulę</button></div>
+<label><input id="archived" type="checkbox"> Pokaż archiwum</label>
 <p id="summary"></p>
 <div class="filters">
 <label>Wyszukaj<input id="search" type="search" placeholder="Marka, materiał, lokalizacja…"></label>
@@ -47,8 +48,8 @@
 <label>Cena za kg (zł)<input type="number" min="0" step=".01" name="price" value="80" required></label>
 <label>Średnica (mm)<input type="number" min=".001" max="30" step=".001" name="diameter" placeholder="np. 1,75"></label>
 <label>Gęstość (g/cm³)<input type="number" min=".001" max="30" step=".001" name="density" placeholder="np. 1,24"></label>
-<label>Masa brutto (g)<input type="number" min="0" id="gross"></label>
-<label>Tara (g)<input type="number" min="0" name="tare" value="0" required></label>
+<label>Masa brutto (g)<input type="number" min="0" step="0.01" id="gross"></label>
+<label>Tara (g)<input type="number" min="0" step="0.01" name="tare" value="0" required></label>
 </fieldset>
 <fieldset id="job">
 <label>Nazwa wydruku<input name="title" maxlength="80" required></label>
@@ -61,7 +62,7 @@
 <label><input type="checkbox" name="favorite"> Ulubiony</label>
 <label>Notatka<textarea name="note" rows="3" maxlength="1000"></textarea></label>
 </fieldset>
-<label><span id="mass"></span><input type="number" min="0" name="grams" required></label>
+<label><span id="mass"></span><input type="number" min="0" step="0.01" name="grams" required></label>
 <label id="weighLabel"><input type="checkbox" id="weighed"> Potwierdzam ważenie bez zmiany masy</label>
 <details id="extras"><summary>Inne szpule w tym wydruku</summary><div id="amounts"></div></details>
 <p role="alert" id="warning"></p>

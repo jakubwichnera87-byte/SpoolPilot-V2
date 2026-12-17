@@ -35,7 +35,7 @@ class Inventory(TestCase):
             change(self.db,'edit',dict(self.reel,id=1,version=1))
 
     def test_bad_values(self):
-        for x in [-1,0.5,'NaN','Infinity','1e999999999']:
+        for x in [-1,0.005,'NaN','Infinity','1e999999999']:
             with self.assertRaises(ValueError):
                 change(self.db,'job',dict(self.job,grams=x))
 
@@ -99,3 +99,15 @@ class Inventory(TestCase):
         self.assertEqual(snapshot(self.db)['reels'][0],reel)
         change(self.db,'delete',dict(id=1,version=2))
         self.assertIsNone(self.db.execute("SELECT * FROM profiles").fetchone())
+
+    def test_archive_and_fractional_usage(self):
+        change(self.db,"archive",dict(id=1,version=1))
+        self.assertIsNone(snapshot(self.db)["reels"][0]["slot"])
+        with self.assertRaises(ValueError):
+            change(self.db,"job",dict(self.job,version=2))
+        change(self.db,"restore",dict(id=1,version=2))
+        change(self.db,"job",dict(self.job,version=3,grams=12.34))
+        change(self.db,"correct",dict(id=1,usage=[dict(id=1,revision=1,grams=10.19)]))
+        state=snapshot(self.db)
+        self.assertEqual(state["reels"][0]["grams"],597.81)
+        self.assertEqual(state["jobs"][0]["material_cost"],82)

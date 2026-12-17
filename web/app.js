@@ -20,7 +20,7 @@ function options(){
     reserve:$('#reserve').valueAsNumber, count:$('#count').valueAsNumber}
 }
 function drawPlan(){
-  const chosen=reels.filter(r=>selectedReels.has(r.id))
+  const chosen=reels.filter(r=>!r.archived&&selectedReels.has(r.id))
   const result=plan(chosen,options())
   const box=$('#allocation')
   $('#unpick').hidden=!chosen.length
@@ -39,10 +39,11 @@ function drawPlan(){
 }
 $('#unpick').onclick=()=>{selectedReels.clear();draw()}
 function draw() {
+  $('#series').hidden=$('#archived').checked
   const q = $('#search').value.toLowerCase().trim()
   drawPlan()
-  const list = reels.filter(r=>[r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q))
-  $('#summary').textContent = list.length+' szpul · '+sum(list,r=>r.grams)+' g · '+money(sum(list,r=>Math.round(r.price*r.grams/1000)))
+  const list = reels.filter(r=>r.archived===$("#archived").checked && [r.name,r.material,r.shelf,r.slot,r.color,'SP-'+r.id].join(' ').toLowerCase().includes(q))
+  $('#summary').textContent = list.length+' szpul · '+Number(sum(list,r=>r.grams).toFixed(2))+' g · '+money(sum(list,r=>Math.round(r.price*r.grams/1000)))
   $('#items').replaceChildren()
   if (!list.length) $('#items').append(node('p',reels.length?'Brak wyników.':'Dodaj pierwszą szpulę, aby sprawdzić, na ile wydruków wystarczy.'))
   for (const r of list) {
@@ -68,6 +69,19 @@ function draw() {
     card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')),
       node('h2',r.material+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
       node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,node('p','Liczba kopii przy tej rezerwie: '+copies),job,edit)
+    const toggle=node('button',r.archived?'Przywróć':'Archiwizuj')
+    toggle.onclick=async()=>{
+      if(!r.archived&&!confirm('Przenieść SP-'+r.id+' do archiwum i zwolnić podajnik?')) return
+      try{
+        const response=await fetch(r.archived?'/restore':'/archive',{method:'POST',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({id:r.id,version:r.version})})
+        if(!response.ok) throw Error((await response.json()).error)
+        selectedReels.delete(r.id)
+        await refresh()
+      }catch(e){$('#error').textContent=e.message}
+    }
+    if(r.archived) card.replaceChildren(dot,node('small','SP-'+r.id),node('h2',r.material+' · '+r.name),node('p',r.grams+' g'))
+    card.append(toggle)
     $('#items').append(card)
   }
   drawHistory()
@@ -155,7 +169,7 @@ function openForm(mode,r={}){
   $('#extras summary').textContent=correction?'Zużycie poszczególnych szpul':'Inne szpule w tym wydruku'
   $('#amounts').replaceChildren()
   fields.grams.disabled=fields.grams.parentNode.hidden=correction||editing
-  const lines=correction?r.usage:job?reels.filter(x=>x.id!==r.id && x.grams>0):[]
+  const lines=correction?r.usage:job?reels.filter(x=>!x.archived&&x.id!==r.id && x.grams>0):[]
   for(const u of lines){
     const id=correction?u.reel_id:u.id
     const name=correction?u.label:u.name+' · '+u.material
@@ -163,6 +177,7 @@ function openForm(mode,r={}){
     const label=node('label','SP-'+id+' · '+name+' ('+note+')')
     const input=node('input','')
     input.type='number'
+    input.step='0.01'
     input.min=0
     input.max=correction?10000000:u.grams
     input.required=correction
@@ -179,7 +194,7 @@ function openForm(mode,r={}){
   $('#warning').textContent=''
   $('dialog h2').textContent=job?'Rozlicz · '+r.name:mode==='edit'?'Edytuj szpulę':'Nowa szpula'
   $('#mass').textContent=job?'Zużycie (g), dostępne '+r.grams+' g':'Pozostało netto (g)'
-  fields.grams.min=job?1:0
+  fields.grams.min=job?0.01:0
   fields.grams.max=job?r.grams:10000000
   fields.grams.value=job?(estimate(r,options())?.grams??''):1000
   if(mode==='edit'){
@@ -209,7 +224,7 @@ async function save(mode){
 }
 form.onsubmit=e=>{e.preventDefault();save(action)}
 $('#gross').oninput=fields.tare.oninput=()=>{
-  if($('#gross').value!=='') fields.grams.value=Number($('#gross').value)-Number(fields.tare.value)
+  if($('#gross').value!=='') fields.grams.value=(Number($('#gross').value)-Number(fields.tare.value)).toFixed(2).replace(/\.00$/,'')
 }
 fields.grams.oninput=()=>$('#gross').value=''
 $('#remove').onclick=()=>{if(confirm('Usunąć szpulę? Historia wydruków pozostanie.'))save('delete')}
@@ -217,6 +232,7 @@ $('#add').onclick=()=>openForm('add')
 $('#cancel').onclick=()=>modal.close()
 $('#stock').onclick=()=>{$('#inventory').hidden=false;$('#history').hidden=true;refresh()}
 $('#log').onclick=()=>{$('#inventory').hidden=true;$('#history').hidden=false;refresh()}
+$('#archived').onchange=draw
 $('.filters').oninput=draw
 $('#selection').oninput=drawHistory
 $('#clear').onclick=()=>{

@@ -36,3 +36,24 @@ W magazynie wybierz jednostkę i podaj zużycie jednej kopii razem z odpadem, li
 Dla metrów wpisz średnicę i gęstość z karty materiału. Plan zaokrągla zużycie jednej sztuki w górę do pełnego grama. Każda kopia mieści się na jednej szpuli. Plan zaczyna od szpuli o największej liczbie możliwych kopii, by ograniczyć liczbę zmian. Koszt obejmuje materiał dla zaplanowanych sztuk. Rozliczenie rzeczywistego zużycia jest oddzielne.
 
 Testy planera uruchom przez `node planner.test.mjs`.
+
+## Próbny import z 20.0.3
+
+Pracuj na prywatnej kopii eksportu JSON poza katalogiem projektu. Nie publikuj pliku, bo może zawierać dane logowania. Najpierw uruchom podgląd w pamięci, następnie wskaż **nowy** plik docelowy. Poniższe polecenia działają w powłoce Bash.
+
+```sh
+python3 migrate.py ~/eksport.json
+python3 migrate.py ~/eksport.json --new-db ~/proba-v2.sqlite
+SPOOL_DB=~/proba-v2.sqlite python3 server.py
+```
+
+Porównaj liczbę aktywnych i archiwalnych szpul, przypisania oraz stan kilku szpul po ważeniu. W historii sprawdź liczbę wydruków i ich koszty. Zachowaj oryginalną bazę i eksport do pełnej weryfikacji. Istniejący plik docelowy pozostaje chroniony przed nadpisaniem.
+
+Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolory, lokalizacje, ceny, archiwum, podajniki A1–D4 i EXT oraz podsumowania wydruków. Nadaje nowe identyfikatory. Historia nie odejmuje filamentu ponownie. Importowane rozliczenia nie obsługują jeszcze korekty poszczególnych szpul. Daty bez strefy traktowane są jako UTC. Anulowane wydruki trafiają do grupy nieudanych.
+
+- `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
+- `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
+- `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
+- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS, historia suszenia, zakupy, ustawienia i serwis.
+
+Archiwizacja zwalnia podajnik. Zaznacz „Pokaż archiwum”, aby przywrócić szpulę. Po przywróceniu wybierz podajnik ponownie.

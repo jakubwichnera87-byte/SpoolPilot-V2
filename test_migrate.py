@@ -1,0 +1,52 @@
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from inventory import snapshot
+from migrate import migrate, connect, closing, json, Path
+
+
+class Migration(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.source = Path(tmp.name)/"export.json"
+        self.target = self.source.with_suffix(".sqlite")
+        old = dict(id=14, archived=True, material="ABS", remaining_g=5)
+        self.data = dict(spools=[dict(id=-5, brand="Fil", material="PLA", rgba="aa2211ff",
+                                      remaining_g=934.15, cost_per_kg=72.50),old],
+                         archived_spools=[old],slots=[dict(title="A2",spool_id=-5)],
+                         prints=[dict(id=100,status="finished",title="Projekt",filament_grams=65.85,
+                                      completed_at="invalid",slot_breakdown=[dict(spool_id=-5)],
+                                      energy_pln=0.25,cost_pln=4.77)],
+                         cloud=dict(token="do-not-store-this-secret"))
+        self.write()
+
+    def write(self):
+        self.source.write_text(json.dumps(self.data),encoding="utf-8")
+
+    def test_preview_restore_and_protection(self):
+        original = self.source.read_bytes()
+        preview = migrate(self.source)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(preview,migrate(self.source,self.target))
+        self.assertEqual(self.source.read_bytes(),original)
+        self.assertEqual((preview["active"],preview["archived"],preview["undated"]),(1,1,1))
+        self.assertNotIn(b"do-not-store-this-secret",self.target.read_bytes())
+        with closing(connect(self.target)) as db:
+            state = snapshot(db)
+            archived,active = state["reels"]
+            self.assertTrue(archived["archived"])
+            self.assertEqual((active["slot"],active["grams"],active["price"]),("A2",934.15,7250))
+            job = state["jobs"][0]
+            self.assertEqual((job["grams"],job["failed"],job["power_cost"]),(65.85,0,25))
+            self.assertIsNone(job["created"])
+        saved = self.target.read_bytes()
+        with self.assertRaises(FileExistsError):
+            migrate(self.source,self.target)
+        self.assertEqual(saved,self.target.read_bytes())
+
+    def test_conflict_never_creates_database(self):
+        self.data["archived_spools"]=[dict(self.data["archived_spools"][0],remaining_g=4)]
+        self.write()
+        with self.assertRaises(ValueError):
+            migrate(self.source,self.target)
+        self.assertFalse(self.target.exists())

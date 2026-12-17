@@ -27,7 +27,7 @@ function summarize(rows) {
     const amount=cost(job)
     cents=amount===null||cents===null?null:cents+amount
   }
-  return {rows,grams,cents,failed}
+  return {rows,grams:Number(grams.toFixed(2)),cents,failed}
 }
 
 export function analyze(jobs,{from='',to='',query='',result='',star=false,printer=''}={}) {
