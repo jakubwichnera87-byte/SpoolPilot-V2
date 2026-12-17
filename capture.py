@@ -253,6 +253,8 @@ def _timeline(db):
         if not event["issue"]:
             del event["issue"]
         runs[row["run_id"]]["events"].append(event)
+    from studio import proposals
+    proposals(db,runs)
     return list(runs.values())
 
 

@@ -523,6 +523,7 @@ async function refresh(){
     if(names.includes(selected)) machine.value=selected
     $('#error').textContent=''
     draw()
+    return true
   } catch {$('#error').textContent='Nie można odczytać danych. Sprawdź serwer i odśwież stronę.'}
 }
 function matchesReel(r,q){

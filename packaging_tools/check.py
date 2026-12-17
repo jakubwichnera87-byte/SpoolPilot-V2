@@ -25,6 +25,12 @@ def request(url,path,data=None):
 def exercise(command,work):
     env = dict(os.environ,SPOOL_DB=str(work/"test.sqlite"))
     env.pop("SPOOL_HOST",None)
+    gcode=work/"Slicer task.gcode"
+    original=b"; total layer number: 40\n; filament used [g] = 18.4\n"
+    gcode.write_bytes(original)
+    result=subprocess.check_output([*command,gcode],env=env,cwd=work,timeout=40)
+    assert json.loads(result)["grams"]==18.4 and gcode.read_bytes()==original
+    print("Verified read-only slicer handoff")
     for first in (True,False):
         with subprocess.Popen([*command,"--port","0"],cwd=work,env=env,
                               stdout=subprocess.PIPE,text=True) as process:

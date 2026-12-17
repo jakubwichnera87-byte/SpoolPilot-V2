@@ -148,6 +148,21 @@ V2 używa implicit FTPS na porcie 990, trybu pasywnego, loginu `bblp` i kodu z b
 
 Proces przechowuje jedną tymczasową kopię. „Zamknij kopię” zwalnia plik. Kopia wygasa po 15 minutach od ostatniego odczytu i jest usuwana także przy zamknięciu sesji LAN. Wybór nowego pliku w innej karcie może wymagać ponownego pobrania. Test `python3 check_ftps.py -v` uruchamia lokalny symulator z tymczasowymi certyfikatami OpenSSL.
 
+## Propozycja po cięciu na tym samym komputerze
+
+W wersji testowej na Windows wskaż w ustawieniach skryptu po cięciu pełną ścieżkę do `SpoolPilot-V2.exe` z katalogu aplikacji. To serwer z obsługą pliku jako argumentu. Jeśli slicer nie obsługuje tego sposobu wywołania, przetestuj przekazanie pliku ręcznie. Z działającym Pythonem w katalogu projektu możesz użyć poniższych poleceń.
+
+```sh
+python3 server.py "Uchwyt.gcode"
+python3 server.py "Obudowa.gcode.3mf" --plate 2 --name "Górna pokrywa"
+```
+
+Program odczytuje jeden pocięty plik lokalnie. Nie modyfikuje G-code i nie uruchamia druku. Wybiera nazwę z `--name`, zmiennej `SLIC3R_PP_OUTPUT_NAME` lub nazwy pliku. Nazwa zadania musi odpowiadać nazwie po odrzuceniu końcówki .gcode, .3mf lub .gcode.3mf. Wielkość liter nie ma znaczenia. Tymczasowe nazwy typu plate_1 i projekty o wielu płytach bez wskazania płyty wymagają ręcznej weryfikacji. Nieobsługiwane dane powodują zakończenie z błędem, co może zatrzymać eksport w slicerze. Testuj na kopii.
+
+Na tym samym koncie i w tej samej bazie uruchom śledzenie LAN. Po wybraniu zadania w planerze sprawdź numer płyty, warstwy i szpulę przed użyciem propozycji. Dziennik proponuje wyłącznie pojedyncze narzędzie i jeden podajnik od pierwszej warstwy. Plan FTPS ma pierwszeństwo. Powtórzona nazwa z identyczną liczbą warstw, różne pliki lub wcześniejszy wydruk mogą zablokować podpowiedź. Zgodność nazwy i liczby warstw nie potwierdza tożsamości zadania.
+
+Lista zawiera maksymalnie 128 propozycji i działa przez sześć godzin od cięcia. W SQLite zapisuje skróty nazwy i treści, masę, warstwy, płytę i czas. Starsze rekordy są usuwane przy kolejnym dodaniu. Kopia JSON nie przenosi propozycji. Zamknięcie PC nie wysyła ich do Pi. Żeby śledzić postęp przy wyłączonym PC, uruchom monitor LAN z FTPS bezpośrednio na Pi.
+
 ## Planowanie z pliku
 
 W planerze rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub pocięty projekt z plikami `Metadata/plate_N.gcode`. Jeśli projekt ma kilka płyt, wskaż jedną. Limit pliku wejściowego i rozpakowanej płyty wynosi po 64 MiB. Plik przesłany z lokalnej przeglądarki serwer analizuje w pamięci. Nie wysyła go do drukarki.

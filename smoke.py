@@ -996,4 +996,21 @@ G1 E400"""
     assert p.input_value("#fullMass")=="41.25"
     assert p.input_value("#segments select")=="2"
     assert not errors,errors
+    from studio import submit
+    from pathlib import Path
+    gcode=Path(tmp)/"Input.gcode"
+    gcode.write_text("; total layer number: 3\n; filament used [g] = 27.1\n")
+    submit(server.DB,gcode)
+    record(dict(state="RUNNING",task="12",name="Input",active="A2",layer_num=1,total_layer_num=3))
+    record(dict(state="FINISH",task="12",layer_num=3,total_layer_num=3))
+    p.reload()
+    p.click("#log")
+    p.click("#reviewRuns")
+    p.select_option("#runChoice","2")
+    assert p.input_value("#fullMass")==""
+    p.once("dialog",lambda d:d.accept())
+    p.get_by_text("Użyj 27,1 g z programu do cięcia").click()
+    p.locator("#estimateResult").get_by_text("Warstwy 3/3 · 27,1 g").wait_for()
+    assert p.input_value("#fullMass")=="27.1"
+    assert not errors,errors
     browser.close()

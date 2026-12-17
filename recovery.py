@@ -228,6 +228,8 @@ def recover(db, document, apply=False,monitor=None,ticket=None,replacement=None)
                 populate(db,data)
                 if details.get("stations"):
                     rotate_epoch(db)
+            if apply:
+                db.execute("DELETE FROM studio_inbox")
             if apply and fingerprint(db)!=source:
                 raise ValueError("Zapisane dane różnią się od sprawdzonej kopii. Wycofano zmiany.")
             # If telemetry changed during validation or insertion, roll back.

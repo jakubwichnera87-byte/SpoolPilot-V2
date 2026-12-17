@@ -42,7 +42,7 @@ export function reconcile(openDraft,refresh){
     if(selected&&runs.some(r=>r.id===Number(selected))){
       picker.value=selected
       const latest=runs.find(r=>r.id===Number(selected))
-      if(linked?.revision!==latest.revision||JSON.stringify(linked.protected)!==JSON.stringify(latest.protected)){
+      if(linked?.revision!==latest.revision||JSON.stringify(linked.proposal)!==JSON.stringify(latest.proposal)||JSON.stringify(linked.protected)!==JSON.stringify(latest.protected)){
         const keepRows=linked&&JSON.stringify(linked.events)===JSON.stringify(latest.events)
         const existing=keepRows?[...rows.children]:null
         const layers=val('#layerTotal')
@@ -77,6 +77,26 @@ export function reconcile(openDraft,refresh){
       if(!source?.extrusion.length) $('#progressPct').value=linked.percent
     }else $('#stopAt').value=layers||1
     log.append(node('b',linked.started+' UTC · '+linked.percent+'% · warstwa '+linked.layer+'/'+(linked.layers||'—')))
+    if(linked.proposal&&!source){
+      const {plate,grams,layers}=linked.proposal
+      const offer=node('button','Użyj '+fmt(grams)+' g z programu do cięcia')
+      log.append(node('p','Propozycja według nazwy i liczby warstw'+(plate?' · płyta '+plate:'')+
+        '. Zweryfikuj projekt, materiał, numer płyty i ewentualne pominięcia.'),offer)
+      offer.onclick=async()=>{
+        const id=linked.id, revision=linked.revision
+        const proposal=JSON.stringify(linked.proposal)
+        if(!confirm('Czy potwierdzasz '+fmt(grams)+' g dla tego wydruku ('+layers+' warstw) i jednej szpuli?')) return
+        offer.disabled=true
+        try{
+          if(!await refresh()) throw Error('Brak aktualnego stanu. Spróbuj ponownie.')
+          if(source||linked?.id!==id||linked.revision!==revision||JSON.stringify(linked.proposal)!==proposal)
+            throw Error('Dane zadania uległy zmianie. Sprawdź podział ponownie.')
+          $('#fullMass').value=grams
+          calculate()
+        }catch(e){log.append(node('p',e.message))}
+        finally{offer.disabled=false}
+      }
+    }
     if(linked.platePlan){
       const {plate,grams,layers:total,conflict,single,skipped}=linked.platePlan
       const event=linked.events[0]

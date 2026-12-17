@@ -3,13 +3,14 @@ import capture
 import cloud
 import feeders
 import stations
+import studio
 import sqlite3
 import workshop
 from decimal import Decimal, DecimalException
 import re
 
 
-SCHEMA = stations.SCHEMA + cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
+SCHEMA = studio.SCHEMA + stations.SCHEMA + cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS cost_defaults(
         id INTEGER PRIMARY KEY CHECK(id=1),
         revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0),

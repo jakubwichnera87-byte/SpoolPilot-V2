@@ -152,7 +152,23 @@ if __name__ == "__main__":
     parser.add_argument("--cert")
     parser.add_argument("--key")
     parser.add_argument("--snapshot",metavar="FILE.sqlite",help="Save and verify a new SQLite backup, then exit")
+    parser.add_argument("sliced",nargs="?",help="Read a sliced file for a local plan proposal and exit")
+    parser.add_argument("--name",help="Final slicer output name")
+    parser.add_argument("--plate",type=int,help="Plate number for a multi-plate project")
     args = parser.parse_args()
+    if args.sliced:
+        import sqlite3
+        from studio import submit
+        if args.snapshot or args.browser or args.share or args.desktop:
+            parser.error("Wybierz jedną operację.")
+        try:
+            output=args.name or os.getenv("SLIC3R_PP_OUTPUT_NAME")
+            print(json.dumps(submit(DB,args.sliced,output,args.plate)))
+        except (sqlite3.Error,OSError,ValueError,OverflowError):
+            parser.error("Nie przyjęto planu. Sprawdź nazwę, płytę i masy narzędzi w planerze V2.")
+        raise SystemExit(0)
+    if args.name or args.plate is not None:
+        parser.error("Podaj plik po cięciu.")
     if args.snapshot:
         import sqlite3
         try:
