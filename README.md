@@ -140,3 +140,5 @@ Format SpoolPilot-V2/1 obejmuje lokalną bazę użytkową, łącznie z numeracj�
 W magazynie zawęź wyniki, np. do jednej półki. Wybierz „Ważenie seryjne”. Kolejka obejmuje widoczne aktywne szpule poza tymi, dla których działa minutnik suszenia. Sprawdź identyfikator i tarę. Wyjmij szpulę z podajnika i zważ ją bez akcesoriów. Wpisz masę brutto w gramach. Podgląd pokazuje masę netto i różnicę względem bieżącego stanu magazynu.
 
 „Potwierdź pomiar” od razu zapisuje jeden wynik, także gdy masa się nie zmieniła. Późniejsze korekty wcześniejszych wydruków zachowają ten pomiar. „Pomiń” pozostawia stan szpuli bez zmian. „Zakończ” przerywa serię i zachowuje potwierdzone wyniki. Jeśli stan szpuli zmienił się w międzyczasie, zakończ serię i sprawdź jej dane przed kolejnym ważeniem.
+
+Po pierwszym pomiarze podgląd wylicza prognozę z ostatniej zapisanej masy netto pomniejszonej o późniejsze zużycie z historii. Odchylenie to wynik nowego ważenia minus prognoza. Ręczna zmiana masy netto w edycji szpuli również ustawia punkt odniesienia. Wcześniejsze wydruki skorygowane po ważeniu nie zmieniają prognozy.

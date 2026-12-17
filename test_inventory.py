@@ -130,3 +130,19 @@ class Inventory(TestCase):
         change(self.db,'archive',dict(id=1,version=4))
         with self.assertRaises(ValueError):
             change(self.db,'weigh',dict(payload,version=5))
+
+    def test_reference_tracks_only_new_usage(self):
+        def reference():
+            return snapshot(self.db)['reels'][0]['reference']
+        self.assertIsNone(reference())
+        change(self.db,'job',self.job)
+        change(self.db,'weigh',dict(id=1,version=2,gross=664))
+        change(self.db,'job',dict(self.job,version=3,grams=11.11,request_id='j2'))
+        self.assertEqual(reference()['grams'],480)
+        self.assertEqual(reference()['used'],11.11)
+        for job in (1,2):
+            change(self.db,'correct',dict(id=job,usage=[dict(id=1,revision=1,grams=23.45)]))
+        self.assertEqual(reference()['used'],23.45)
+        change(self.db,'weigh',dict(id=1,version=5,gross=640))
+        self.assertEqual(reference()['grams'],456)
+        self.assertEqual(reference()['used'],0)

@@ -32,6 +32,7 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS measurements(
       id INTEGER PRIMARY KEY, reel_id INTEGER NOT NULL, grams INTEGER NOT NULL,
       through_job INTEGER NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE INDEX IF NOT EXISTS reel_usage ON usage(reel_id,job_id);
     CREATE INDEX IF NOT EXISTS measured_reels ON measurements(reel_id,through_job);
     """)
     return db
@@ -66,7 +67,15 @@ def snapshot(db):
     state["shopping"] = [s for s in state["shopping"] if not s["closed"]]
     archived = {r[0] for r in db.execute("SELECT reel_id FROM archive")}
     profiles = {r["reel_id"]:r for r in db.execute("SELECT * FROM profiles")}
+    references = {row["reel_id"]:dict(row) for row in db.execute("""
+        SELECT m.reel_id, m.created, m.grams, ROUND(COALESCE(SUM(u.grams),0),2) AS used
+        FROM measurements m
+        JOIN (SELECT MAX(id) AS latest FROM measurements GROUP BY reel_id) last
+          ON m.id=last.latest
+        LEFT JOIN usage u ON u.reel_id=m.reel_id AND u.job_id>m.through_job
+        GROUP BY m.id""")}
     for reel in state["reels"]:
+        reel["reference"] = references.get(reel["id"])
         reel["archived"] = reel["id"] in archived
         profile = profiles.get(reel["id"])
         for key in ("diameter","density"):

@@ -217,6 +217,12 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.locator("#items").get_by_text("466.25 g",exact=True).wait_for()
     p.reload()
     p.locator("#items").get_by_text("466.25 g",exact=True).wait_for()
+    p.fill("#search","SP-1")
+    p.click("#batch")
+    assert "466.25 g" in p.inner_text("#reference")
+    p.fill("#reading","651.25")
+    assert "odchylenie od prognozy +1 g" in p.inner_text("#difference")
+    p.click("#stopScale")
     assert not errors, errors
     browser.close()
     http.shutdown()

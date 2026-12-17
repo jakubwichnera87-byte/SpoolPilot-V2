@@ -323,6 +323,10 @@ function showReading(){
   $('#position').textContent='Szpula '+(index+1)+' z '+queue.length+' · zapisano '+measured
   $('#scaleReel').textContent=['SP-'+r.id,r.material,r.name,r.shelf,r.slot].filter(Boolean).join(' · ')
   $('#baseline').textContent='Tara '+r.tare+' g · w magazynie '+r.grams+' g netto'
+  const ref=r.reference
+  $('#reference').textContent=ref?
+    'Ostatni zapis masy '+ref.grams+' g ('+ref.created+' UTC) · późniejsze wydruki '+ref.used+' g':
+    'Brak wcześniejszego pomiaru. Sprawdź masę na wadze.'
   reading.min=r.tare
   reading.max=r.tare+10000000
   reading.value=''
@@ -333,9 +337,11 @@ function showReading(){
 reading.oninput=()=>{
   const r=queue[index]
   const net=Math.round(reading.valueAsNumber*100)-Math.round(r.tare*100)
-  const diff=net-Math.round(r.grams*100)
+  const ref=r.reference
+  const expected=ref?Math.round(ref.grams*100)-Math.round(ref.used*100):Math.round(r.grams*100)
+  const diff=net-expected
   $('#difference').textContent=reading.validity.valid?
-    'Netto '+net/100+' g · zmiana '+(diff>0?'+':'')+diff/100+' g':
+    'Netto '+net/100+' g · '+(ref?'odchylenie od prognozy ':'różnica względem magazynu ')+(diff>0?'+':'')+diff/100+' g':
     'Sprawdź masę brutto i tarę.'
 }
 function lockScale(locked){
