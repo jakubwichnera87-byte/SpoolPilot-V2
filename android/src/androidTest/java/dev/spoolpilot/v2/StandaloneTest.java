@@ -177,6 +177,20 @@ public class StandaloneTest {
             waitUntil(app,"window.databaseEpoch?.length===32 && document.querySelector('#items')?.innerText.includes('875 g')");
             app.recreate();
             waitUntil(app,"window.databaseEpoch?.length===32 && document.querySelector('#items')?.innerText.includes('875 g')");
+            evaluate(app,"document.querySelector('#add').click();"+
+                "document.querySelector('dialog [name=name]').value='Duplicate';"+
+                "document.querySelector('form .accent').click()");
+            waitUntil(app,"document.querySelector('#combine')?.hidden===false");
+            evaluate(app,"document.querySelector('#combine').open=true;"+
+                "document.querySelector('#keepReel').value='1';"+
+                "document.querySelector('#otherReel').value='2';"+
+                "document.querySelector('#combineGross').value='391';"+
+                "document.querySelector('#combineForm button').click()");
+            waitUntil(app,"document.querySelector('#combineApply')?.hidden===false");
+            evaluate(app,"window.confirm=()=>true;document.querySelector('#combineApply').click()");
+            waitUntil(app,"document.querySelector('#batchStatus')?.innerText.includes('Zachowano SP-1')");
+            app.recreate();
+            waitUntil(app,"document.querySelectorAll('#items article').length===1 && document.querySelector('#items')?.innerText.includes('391 g')");
         }
     }
 }

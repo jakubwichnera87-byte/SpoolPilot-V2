@@ -25,7 +25,7 @@ def request(path, action, body, epoch=""):
                 return json.dumps(recovery.handle(db,action,body))
             if len(body)>16384:
                 raise ValueError("Za duże zapytanie")
-            if action in ("/repair-preview","/repair-apply"):
+            if action in ("/combine-preview","/combine-apply","/repair-preview","/repair-apply"):
                 return json.dumps(recovery.handle(db,action,body))
             if action=="/state":
                 db.execute("BEGIN")

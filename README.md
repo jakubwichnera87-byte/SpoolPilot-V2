@@ -158,6 +158,16 @@ Minutnik przechowuje godzinę rozpoczęcia, planowany czas i wpisaną temperatur
 
 Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje zakupowe z rozpoznanym źródłem. Dla cykli pole `dried_at` traktowane jest jako czas zakończenia. Pozycje bez powiązania i cykle bez daty trafiają do licznika `skipped_supply`. Sprawdź rodzaj opakowania i podaj masę netto przy odbiorze importowanej pozycji.
 
+## Scalanie duplikatów szpuli
+
+Przed połączeniem sprawdź, czy oba wpisy opisują tę samą fizyczną szpulę. Zakończ druk, zsynchronizuj telefony i zrób kopię JSON. W Magazynie przy co najmniej dwóch aktywnych wpisach rozwiń „Scal duplikaty szpuli”.
+
+1. Wskaż wpis, którego numer SP, profil, tarę i cenę chcesz zachować. Wybierz drugi wpis do usunięcia. Jego etykieta QR straci ważność.
+2. Zważ szpulę z rdzeniem i wpisz masę brutto. Sprawdź podgląd. Nowy zapas odpowiada ważeniu po odjęciu tary pierwszego wpisu. Przykładowo 491 g brutto i 100 g tary daje 391 g netto.
+3. Potwierdź po sprawdzeniu obu numerów. Wpisy zachowują historyczne nazwy i ceny w wydrukach. Aplikacja przenosi powiązania historii, ważeń, podajników, suszenia i zakupów, łączy notatki oraz uzupełnia brakujący wariant, półkę i kod kreskowy. Po scaleniu sprawdź przypisanie AMS i wydrukuj etykietę z zachowanym numerem.
+
+Sprzeczne dane materiału, koloru, wariantu, kodu, podajnika lub RFID, dwa przyjęcia dostawy, udział obu wpisów w jednym wydruku i aktywne suszenie blokują scalanie. Po zmianie bazy wykonaj podgląd ponownie. Cofnięcie operacji wymaga przywrócenia kopii.
+
 ## Kopia i odtwarzanie V2
 
 1. Zakończ rozliczanie wydruków i zsynchronizuj oczekujące zmiany telefonu. Na urządzeniu przechowującym dane otwórz zakładkę „Ustawienia”, rozwiń „Kopia danych V2” i wybierz „Pobierz kopię JSON”.

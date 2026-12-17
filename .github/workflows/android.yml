@@ -10,6 +10,7 @@ on:
       - 'slices.py'
       - 'capture.py'
       - 'repair.py'
+      - 'combine.py'
       - 'cloud.py'
       - 'workshop.py'
       - 'recovery.py'

@@ -548,6 +548,29 @@ G1 E400"""
     p.click('#recovery summary')
     with p.expect_download():
         p.click('#backup')
+    server.phone=None
+    server.DB=tmp+'/combine.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        for name in ('Pierwsza','Druga'):
+            server.change(db,'add',dict(name=name,material='PLA',grams=600,price=60,
+                                        color='#123456',tare=100,density=1.24,diameter=1.75))
+    p.reload()
+    p.set_viewport_size(dict(width=375,height=812))
+    p.click('#combine summary')
+    p.select_option('#keepReel','1')
+    p.select_option('#otherReel','2')
+    p.fill('#combineGross','490.25')
+    p.click('#combineForm button')
+    p.locator('#combineReport').filter(has_text='390,25 g netto').wait_for()
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    p.fill('#combineGross','491')
+    assert p.is_hidden('#combineApply')
+    p.click('#combineForm button')
+    p.once('dialog',lambda dialog:dialog.accept())
+    p.click('#combineApply')
+    p.locator('#batchStatus').filter(has_text='Zachowano SP-1').wait_for()
+    assert p.locator('#items article').count()==1
+    assert p.inner_text('#weight')=='391 g'
     assert not errors, errors
     browser.close()
     http.shutdown()

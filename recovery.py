@@ -232,6 +232,9 @@ def preview_legacy(db, body,monitor=None):
 
 
 def handle(db, action, body,monitor=None,ticket=None):
+    if action in ("/combine-preview","/combine-apply"):
+        import combine
+        return combine.review(db,json.loads(body),action=="/combine-apply",monitor)
     if action in ("/repair-preview","/repair-apply"):
         return repair.review(db,json.loads(body),action=="/repair-apply")
     if action=="/legacy-preview":

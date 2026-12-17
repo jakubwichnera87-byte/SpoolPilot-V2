@@ -50,6 +50,18 @@
 <button id="downloadLabels">Zapisz HTML do druku</button>
 </details>
 </div>
+<details id="combine" hidden>
+<summary>Scal duplikaty szpuli</summary>
+<p>Użyj tylko dla dwóch wpisów tej samej fizycznej szpuli. Zakończ druk, zsynchronizuj telefony i zapisz kopię JSON w Ustawieniach. Zważ szpulę razem z rdzeniem.</p>
+<form id="combineForm">
+<label>Zachowaj wpis i jego profil<select id="keepReel" required></select></label>
+<label>Przenieś historię i usuń wpis<select id="otherReel" required></select></label>
+<label>Masa brutto (g)<input id="combineGross" type="number" step="0.01" min="0" required></label>
+<button>Sprawdź połączenie wpisów</button>
+</form>
+<p id="combineReport" role="status"></p>
+<button type="button" id="combineApply" hidden>Scal wpisy</button>
+</details>
 <details id="slice">
 <summary>Sprawdź G-code lub 3MF</summary>
 <label>Plik z programu do cięcia modeli (do 64 MiB)<input type="file" id="model" accept=".gcode,.3mf"></label>

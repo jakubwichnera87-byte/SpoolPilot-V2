@@ -39,6 +39,11 @@ def exercise(command,work):
                     assert not json.loads(request(url,"/state"))["reels"]
                     request(url,"/add",dict(name="Test",material="PLA",grams=620.15,
                                             color="#138cbc",price=66,tare=180))
+                    request(url,"/add",dict(name="Duplicate",material="PLA",grams=1000,
+                                            color="#138cbc",price=66,tare=180))
+                    pair=dict(keep=dict(id=1,version=1),duplicate=dict(id=2,version=1),gross=800.15)
+                    preview=json.loads(request(url,"/combine-preview",pair))
+                    request(url,"/combine-apply",dict(pair,confirmed=True,token=preview["token"]))
                 reels = json.loads(request(url,"/state"))["reels"]
                 assert len(reels)==1 and reels[0]["grams"]==620.15
                 if first:

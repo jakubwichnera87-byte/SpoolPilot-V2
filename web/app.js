@@ -385,6 +385,7 @@ async function refresh(){
     if(window.databaseEpoch!==state.epoch) return location.reload()
     ;({reels,jobs} = state)
     dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
+    listDuplicates()
     supply.draw(state)
     service(state)
     splitPrint(state)
@@ -652,6 +653,67 @@ $('#csv').onclick=()=>{
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
+const combineForm=$('#combineForm'), keepReel=$('#keepReel'), otherReel=$('#otherReel')
+const combineReport=$('#combineReport'), combineApply=$('#combineApply')
+let pendingMerge=null
+function clearMerge(){
+  pendingMerge=null
+  combineReport.textContent=''
+  combineApply.hidden=true
+}
+function listDuplicates(){
+  const active=reels.filter(r=>!r.archived)
+  $('#combine').hidden=active.length<2
+  clearMerge()
+  for(const select of [keepReel,otherReel]){
+    const previous=select.value
+    select.replaceChildren(new Option('Wybierz szpulę',''))
+    for(const r of active){
+      const label=['SP-'+r.id,r.name,r.material,r.subtype,r.color,r.slot,r.shelf,r.grams+' g','tara '+r.tare+' g'].filter(Boolean).join(' · ')
+      select.add(new Option(label,r.id))
+    }
+    if(active.some(r=>String(r.id)===previous)) select.value=previous
+  }
+  $('#combineGross').value=''
+}
+combineForm.oninput=clearMerge
+combineForm.onsubmit=async event=>{
+  event.preventDefault()
+  clearMerge()
+  const ref=select=>{
+    const {id,version}=reels.find(r=>r.id===Number(select.value))
+    return {id,version}
+  }
+  const draft={keep:ref(keepReel),duplicate:ref(otherReel),gross:$('#combineGross').value}
+  pendingMerge=draft
+  try{
+    const result=await postJSON('/combine-preview',draft)
+    if(pendingMerge!==draft) return
+    draft.token=result.token
+    combineReport.textContent=['Pozostanie SP-'+draft.keep.id+' · '+result.net.toLocaleString('pl-PL')+' g netto',
+      'Podajnik: '+(result.slot||'brak'),result.locked?'Blokada przypisania':'',result.tagged?'Powiązanie RFID':'',
+      'Przeniesione wydruki: '+result.jobs,'Zostaną połączone notatki. Zachowasz cenę, tarę i parametry pierwszego wpisu.',
+      'Etykieta SP-'+draft.duplicate.id+' straci ważność.'].filter(Boolean).join(' · ')
+    combineApply.hidden=false
+  }catch(error){if(pendingMerge===draft) combineReport.textContent=error.message}
+}
+combineApply.onclick=async()=>{
+  const draft=pendingMerge
+  if(!draft?.token||!confirm('To ta sama fizyczna szpula? Usunąć wpis SP-'+draft.duplicate.id+' i zapisać ważenie dla SP-'+draft.keep.id+'?')) return
+  combineApply.disabled=true
+  for(const field of combineForm.elements) field.disabled=true
+  try{
+    await postJSON('/combine-apply',{...draft,confirmed:true})
+    selectedReels.delete(draft.duplicate.id)
+    await refresh()
+    $('#batchStatus').textContent='Połączono wpisy. Zachowano SP-'+draft.keep.id+'.'
+  }catch(error){clearMerge();combineReport.textContent=error.message}
+  finally{
+    combineApply.disabled=false
+    for(const field of combineForm.elements) field.disabled=false
+  }
+}
+
 refresh()
 
 const scale=$('#scale'), reading=$('#reading')
@@ -721,7 +783,7 @@ $('#scale form').onsubmit=async e=>{
 }
 
 const tagOptions=$('#tagOptions'),tagStatus=$('#tagStatus')
-async function tagRequest(path,data){
+async function postJSON(path,data){
   const response=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
   const result=await response.json()
   if(!response.ok) throw Error(result.error)
@@ -758,7 +820,7 @@ function proposal(row){
     button.disabled=true
     try{
       const data={token:row.token,...Object.fromEntries(new FormData(panel))}
-      const result=await tagRequest('/ams-apply',data)
+      const result=await postJSON('/ams-apply',data)
       tagOptions.replaceChildren()
       tagStatus.textContent='Zapisano '+result.slot+' · SP-'+result.id
       await refresh()
@@ -771,7 +833,7 @@ $('#previewTags').onclick=async()=>{
   tagOptions.replaceChildren()
   tagStatus.textContent=''
   try{
-    const {changes}=await tagRequest('/ams-preview',{})
+    const {changes}=await postJSON('/ams-preview',{})
     tagOptions.replaceChildren(...changes.map(proposal))
   }catch(error){tagStatus.textContent=error.message}
 }

@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def execute_action(self,db,body,restore):
-        if restore or self.path in ("/backup","/repair-preview","/repair-apply","/replace"):
+        if restore or self.path in ("/backup","/combine-preview","/combine-apply","/repair-preview","/repair-apply","/replace"):
             rotate=phone is not None and self.path=="/replace"
             with phone.access.lock if rotate else nullcontext():
                 result=recovery.handle(db,self.path,body,monitor,self.headers.get("X-Preview"))
