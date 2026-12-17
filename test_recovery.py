@@ -34,7 +34,7 @@ class Recovery(TestCase):
         with closing(connect(":memory:")) as target:
             view = recover(target,self.backup)
             self.assertTrue(view["empty"])
-            self.assertEqual(view["counts"],dict(reels=2,archive=1,jobs=1,drying=1,shopping=1))
+            self.assertEqual(view["counts"],dict(reels=2,archive=1,jobs=1,drying=1,shopping=1,equipment=0,schedules=0,service_log=0))
             self.assertFalse(snapshot(target)["reels"])
             recover(target,self.backup,True)
             self.assertEqual(snapshot(self.db),snapshot(target))
@@ -70,6 +70,13 @@ class Recovery(TestCase):
     def test_previous_format(self):
         envelope = json.loads(self.backup)
         content = json.loads(envelope["content"])
+        for table in ("equipment","schedules","service_log"):
+            del content["tables"][table]
+        envelope.update(format="SpoolPilot-V2/3",content=encode(content))
+        envelope["sha256"]=sha256(envelope["content"].encode()).hexdigest()
+        with closing(connect(":memory:")) as target:
+            recover(target,encode(envelope),True)
+            self.assertEqual(snapshot(target),snapshot(self.db))
         del content["tables"]["imported_usage"]
         envelope.update(format="SpoolPilot-V2/2",content=encode(content))
         envelope["sha256"]=sha256(envelope["content"].encode()).hexdigest()

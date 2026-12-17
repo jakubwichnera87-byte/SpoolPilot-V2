@@ -5,6 +5,7 @@ on:
     paths:
       - 'android/**'
       - 'inventory.py'
+      - 'maintenance.py'
       - 'workshop.py'
       - 'recovery.py'
       - 'migrate.py'

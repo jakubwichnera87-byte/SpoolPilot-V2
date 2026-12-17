@@ -60,3 +60,10 @@ class MobileStore(TestCase):
                      dict(prints=[dict(id=1,status=[])])]:
             self.assertIn("error",self.call("/legacy-preview",**data))
         self.assertFalse(self.call("/state")["reels"])
+
+    def test_service_in_local_store(self):
+        self.assertTrue(self.call("/equipment",name="A",meter=12.5)["ok"])
+        self.assertTrue(self.call("/schedule",machine=1,revision=1,title="Test",period=10,baseline=0)["ok"])
+        self.assertEqual(self.call("/state")["equipment"][0]["tasks"][0]["status"],"due")
+        self.assertTrue(self.call("/service_done",machine=1,revision=2,task=1)["ok"])
+        self.assertEqual(self.call("/state")["equipment"][0]["tasks"][0]["remaining"],10)

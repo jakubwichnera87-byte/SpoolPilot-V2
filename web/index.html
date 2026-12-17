@@ -76,6 +76,13 @@
 <div aria-live="polite"><div id="cost"></div><p id="prior"></p></div><div id="jobs"></div></section>
 <section id="workshop" hidden>
 <h1>Warsztat</h1>
+<details id="service">
+<summary id="serviceSummary">Serwis drukarek</summary>
+<p>Wpisz odczyt z drukarki. Aktualizuj go ręcznie przed przeglądem. Zarejestruj czynność po jej wykonaniu.</p>
+<details id="newEquipment"><summary>Nowa drukarka w serwisie</summary></details>
+<label hidden>Drukarka w serwisie<select id="equipmentList"></select></label>
+<div id="servicePanel"></div>
+</details>
 <div id="work">
 <b id="workSummary">Zakupy i suszenie</b>
 <label>Próg niskiego zapasu na materiał (g)<input id="threshold" type="number" min="0" value="250"></label>

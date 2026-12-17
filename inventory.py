@@ -1,3 +1,4 @@
+import maintenance
 import sqlite3
 import workshop
 from decimal import Decimal, DecimalException
@@ -8,7 +9,7 @@ def connect(path):
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
-    db.executescript(workshop.SCHEMA + """
+    db.executescript(maintenance.SCHEMA + workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS reels(
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, material TEXT, color TEXT,
       shelf TEXT, slot TEXT UNIQUE, grams INTEGER CHECK(grams>=0), price INTEGER,
@@ -135,6 +136,7 @@ def snapshot(db):
         COALESCE(i.editable,1) AS editable, COALESCE(i.history_only,0) AS history_only
         FROM usage u LEFT JOIN reels r ON r.id=u.reel_id LEFT JOIN imported_usage i USING(job_id,reel_id) ORDER BY u.job_id,u.reel_id"""):
         jobs[row["job_id"]]["usage"].append(dict(row))
+    state["equipment"]=maintenance.overview(db)
     return state
 
 
@@ -261,6 +263,8 @@ def weigh(db, item, data):
 def change(db, action, data):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        if action in maintenance.ACTIONS:
+            return maintenance.record(db,action,data)
         if action in workshop.ACTIONS:
             return workshop.change_workshop(db,action,data)
         if action == "job":

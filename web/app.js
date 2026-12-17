@@ -1,3 +1,4 @@
+import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
 import {estimate,gramsPerMeter,plan} from './planner.mjs'
@@ -23,6 +24,7 @@ function node(tag, value) {
 }
 
 const supply=workshop(api,refresh)
+const service=maintenance(api,refresh)
 const selectedReels=new Set()
 function options(){
   return {need:$('#need').valueAsNumber, unit:$('#unit').value,
@@ -174,6 +176,7 @@ async function refresh(){
     ;({reels,jobs} = state)
     dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
     supply.draw(state)
+    service(state)
     const machine=$('#machine'), selected=machine.value
     const names=[...new Set(jobs.map(j=>j.printer).filter(Boolean))].sort()
     machine.replaceChildren(new Option('Wszystkie',''),...names.map(n=>new Option(n,n)))

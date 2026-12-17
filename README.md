@@ -56,7 +56,7 @@ Importer mapuje podstawowe dane szpul, pozostałą masę do 0,01 g, tarę, kolor
 - `missing_price` oznacza liczbę szpul bez ceny. Uzupełnij cenę przed rozliczeniem, bo domyślnie wynosi 0. Brakująca tara również wynosi 0.
 - `unknown_color` wskazuje liczbę zastępczych szarych oznaczeń. `missing_links` liczy nierozpoznane powiązania.
 - `undated` obejmuje wpisy bez daty i błędne daty. `missing_cost` oznacza niepełne koszty historyczne.
-- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS, ustawienia i serwis.
+- `unsupported_sections` liczy pominięte sekcje główne, bez pól wewnętrznych. Poza zakresem są m.in. logowanie, konfiguracja urządzeń, blokady AMS i ustawienia.
 
 Raport importu rozdziela wydruki na trzy grupy.
 
@@ -74,7 +74,7 @@ Jeśli brakuje `remaining_g`, importer wylicza masę z `label_weight` i `weight_
 
 Wybierz „Dodaj szpulę” i rozwiń katalog. Wyszukaj aktywną lub archiwalną szpulę po nazwie, materiale, EAN albo identyfikatorze SP. Możesz użyć samej tary, koloru lub pełnego profilu wraz z ceną. Przy pełnym profilu sprawdź masę z etykiety, a gdy jej brakuje, wpisz masę netto. Wzorzec pomija miejsce przechowywania, podajnik, prywatną notatkę i bieżący stan zużycia. Przy odbiorze zakupu kod kreskowy trzeba sprawdzić na nowym opakowaniu i wpisać osobno.
 
-Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 3 zawierają pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty 1 i 2.
+Flow Ratio i PA K zapisują parametry kalibracji. Nie zmieniają rozliczeń masy. Sprawdź ich zastosowanie dla konkretnej drukarki i dyszy. Kopie JSON V2 w formacie 4 zawierają dane serwisu, pola profilu, prywatne notatki oraz reguły korekty importowanych rozliczeń. Aplikacja odczytuje także wcześniejsze formaty 1, 2 i 3.
 
 ## Eksperymentalny odczyt Bambu LAN
 
@@ -160,3 +160,11 @@ W magazynie zawęź wyniki, np. do jednej półki. Wybierz „Ważenie seryjne�
 „Potwierdź pomiar” od razu zapisuje jeden wynik, także gdy masa się nie zmieniła. Późniejsze korekty wcześniejszych wydruków zachowają ten pomiar. „Pomiń” pozostawia stan szpuli bez zmian. „Zakończ” przerywa serię i zachowuje potwierdzone wyniki. Jeśli stan szpuli zmienił się w międzyczasie, zakończ serię i sprawdź jej dane przed kolejnym ważeniem.
 
 Po pierwszym pomiarze podgląd wylicza prognozę z ostatniej zapisanej masy netto pomniejszonej o późniejsze zużycie z historii. Odchylenie to wynik nowego ważenia minus prognoza. Ręczna zmiana masy netto w edycji szpuli również ustawia punkt odniesienia. Wcześniejsze wydruki skorygowane po ważeniu nie zmieniają prognozy.
+
+## Serwis drukarek
+
+W zakładce „Warsztat” rozwiń „Serwis drukarek”. Dodaj urządzenie pod własną nazwą i wpisz łączną liczbę godzin pracy z jego licznika. Dla każdej czynności podaj interwał oraz stan licznika przy ostatnim przeglądzie. Jeśli chcesz rozpocząć harmonogram od dzisiaj, pozostaw bieżący odczyt.
+
+V2 oblicza termin na podstawie wpisanego licznika. Aktualizuj go ręcznie. Ostrzeżenie „Wkrótce” pojawia się po upływie 80% interwału. To próg przyjęty w V2. Po osiągnięciu terminu zadanie ma status „Do wykonania”. Po wykonaniu przeglądu sprawdź stan licznika i potwierdź wpis. Dziennik zachowa datę, odczyt i notatkę. Zmiana interwału zachowuje poprzedni punkt odniesienia.
+
+Import 20.0.3 obsługuje zadania z `maintenance_items` i dziennik z `maintenance_logs`. Do odczytu nazwy i godzin wykorzystuje `printers_list` oraz `printer_config` dla drukarek powiązanych z serwisem. Raport wskazuje brak licznika (`unknown_meters`) i zachowane wpisy bez zadania (`detached_logs`). Sprawdź te pozycje przed użyciem harmonogramu. Numery seryjne i dane połączenia nie są potrzebne do serwisu.

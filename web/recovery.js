@@ -43,6 +43,7 @@ file.onchange=async()=>{
     status.textContent=[new Date(created).toLocaleString('pl-PL'),
       'Szpule: '+c.reels+' (archiwum: '+c.archive+')','Wydruki: '+c.jobs,'Cykle: '+c.drying,
       'Pozycje zakupowe z historią: '+c.shopping,
+      'Drukarki w serwisie: '+c.equipment,'Zadania: '+c.schedules,'Wpisy serwisu: '+c.service_log,
       empty?'Możesz odtworzyć tę kopię.':'Baza była już używana. Dostępny tylko podgląd.'].join(' · ')
     if(empty){
       preview=text
@@ -71,7 +72,8 @@ const reportNames={
   missing_price:'Brak ceny szpuli', missing_cost:'Niepełny koszt wydruku',
   unknown_color:'Zastępczy kolor', undated:'Brak daty wydruku',
   missing_links:'Brak powiązania', skipped_supply:'Pominięte zakupy i suszenie',
-  unsupported_sections:'Pominięte sekcje'
+  service_tasks:'Zadania serwisowe', service_logs:'Wpisy serwisu', detached_logs:'Wpisy bez zadania',
+  unknown_meters:'Brak licznika godzin', unsupported_sections:'Pominięte sekcje'
 }
 let staged=null
 legacyFile.onchange=async()=>{
@@ -91,7 +93,7 @@ legacyFile.onchange=async()=>{
       const row=document.createElement('div')
       const count=document.createElement('b')
       count.textContent=result.report[key]
-      if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs'].includes(key))
+      if(result.report[key]&&!['active','archived','slots','prints','drying','shopping','editable_jobs','service_tasks','service_logs'].includes(key))
         row.className='review'
       row.append(name,count)
       panel.append(row)

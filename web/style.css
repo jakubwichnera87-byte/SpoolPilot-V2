@@ -131,3 +131,14 @@ body:not([data-view=stock]) :is(.stockTools,#batchStatus),#batchStatus:empty{dis
 #legacyReport{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin-top:16px}
 #legacyReport div{display:flex;justify-content:space-between;gap:12px;padding:6px;border-bottom:1px solid var(--line)}
 #legacyReport .review{color:var(--warn)}
+#service{padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--paper);overflow-wrap:anywhere}
+#service form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));align-items:end;gap:12px;margin:12px 0}
+#service form p{grid-column:1/-1;margin:0}
+#service form p:empty{display:none}
+#serviceTasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;align-items:start}
+#serviceTasks progress{display:block;width:100%;accent-color:var(--teal);margin:8px 0}
+#serviceTasks .due{color:var(--warn)}
+#serviceTasks .soon{color:var(--ink);background:var(--tint);padding:4px 8px;border-radius:6px}
+.serviceEntry{padding:12px 0;border-top:1px solid var(--line)}
+.serviceEntry b{display:block}
+.serviceEntry p{margin:4px 0;white-space:pre-wrap}

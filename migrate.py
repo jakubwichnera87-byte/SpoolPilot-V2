@@ -1,5 +1,6 @@
 """Offline import of supported 20.0.3 export fields into a new V2 database."""
 import argparse
+import maintenance
 from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -79,13 +80,13 @@ def import_usage(db, job_id, job, originals, reel_ids, labels, report):
 
 
 def build(db, data):
-    if not isinstance(data, dict) or not ("spools" in data or "prints" in data):
+    if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data):
         raise ValueError("Brak sekcji spools lub prints")
     report = dict(summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
-                      "slots","printers_list","shopping_items","drying_logs","app_name","version","exported_at"}))
+                      "maintenance_items","maintenance_logs","slots","printers_list","shopping_items","drying_logs","app_name","version","exported_at"}))
     slots = {}
     for slot in rows(data, "slots"):
         if slot.get("spool_id") is None:
@@ -203,6 +204,7 @@ def build(db, data):
                      printer=printers.get(job.get("printer_id")) or "",
                      favorite="on" if job.get("is_favorite") else ""),0)
             report["prints"] += 1
+        report.update(maintenance.import_records(db,data))
     return report
 
 

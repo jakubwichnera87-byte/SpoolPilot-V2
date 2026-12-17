@@ -6,7 +6,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 |---|---|---|
 | Magazyn | Dodawanie, edycja, usuwanie, ważenie pojedyncze i seryjne z prognozą, filtr, planowanie serii w gramach lub metrach, lokalny katalog z własnych szpul, EAN, notatki, masa etykietowa, średnica, gęstość, Flow Ratio i PA K, archiwum, etykiety QR, zakupy i suszenie | Wbudowany katalog producentów, potwierdzenie pól profilu z eksportu, scalanie, skanowanie na żywo |
 | AMS | Ręczne przypisania A1–D4 oraz EXT, kontrola zajętości | Urządzenia, RFID, blokady, zmiany szpul podczas pracy, ubytki i wznowienie |
-| Historia | Ręczne rozliczenie wielu szpul, korekty po ważeniu, materiał i energia, notatki, ulubione, filtry, porównanie okresów i CSV PL | Zapis automatyczny, korekty dla zadań z chmury, okresy, taryfy, serwis |
+| Historia | Ręczne rozliczenie wielu szpul, korekty po ważeniu, materiał i energia, notatki, ulubione, filtry, porównanie okresów, CSV PL i serwis z ręcznym licznikiem | Zapis automatyczny, korekty dla zadań z chmury, okresy, taryfy, odczyt godzin z urządzenia i potwierdzenie progów serwisowych |
 | Synchronizacja | Kontrola wersji, ochrona przed ponownym rozliczeniem i kolejka lokalizacji z synchronizacją TLS | Kolejka pozostałych operacji, scalanie pól, konflikty i odzyskiwanie |
 | Drukarki | Eksperymentalny odczyt MQTT/TLS, status, temperatura, ETA, warstwy i AMS na symulatorze | Konfiguracja wielu drukarek, FTPS, Cloud, kontrole zależne od uprawnień, weryfikacja sprzętowa |
 | Pliki | Odczyt metadanych G-code i 3MF, wybór płyty, zmiany narzędzi, przekazanie masy do planera | Podgląd ścieżek, edycja, integracja slicera, transfer do drukarki |

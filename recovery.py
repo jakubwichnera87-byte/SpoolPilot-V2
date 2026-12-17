@@ -5,15 +5,16 @@ from hashlib import sha256
 import json
 import math
 import sqlite3
+import maintenance
 
 from inventory import connect
 
-FORMAT = "SpoolPilot-V2/3"
+FORMAT = "SpoolPilot-V2/4"
 LIMIT = 16 * 1024 * 1024
 # Order is also the insertion order for foreign keys. Never accept table or
 # column names from the uploaded file as SQL identifiers.
 TABLES = ("reels","archive","profiles","jobs","annotations","usage",
-          "measurements","shopping","receipts","drying","workshop_events","material_details","imported_usage")
+          "measurements","shopping","receipts","drying","workshop_events","material_details","imported_usage") + maintenance.TABLES
 SEQUENCES = ("reels","jobs","shopping","drying")
 
 
@@ -41,20 +42,19 @@ def decode(document):
         raise ValueError("Kopia przekracza limit 16 MiB")
     try:
         envelope = json.loads(document)
-        if envelope["format"] not in (FORMAT,"SpoolPilot-V2/1","SpoolPilot-V2/2"):
+        if envelope["format"] not in (FORMAT,"SpoolPilot-V2/1","SpoolPilot-V2/2","SpoolPilot-V2/3"):
             raise ValueError()
         payload = envelope["content"]
         if not isinstance(payload,str) or sha256(payload.encode()).hexdigest()!=envelope["sha256"]:
             raise ValueError()
         content = json.loads(payload)
-        if envelope["format"]!=FORMAT:
-            if not isinstance(content["tables"],dict) or "imported_usage" in content["tables"]:
-                raise ValueError()
-            content["tables"]["imported_usage"]=[]
-        if envelope["format"]=="SpoolPilot-V2/1":
-            if not isinstance(content["tables"],dict) or "material_details" in content["tables"]:
-                raise ValueError()
-            content["tables"]["material_details"]=[]
+        version=int(envelope["format"].split("/")[1])
+        for since,names in ((2,("material_details",)),(3,("imported_usage",)),(4,maintenance.TABLES)):
+            if version<since:
+                for name in names:
+                    if not isinstance(content["tables"],dict) or name in content["tables"]:
+                        raise ValueError()
+                    content["tables"][name]=[]
         if (not isinstance(content["tables"],dict) or set(content["tables"])!=set(TABLES)
                 or not isinstance(content["sequence"],dict)
                 or not set(content["sequence"]).issubset(SEQUENCES)):
@@ -119,7 +119,7 @@ def recover(db, document, apply=False):
                 populate(db,data)
         tables = data["tables"]
         return dict(created=data["created"],empty=ready,restored=apply,
-                    counts={k:len(tables[k]) for k in ("reels","archive","jobs","drying","shopping")})
+                    counts={k:len(tables[k]) for k in ("reels","archive","jobs","drying","shopping",*maintenance.TABLES)})
     except (sqlite3.Error,OverflowError,UnicodeError) as exc:
         raise ValueError("Nie można odtworzyć danych V2") from exc
 
@@ -134,8 +134,8 @@ def preview_legacy(db, body):
         data=json.loads(body.lstrip("\ufeff"),parse_float=Decimal)
         with closing(connect(":memory:")) as staged:
             report=build(staged,data)
-            if not (report["active"] or report["archived"] or report["prints"]):
-                raise ValueError("Eksport nie zawiera szpul ani wydruków.")
+            if not (report["active"] or report["archived"] or report["prints"] or report["service_tasks"] or report["service_logs"]):
+                raise ValueError("Brak szpul, wydruków i danych serwisowych.")
             document=export(staged)
         ready=recover(db,document)["empty"]
         return dict(report=report,document=document if ready else None)

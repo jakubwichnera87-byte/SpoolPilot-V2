@@ -72,11 +72,11 @@ public class StandaloneTest {
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#add')?.onclick");
             evaluate(app,"document.querySelector('#add').click();"+
-                "document.querySelector('[name=name]').value='Android test';"+
+                "document.querySelector('dialog [name=name]').value='Android test';"+
                 "document.querySelector('form .accent').click()");
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('Android test')");
             evaluate(app,"document.querySelector('#items button').click();"+
-                "document.querySelector('[name=title]').value='Pierwszy wydruk';"+
+                "document.querySelector('dialog [name=title]').value='Pierwszy wydruk';"+
                 "document.querySelector('form .accent').click()");
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
             app.recreate();
