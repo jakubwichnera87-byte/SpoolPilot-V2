@@ -80,7 +80,7 @@ def transfer(db,a,b,memo):
     # Move the usage key and its dependent imported accounting flags together.
     db.execute("PRAGMA defer_foreign_keys=ON")
     db.execute("UPDATE usage SET reel_id=?,revision=revision+1 WHERE reel_id=?",pair)
-    for table in ("imported_usage","measurements","feed_events","drying","receipts","reel_tags"):
+    for table in ("imported_usage","usage_basis","measurements","feed_events","drying","receipts","reel_tags"):
         db.execute(f"UPDATE {table} SET reel_id=? WHERE reel_id=?",pair)
     db.execute("UPDATE shopping SET source=?,version=version+1 WHERE source=?",pair)
     if b["locked"]:

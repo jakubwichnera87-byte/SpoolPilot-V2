@@ -283,7 +283,7 @@ W ustawieniach dodasz profile drukarek. Każdy zachowuje własne przypisania i b
 
 Przy podawaniu z suszarki przez AMS ustaw materiał w drukarce i przypisz do używanego wejścia szpulę z suszarki. Przy rozliczaniu sprawdź każdy odcinek. Sprzeczny odczyt materiału, koloru, odmiany lub identyfikatora RFID wymaga ręcznego wskazania szpuli.
 
-Format SpoolPilot-V2/17 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia przechowuje nazwy profili i przypisania podajników. Nie zawiera adresów ani numerów seryjnych z konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+Format SpoolPilot-V2/18 dodaje składniki masy z planera. Można wczytać także starsze kopie V2. Nowa kopia obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia przechowuje nazwy profili i przypisania podajników. Nie zawiera adresów ani numerów seryjnych z konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ### Porównanie planu z historią po imporcie
 
@@ -293,9 +293,11 @@ W historii użyj filtra „Kontrola importu”. Przegląd wykrywa rozbieżność
 
 Najpierw rozlicz ostatni wydruk i odłącz szpulę od podajnika. W magazynie rozwiń **Szpula się skończyła** i potwierdź **Zapisz 0 g**. To nowe ważenie. Historia wydruków zachowuje poprzednie masy. Korekty tych wpisów nie zmieniają stanu po ważeniu.
 
-Gdy od poprzedniego ważenia ujęto wszystkie wydruki w surowych gramach z programu do cięcia, możesz zaznaczyć uczenie. Pomiń je po ręcznym zużyciu, zmianie wariantu, dodaniu zapasu lub korekty do masy. Próbka wymaga co najmniej 200 g zużycia z odchyleniem do 10%. Program odrzuca rozliczenia nieudane, niespójne lub powiązane z importowaną historią.
+Uczenie wymaga ważenia początkowego, co najmniej 200 g masy bazowej i odchylenia do 10%. Potwierdź, że od ostatniego ważenia zapisano wszystko dla tego samego materiału i wariantu. Wpisy ręczne i starsze wpisy bez rozbicia muszą zawierać wyłącznie surową masę z programu do cięcia. Pomiń uczenie, jeśli część filamentu zużyto poza ewidencją. Wydruki nieudane, rozbieżności po edycji masy z planera, sprzeczne materiały i historia importowana wykluczają próbkę.
 
-Korekta dla tego samego materiału i wariantu to suma mas z ważeń początkowych podzielona przez sumę rozliczonych gramów, pomniejszona o jeden i wyrażona w procentach. Przykładowo 500 g podzielone przez 480 g daje dodatkowe 4,167%. Po zmianie sumy w historii próbka przestaje wpływać na wynik. W planerze włącz korektę zamiast zwykłego zapasu. Składniki startowe, gęstość i płukanie pozostają osobne. Sprawdź, czy nie są już uwzględnione. Metoda dotyczy przedwczesnego wyczerpania szpuli i nie wykrywa zawyżonych odliczeń.
+Planer zapisuje dla każdej szpuli osobno masę bazową po przeliczeniu gęstości, stałe dodatki na start i płukanie oraz końcową liczbę odliczonych gramów. Uczenie pomija wcześniejszy zapas procentowy. Od masy z ważenia odejmuje stałe dodatki. Sumę tak skorygowanych ważeń dzieli przez sumę mas bazowych, odejmuje jeden i wyraża wynik w procentach. Dzięki temu wcześniejsza korekta nie wpływa ponownie na wyliczenie.
+
+Przykład dla 1000 g netto i 940 g z planera przy 10 g na start i płukanie. Wcześniejsza korekta 3,093% dawała łącznie 979,07 g zużycia. Jeśli szpula fizycznie się skończyła, nowa próbka daje (1000 − 10) / 940 − 1, czyli około 5,319%. Przy wielu próbkach dłuższe serie mają większy wpływ. Korekta zapisów w historii może wykluczyć wcześniejszą próbkę. W planerze włącz korektę zamiast zwykłego zapasu. Sprawdź, czy masa z pliku nie obejmuje już startu i płukania. Metoda dotyczy przedwczesnego wyczerpania szpuli i nie wykrywa zawyżonych odliczeń.
 
 ## Ważenie seryjne
 

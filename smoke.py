@@ -1029,6 +1029,16 @@ G1 E400"""
     p.locator("#estimateResult").get_by_text("Warstwy 1/1 · 103,09 g").wait_for()
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors,errors
+    p.fill("#startup","1.5")
+    p.click("#reviewUsage")
+    p.fill("dialog [name=title]","Próba korekty")
+    assert p.input_value("dialog [name=grams]")=="104.59"
+    p.click("#saveEntry")
+    p.locator("dialog[open]").wait_for(state="hidden")
+    with closing(server.connect(server.DB)) as check:
+        assert tuple(check.execute("SELECT base,fixed,booked FROM usage_basis WHERE reel_id=2").fetchone())==(10000,150,10459)
+    p.click("#stock")
+    p.locator("#items").filter(has_text="Masa bazowa 100 g · start i płukanie 1,5 g · zapas 3,09 g").wait_for(state="attached")
     record=Recorder(server.DB,"sim-2")
     record(dict(state="RUNNING",task="11",active="A2",layer_num=1,total_layer_num=4,
                 platePlan=dict(plate=2,layers=4,grams=41.25,single=True)))

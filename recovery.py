@@ -39,6 +39,7 @@ GENERATIONS = (
     ("imported_plans",),
     ("depletion",),
     ("run_plans",),
+    ("usage_basis",),
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]

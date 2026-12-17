@@ -334,7 +334,7 @@ export function reconcile(openDraft,refresh,postJSON){
       review.disabled=false
       const note=notes.join('\n')
       review.onclick=()=>openDraft(plan.usage,partial||linked?.phase==='FAILED',
-        note.length<=1000?note:notes[0],linked?.title||source?.name,linked)
+        note.length<=1000?note:notes[0],linked?.title||source?.name,linked,plan.basis)
     }catch(error){result.append(node('p',error.message))}
   }
   function changePlate(file){

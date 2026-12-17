@@ -90,3 +90,11 @@ test('startup requires an unambiguous first reel and known density, waste is alr
   assert.equal(auxiliaryUsage({...data,auxiliary:{...data.auxiliary,uncertain:true}},first,1).suggestion,null)
   assert.equal(auxiliaryUsage({...data,tools:[100,10]},first,1).suggestion,null)
 })
+
+test('carry the original material basis separately from the prior correction, startup and purge',()=>{
+  const reel={id:7,calibration:{percent:3.093}}
+  const same=segments.map(r=>({...r,reel,changes:1}))
+  const result=allocate({...plate,tools:[940]},same,{...opts,learned:true,startup:7,loss:1})
+  assert.deepEqual(result.basis[7],{base:94000,fixed:1000,booked:97907})
+  assert.deepEqual(result.usage,[{id:7,grams:979.07}])
+})

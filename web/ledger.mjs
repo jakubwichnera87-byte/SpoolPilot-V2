@@ -109,6 +109,7 @@ export function allocate({tools,layers,extrusion=[],densities=[],objects=[]},seg
     }
   }
   result.sort((a,b)=>a.first-b.first||a.tool-b.tool)
+  const parts=new Map()
   let exact=0,allocated=0
   for(const [i,r] of result.entries()){
     r.startup=i?0:startup
@@ -116,6 +117,10 @@ export function allocate({tools,layers,extrusion=[],densities=[],objects=[]},seg
     if(learned!=null&&(!Number.isFinite(learned)||learned<0||learned>10))
       throw Error('Sprawdź korektę materiału.')
     const calc=adjusted(r.base,r.ratio,learned??waste,r.startup,r.changes,loss)
+    const component=parts.get(r.reel.id)??{base:0,fixed:0}
+    component.base+=r.base*r.ratio
+    component.fixed+=r.startup+r.changes*loss
+    parts.set(r.reel.id,component)
     exact+=calc.exact
     const cents=Math.round(rounded(exact)*100)
     Object.assign(r,{grams:(cents-allocated)/100,waste:calc.waste,purge:calc.purge,base:rounded(r.base)})
@@ -123,7 +128,16 @@ export function allocate({tools,layers,extrusion=[],densities=[],objects=[]},seg
     totals.set(r.reel.id,(totals.get(r.reel.id)??0)+Math.round(r.grams*100))
   }
   const usage=[...totals].filter(([,n])=>n>0).map(([id,n])=>({id,grams:n/100}))
-  return {rows:result,usage,total:allocated/100}
+  const basis={}
+  for(const {id} of usage){
+    // Round after reuniting segments. A cent assigned by cumulative rounding
+    // must not produce a negative allowance for the following spool.
+    const booked=totals.get(id)
+    const fixed=Math.min(booked,Math.round(rounded(parts.get(id).fixed)*100))
+    const base=Math.min(booked-fixed,Math.round(rounded(parts.get(id).base)*100))
+    if(fixed||base!==booked) basis[id]={base,fixed,booked}
+  }
+  return {rows:result,usage,total:allocated/100,basis}
 }
 
 // Current layer may be only partly extruded. Bound remaining stock by

@@ -33,9 +33,10 @@ const supply=workshop(api,refresh)
 const service=maintenance(api,refresh)
 const showStations=stations(api,fields.slot)
 let activeStation
-function draft(usage,partial,note,name,run){
+function draft(usage,partial,note,name,run,basis){
   const [first,...others]=usage
   openForm('job',reels.find(r=>r.id===first.id),run)
+  if(basis) current.plannedBasis=basis
   if(run?.cloud){
     current.cloud=run.cloud
     if(run.resume!=null) current.confirmCloudFinish=run.resume
@@ -209,13 +210,15 @@ function draw() {
         const learn=node('input','')
         learn.type='checkbox'
         const label=node('label','')
-        label.append(learn,' Ucz się z samych mas slicera. Potwierdzam, że od ostatniego ważenia rozliczono wszystkie wydruki bez dodatkowych korekt na tym samym materiale i wariancie.')
+        label.append(learn,' Ucz się z mas bazowych. Potwierdzam, że od ostatniego ważenia ujęto wszystkie wydruki tego materiału i wariantu. Wpisy ręczne zawierają wyłącznie surowe masy z programu do cięcia.')
         const save=node('button','Zapisz 0 g'), message=node('p','')
         message.setAttribute('role','status')
         const ref=r.reference
-        const possible=ref&&ref.used>=200&&ref.used*1.1>=ref.grams&&Math.abs(ref.grams-ref.used-r.grams)<.005
+        const possible=ref&&!ref.changed&&ref.base>=200&&Math.round(ref.base*100)*11>=Math.round((ref.grams-ref.fixed)*100)*10&&Math.abs(ref.grams-ref.used-r.grams)<.005
+        const fmt=grams=>grams.toLocaleString('pl-PL',{maximumFractionDigits:2})
+        if(ref&&(ref.fixed||ref.base!==ref.used)) empty.append(node('p','Masa bazowa '+fmt(ref.base)+' g · start i płukanie '+fmt(ref.fixed)+' g · zapas '+fmt(ref.used-ref.base-ref.fixed)+' g.'))
         if(possible) empty.append(node('p','Od ważenia '+ref.grams+' g odliczono '+ref.used+' g. Różnica '+r.grams+' g.'),label)
-        else empty.append(node('p','Bez uczenia. Potrzebne ważenie, co najmniej 200 g zużycia i odchylenie do 10%.'))
+        else empty.append(node('p',ref?.changed?'Bez uczenia. Masa po edycji różni się od wyliczenia w planerze.':'Bez uczenia. Potrzebne ważenie, co najmniej 200 g masy bazowej i odchylenie do 10%.'))
         save.onclick=async()=>{
           if(!confirm('Potwierdzić fizyczne zużycie SP-'+r.id+' i zmienić '+r.grams+' g na 0 g? Historia pozostanie bez zmian.')) return
           save.disabled=true
@@ -814,6 +817,13 @@ async function save(mode){
         if(mode==='correct'||Number(input.value)>0)
           data.usage.push({id:input.dataset.id,grams:input.value,[mode==='correct'?'revision':'version']:input.dataset.version})
       }
+    }
+    if(mode==='job'&&data.plannedBasis){
+      for(const row of data.usage){
+        const component=data.plannedBasis[row.id]
+        if(component) row.basis=component
+      }
+      delete data.plannedBasis
     }
     const payload=(mode==='edit'&&changedProfile(data))||data
     if(payload.patch&&!Object.keys(payload.patch).length){

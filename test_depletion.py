@@ -71,3 +71,32 @@ class EmptyReel(TestCase):
             self.db.execute("INSERT INTO feed_events(run_id,layer,slot,reel_id) VALUES(1,1,'A2',2)")
         with self.assertRaisesRegex(ValueError,"rozlicz"):
             self.empty(2)
+
+    def test_corrected_usage_uses_unadjusted_base_and_excludes_fixed_purge(self):
+        change(self.db,"add",self.reel)
+        basis=dict(base=94000,fixed=1000,booked=97907)
+        change(self.db,"job",dict(id=1,version=1,title="Plate",request_id="plan",grams=979.07,
+                                  basis=basis,wh=100,rate=1))
+        ref=snapshot(self.db)["reels"][0]["reference"]
+        self.assertEqual((ref["base"],ref["fixed"],ref["used"]),(940,10,979.07))
+        self.empty()
+        result=snapshot(self.db)
+        # 990 g from the physical spool, 940 g from the slicer, no positive feedback.
+        self.assertEqual(result["reels"][0]["calibration"],dict(samples=1,percent=5.319))
+        with closing(connect(":memory:")) as target:
+            recover(target,export(self.db),True)
+            self.assertEqual(snapshot(target),result)
+        change(self.db,"correct",dict(id=1,usage=[dict(id=1,revision=1,grams=979.06)]))
+        self.assertIsNone(snapshot(self.db)["reels"][0]["calibration"])
+
+    def test_no_learning_from_changed_or_impossible_components(self):
+        change(self.db,"add",self.reel)
+        data=dict(id=1,version=1,title="Plate",request_id="plan",grams=970,wh=100,rate=1)
+        for basis in [dict(base=99000,fixed=0,booked=97000),dict(base=30000,fixed=0,booked=97000),
+                      dict(base=95000,fixed=-1,booked=97000)]:
+            with self.assertRaises(ValueError):
+                change(self.db,"job",dict(data,basis=basis))
+        change(self.db,"job",dict(data,basis=dict(base=94000,fixed=1000,booked=96900)))
+        with self.assertRaises(ValueError):
+            self.empty()
+        self.assertTrue(snapshot(self.db)["reels"][0]["reference"]["changed"])

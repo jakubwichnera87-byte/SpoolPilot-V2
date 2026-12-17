@@ -53,6 +53,14 @@ SCHEMA = studio.SCHEMA + stations.SCHEMA + cloud.SCHEMA + capture.SCHEMA + feede
       job_id INTEGER REFERENCES jobs(id), reel_id INTEGER, label TEXT NOT NULL,
       grams INTEGER NOT NULL CHECK(grams>=0), price INTEGER NOT NULL,
       revision INTEGER DEFAULT 1, PRIMARY KEY(job_id,reel_id));
+    CREATE TABLE IF NOT EXISTS usage_basis(
+      job_id INTEGER NOT NULL, reel_id INTEGER NOT NULL,
+      base INTEGER NOT NULL CHECK(typeof(base)='integer' AND base BETWEEN 0 AND 1000000000),
+      fixed INTEGER NOT NULL CHECK(typeof(fixed)='integer' AND fixed BETWEEN 0 AND 1000000000),
+      booked INTEGER NOT NULL CHECK(typeof(booked)='integer' AND booked BETWEEN 1 AND 1000000000
+                               AND booked>=base+fixed AND booked<=base*1.25+fixed+2),
+      PRIMARY KEY(job_id,reel_id),
+      FOREIGN KEY(job_id,reel_id) REFERENCES usage(job_id,reel_id));
     CREATE TABLE IF NOT EXISTS imported_usage(
       job_id INTEGER NOT NULL, reel_id INTEGER NOT NULL,
       editable INTEGER NOT NULL CHECK(editable IN (0,1)),
@@ -185,13 +193,17 @@ def _snapshot(db):
     profiles = {r["reel_id"]:r for r in db.execute("SELECT * FROM profiles")}
     details = {r["reel_id"]:r for r in db.execute("SELECT * FROM material_details")}
     references = {row["reel_id"]:dict(row) for row in db.execute("""
-        SELECT m.reel_id, m.created, m.grams, ROUND(COALESCE(SUM(u.grams),0),2) AS used
+        SELECT m.reel_id, m.created, m.grams, ROUND(COALESCE(SUM(u.grams),0),2) AS used,
+               COALESCE(SUM(COALESCE(b.base,round(u.grams*100))),0)/100.0 AS base,
+               COALESCE(SUM(b.fixed),0)/100.0 AS fixed,
+               COALESCE(MAX(b.booked!=round(u.grams*100)),0) AS changed
         FROM measurements m
         JOIN (SELECT MAX(id) AS latest FROM measurements GROUP BY reel_id) last
           ON m.id=last.latest
         LEFT JOIN usage u ON u.reel_id=m.reel_id AND u.job_id>m.through_job
           AND NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
                           AND i.reel_id=u.reel_id AND i.history_only=1)
+        LEFT JOIN usage_basis b ON b.job_id=u.job_id AND b.reel_id=u.reel_id
         GROUP BY m.id""")}
     # Compare only the most recent pair of measurements with recorded debits.
     # History-only entries never contributed to a change in measured stock.
@@ -215,11 +227,14 @@ def _snapshot(db):
         FROM depletion d JOIN measurements a ON a.id=d.baseline
         JOIN measurements b ON b.id=d.measurement
         WHERE a.reel_id=b.reel_id AND b.grams=0 AND a.id<b.id
-        AND ROUND(a.grams*100)=d.actual AND d.raw=(
-          SELECT ROUND(SUM(u.grams)*100) FROM usage u
+        AND EXISTS(
+          SELECT 1 FROM usage u LEFT JOIN usage_basis x USING(job_id,reel_id)
           WHERE u.reel_id=a.reel_id AND u.job_id>a.through_job AND u.job_id<=b.through_job
-          AND NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id
-                          AND i.reel_id=u.reel_id AND i.history_only=1))
+          AND NOT EXISTS (SELECT 1 FROM imported_usage i WHERE i.job_id=u.job_id AND i.reel_id=u.reel_id)
+          GROUP BY u.reel_id
+          HAVING SUM(COALESCE(x.base,round(u.grams*100)))=d.raw
+             AND round(a.grams*100)-COALESCE(SUM(x.fixed),0)=d.actual
+             AND COALESCE(MAX(x.booked!=round(u.grams*100)),0)=0)
         GROUP BY d.material,d.variant""")}
     variants=dict(db.execute("SELECT reel_id,subtype FROM variants"))
     locked={row[0] for row in db.execute("SELECT reel_id FROM feed_locks")}
@@ -350,8 +365,17 @@ def record_job(db, data, *, energy_known=True,monitor=None):
     history_only=set(report["protected"]) if report else set()
     if run:
         history_only.update(capture.protected(db,run["id"]).get(run["id"],[]))
+    basis={}
     for entry in lines(data).values():
         reel = get_reel(db, entry)
+        if "basis" in entry:
+            parts=entry["basis"]
+            if not isinstance(parts,dict) or report:
+                raise ValueError("Sprawdź źródło rozliczenia.")
+            base,fixed,booked=(number(parts,key,1,0,1000000000) for key in ("base","fixed","booked"))
+            if not booked or not base+fixed<=booked<=base*1.25+fixed+2:
+                raise ValueError("Sprawdź składniki masy z planera.")
+            basis[reel["id"]]=(base,fixed,booked)
         if db.execute("SELECT 1 FROM archive WHERE reel_id=?", (reel["id"],)).fetchone():
             raise ValueError("Szpula jest w archiwum")
         grams = mass(entry, minimum=1)
@@ -386,6 +410,8 @@ def record_job(db, data, *, energy_known=True,monitor=None):
     for entry in usage:
         db.execute("INSERT INTO usage(job_id,reel_id,label,grams,price) VALUES(?,?,?,?,?)",
                    (job.lastrowid, *entry))
+        if entry[0] in basis:
+            db.execute("INSERT INTO usage_basis VALUES(?,?,?,?,?)",(job.lastrowid,entry[0],*basis[entry[0]]))
         if entry[0] in history_only:
             db.execute("INSERT INTO imported_usage VALUES(?,?,1,1)",(job.lastrowid,entry[0]))
             continue
@@ -503,13 +529,17 @@ def depleted(db,item,data):
         ref=db.execute("SELECT * FROM measurements WHERE reel_id=? ORDER BY id DESC LIMIT 1",(rid,)).fetchone()
         if not ref:
             raise ValueError("Brak ważenia początkowego. Zapisz zero bez uczenia.")
-        rows=db.execute("""SELECT u.grams,u.label,j.failed,j.request_id,i.history_only
+        rows=db.execute("""SELECT u.grams,u.label,j.failed,j.request_id,i.history_only,x.base,x.fixed,x.booked
             FROM usage u JOIN jobs j ON j.id=u.job_id
+            LEFT JOIN usage_basis x ON x.job_id=u.job_id AND x.reel_id=u.reel_id
             LEFT JOIN imported_usage i ON i.job_id=u.job_id AND i.reel_id=u.reel_id
             WHERE u.reel_id=? AND u.job_id>?""",(rid,ref["through_job"])).fetchall()
-        actual=round(ref["grams"]*100)
-        raw=sum(round(u["grams"]*100) for u in rows)
-        if (raw<20000 or actual*10>raw*11 or actual!=raw+round(item["grams"]*100)
+        measured=round(ref["grams"]*100)
+        charged=sum(round(u["grams"]*100) for u in rows)
+        actual=measured-sum(u["fixed"] or 0 for u in rows)
+        raw=sum(u["base"] if u["base"] is not None else round(u["grams"]*100) for u in rows)
+        if (raw<20000 or actual<raw or actual*10>raw*11 or measured!=charged+round(item["grams"]*100)
+            or any(u["booked"] is not None and u["booked"]!=round(u["grams"]*100) for u in rows)
             or any(u["failed"] or u["history_only"] is not None or disputed_material(u)
                    or not u["label"].endswith(" · "+item["material"]) for u in rows)):
             raise ValueError("Brak spójnej próbki co najmniej 200 g z odchyleniem do 10%. Zapisz zero bez uczenia.")
