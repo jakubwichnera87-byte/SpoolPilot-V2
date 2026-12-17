@@ -141,3 +141,12 @@ export function stockWarning(after,reel){
     'Ryzyko wyczerpania · próg '+fmt(margin)+' g'+(margin>5?' z ostatniego odchylenia':'')
   return 'SP-'+reel.id+' · '+reason+'. Sprawdź masę i szpulę zapasową.'
 }
+
+export function progressEstimate(reel,amount,percent){
+  if(!Number.isInteger(amount)||amount<=0||!Number.isFinite(percent)||percent<0||percent>100)
+    throw Error('Sprawdź masę i postęp wydruku.')
+  // amount is in hundredths of a gram. Display current draw to tenths.
+  const used=percent===100?amount:Math.min(amount,Math.round(amount*percent/1000)*10)
+  const end=(Math.round(reel.grams*100)-amount)/100
+  return {used:used/100,needed:(amount-used)/100,left:Math.max(0,end),warning:stockWarning(end,reel)}
+}

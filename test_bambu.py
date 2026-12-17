@@ -28,7 +28,7 @@ class BambuSession(TestCase):
     def test_challenge_filter_pagination_and_logout(self,exchange):
         rows=[dict(task(),id=1234567890123456789,thumbnail="TOKEN_PRIVATE",
                    amsDetailMapping=[dict(weight=45,ams=1,secret="TOKEN_PRIVATE")]),
-              dict(task(),deviceId="other"),dict(task(),status=1)]
+              dict(task(),deviceId="other"),dict(task(),status=1),dict(task(),status=3)]
         exchange.side_effect=[dict(loginType="verifyCode"),dict(accessToken="TOKEN_PRIVATE"),
             dict(devices=[dict(dev_id="PRIVATE123",name="A1",dev_access_code="TOKEN_PRIVATE")]),
             dict(hits=rows)]
@@ -40,7 +40,7 @@ class BambuSession(TestCase):
         key=auth["session"]
         self.assertEqual(self.call("devices",session=key)["devices"],[dict(dev_id="PRIVATE123",name="A1")])
         history=self.call("tasks",serial="PRIVATE123",session=key,offset=20)
-        self.assertEqual(len(history["tasks"]),1)
+        self.assertEqual([x["status"] for x in history["tasks"]],[2,1])
         self.assertEqual(history["tasks"][0]["id"],"1234567890123456789")
         self.assertTrue(exchange.call_args.args[1].endswith("limit=20&offset=20"))
         self.assertIn("error",self.call("tasks",serial="PRIVATE123",session=key,offset=-1))

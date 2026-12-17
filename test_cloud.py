@@ -21,6 +21,19 @@ class Delayed(TestCase):
         self.job=dict(request_id="random",cloud=task(),title="Cloud",wh=10,rate=1,
                       usage=[dict(id=1,grams=30,version=1),dict(id=2,grams=15,version=1)])
 
+    def test_running_tasks_are_preview_only(self):
+        from cloud import preview
+        data=dict(task(),status=1,weight=85,amsDetailMapping=[dict(ams=0,weight=55),dict(ams=1,weight=30)])
+        del data["endTime"]
+        report=preview(self.db,data)
+        self.assertTrue(report["running"])
+        self.assertEqual([(r["slot"],r["amount"]) for r in report["rows"]],[("A1",5500),("A2",3000)])
+        with self.assertRaises(ValueError):
+            preview(self.db,dict(data,weight=50))
+        with self.assertRaises(ValueError):
+            change(self.db,"job",dict(self.job,cloud=data))
+        self.assertFalse(snapshot(self.db)["jobs"])
+
     def test_cloud_keys(self):
         for flat,pair in [(0,(0,0)),(1,(0,1)),(4,(1,0)),(129,(129,0)),(516,(129,0)),
                           (253,(254,0)),(254,(255,0)),(255,(255,0)),(-1,(-1,-1))]:

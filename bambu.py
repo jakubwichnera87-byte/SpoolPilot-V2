@@ -71,7 +71,7 @@ def project(row,keys):
 def task_list(rows,serial):
     tasks=[]
     for row in rows:
-        if not isinstance(row,dict) or row.get("deviceId")!=serial or row.get("status")!=2:
+        if not isinstance(row,dict) or row.get("deviceId")!=serial or type(row.get("status")) is not int or row["status"] not in (1,2):
             continue
         task=project(row,("title","deviceId","status","startTime","endTime","weight","costTime"))
         if type(row.get("id")) not in (str,int):

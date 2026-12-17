@@ -1,3 +1,4 @@
+import {progressEstimate} from './planner.mjs'
 const $=s=>document.querySelector(s)
 function node(tag,text){
   const n=document.createElement(tag)
@@ -41,10 +42,10 @@ export function cloudImport(api,getReels,draft){
       const response=await api('/cloud-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cloud)})
       const report=await response.json()
       if(report.error) throw Error(report.error)
-      const end=new Date(report.finished.replace(' ','T')+'Z')
-      box.append(node('b',report.title+' · '+end.toLocaleString('pl-PL')))
+      const stamp=report.running?'w toku':new Date(report.finished.replace(' ','T')+'Z').toLocaleString('pl-PL')
+      box.append(node('b',report.title+' · '+stamp))
       if(report.lan) box.append(node('p','Powiązane zadanie LAN #'+report.lan+'. Sprawdź wymiany szpul przed zapisem.'))
-      const reels=getReels().filter(r=>!r.archived&&(r.grams>0||report.protected.includes(r.id)))
+      const reels=getReels().filter(r=>!r.archived&&(report.running||r.grams>0||report.protected.includes(r.id)))
       const choices=report.rows.map(row=>{
         const label=node('label',[(row.slot||'Podajnik '+row.key),row.material,row.amount/100+' g'].filter(Boolean).join(' · '))
         const select=node('select','')
@@ -57,9 +58,22 @@ export function cloudImport(api,getReels,draft){
         box.append(label)
         return select
       })
-      const review=node('button','Sprawdź rozliczenie Cloud')
-      box.append(review)
+      const review=node('button',report.running?'Oszacuj zapas':'Sprawdź rozliczenie Cloud')
+      const progress=node('input','')
+      const estimates=node('div','')
+      if(report.running){
+        const label=node('label','Aktualny postęp wydruku (%)')
+        progress.type='number'
+        progress.min=0
+        progress.max=100
+        progress.step='any'
+        label.append(progress)
+        box.append(label,node('p','Szacunek liniowy zakłada stan szpul sprzed rozpoczęcia druku. Przy zmianach kolorów faktyczne zużycie może być inne. Bez zapisu do historii.'))
+        for(const input of [...choices,progress]) input.oninput=()=>estimates.replaceChildren()
+      }
+      box.append(review,estimates)
       review.onclick=()=>{
+        estimates.replaceChildren()
         const totals=new Map()
         const latest=getReels()
         for(const [i,select] of choices.entries()){
@@ -72,6 +86,20 @@ export function cloudImport(api,getReels,draft){
           totals.set(id,(totals.get(id)??0)+report.rows[i].amount)
         }
         status.textContent=''
+        if(report.running){
+          if(!Number.isFinite(progress.valueAsNumber)||!progress.validity.valid){
+            status.textContent='Wpisz postęp od 0 do 100%.'
+            return
+          }
+          for(const [id,n] of totals){
+            const row=progressEstimate(latest.find(r=>r.id===id),n,progress.valueAsNumber)
+            const grams=value=>value.toLocaleString('pl-PL')+' g'
+            estimates.append(node('p','SP-'+id+' · łącznie '+grams(n/100)+' · zużyto około '+grams(row.used)+
+              ' · potrzeba jeszcze '+grams(row.needed)+' · po wydruku '+grams(row.left)))
+            if(row.warning) estimates.append(node('b',row.warning))
+          }
+          return
+        }
         draft([...totals].map(([id,n])=>({id,grams:n/100})),false,'',report.title,{...report,cloud})
       }
   }
@@ -156,9 +184,9 @@ function account(api,reset,preview){
     offset=page
     $('#cloudNext').hidden=!result.more
     $('#cloudBack').hidden=offset===0
-    message.textContent='Strona '+(page/20+1)+' historii konta · zakończone zadania tej drukarki: '+result.tasks.length
+    message.textContent='Strona '+(page/20+1)+' historii konta · zadania tej drukarki: '+result.tasks.length
     for(const task of result.tasks){
-      const button=node('button',[task.title||'Zadanie '+task.id,task.endTime,task.weight==null?'brak masy':task.weight+' g'].join(' · '))
+      const button=node('button',[task.title||'Zadanie '+task.id,task.status===1?'w toku':task.endTime,task.weight==null?'brak masy':task.weight+' g'].join(' · '))
       button.onclick=async()=>{
         if(panel.disabled||$('#cloudFile').disabled) return
         panel.disabled=true

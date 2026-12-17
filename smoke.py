@@ -534,7 +534,8 @@ G1 E400"""
     with patch("bambu.exchange",side_effect=[
           dict(loginType="verifyCode"),dict(accessToken="test-access"),
           dict(devices=[dict(dev_id="PRIVATE123",name="Testowa")]),
-          dict(hits=[dict(report,deviceId="OTHER")]*20),dict(hits=[report])]):
+          dict(hits=[dict(report,deviceId="OTHER")]*20),dict(hits=[
+              dict(report,status=1,title="Aktywny",weight=62.5,amsDetailMapping=[dict(ams=0,weight=62.5)]),report])]):
         p.fill("#cloudUser","test@example.invalid")
         p.fill("#cloudPassword","dummy-pass")
         p.click("#cloudLogin")
@@ -545,6 +546,12 @@ G1 E400"""
         assert p.input_value("#cloudCode")==""
         p.click("#cloudSync")
         p.click("#cloudNext")
+        p.locator("#cloudTasks button").filter(has_text="Aktywny").click()
+        p.locator("#cloudPreview select").select_option("2")
+        p.get_by_label("Aktualny postęp wydruku").fill("21")
+        p.get_by_text("Oszacuj zapas",exact=True).click()
+        p.locator("#cloudPreview").filter(has_text="zużyto około 13,1 g · potrzeba jeszcze 49,4 g").wait_for()
+        assert p.locator("dialog[open]").count()==0
         p.locator("#cloudTasks button").filter(has_text="Test Cloud").click()
         p.locator("#cloudPreview select").first.wait_for()
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")

@@ -95,7 +95,7 @@ def request(path, action, body, epoch="",ticket=None):
                     raise ValueError("Niepoprawne dane")
                 return json.dumps(feeders.sync(db,_monitor,data if action=="/ams-apply" else None))
             if action=="/cloud-preview":
-                return json.dumps(cloud.parse(db,json.loads(body)))
+                return json.dumps(cloud.preview(db,json.loads(body)))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/cost-defaults","/add","/edit","/archive","/restore","/delete",
                               "/weigh","/job","/correct","/annotate","/link-usage"):
                 raise ValueError("Nieznane działanie")

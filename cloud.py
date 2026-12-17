@@ -79,8 +79,19 @@ def parse(db,task):
     end=instant(task.get("endTime"))
     if task.get("startTime") and instant(task["startTime"])>end:
         raise ValueError("Niepoprawna kolejność dat zadania")
+    rows=materials(task)
+    seconds=number(task,"costTime",1,0,2678400) if task.get("costTime") is not None else None
+    return dict(title=field(task,"title"),finished=end.replace(tzinfo=None).isoformat(" "),
+                seconds=seconds,rows=rows,protected=sorted(set(protected(db,end))),
+                identity=digest,lan=run["id"] if run else None)
+
+
+def materials(task):
+    from inventory import field,number
     total=number(task,"weight",100,1,1000000000)
-    parts=task.get("amsDetailMapping") or [{"weight":total/100}]
+    parts=task.get("amsDetailMapping")
+    if parts is None or parts==[]:
+        parts=[{"weight":total/100}]
     if not isinstance(parts,list) or len(parts)>100:
         raise ValueError("Sprawdź dane AMS")
     rows=[]
@@ -95,7 +106,12 @@ def parse(db,task):
                              material=field(part,"filamentType",False)))
     if sum(r["amount"] for r in rows)!=total:
         raise ValueError("Suma mas podajników różni się od masy wydruku")
-    seconds=number(task,"costTime",1,0,2678400) if task.get("costTime") is not None else None
-    return dict(title=field(task,"title"),finished=end.replace(tzinfo=None).isoformat(" "),
-                seconds=seconds,rows=rows,protected=sorted(set(protected(db,end))),
-                identity=digest,lan=run["id"] if run else None)
+    return rows
+
+
+def preview(db,task):
+    """Running jobs allow projections only. All commits still require parse()."""
+    if isinstance(task,dict) and type(task.get("status")) is int and task["status"]==1:
+        from inventory import field
+        return dict(running=True,title=field(task,"title"),rows=materials(task),protected=[])
+    return parse(db,task)

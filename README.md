@@ -287,15 +287,16 @@ Planer sumuje zużycie przypisane do tej samej szpuli. Dla każdej takiej pozycj
 Eksperymentalna integracja z API Bambu. Testy wykorzystują symulowane odpowiedzi. Zgodność z rzeczywistym kontem i regionalnymi mechanizmami weryfikacji wymaga sprawdzenia.
 
 1. W Historii wybierz „Bambu Cloud · konto lub raport”. Upewnij się, że pracujesz w zaufanej aplikacji V2 lub jej lokalnym interfejsie. Wybierz region konta, wpisz konto i hasło. Zależnie od odpowiedzi usługi wprowadź kod z e-maila lub aplikacji uwierzytelniającej.
-2. Wybierz drukarkę po numerze seryjnym i kliknij „Pobierz historię”. Strony obejmują po 20 zadań konta. Lista pokazuje zakończone zadania wybranej drukarki. Jeśli strona jest pusta, sprawdź starsze strony. Raport bez ostatecznej masy spróbuj pobrać później.
-3. Kliknij zadanie, przypisz szpule i sprawdź rozliczenie. Samo pobranie nie zmienia magazynu. Dane LAN, historia 20.0.3 i późniejsze ważenia podlegają tym samym kontrolom co przy imporcie z pliku.
-4. Kliknij „Zakończ sesję lokalną”. To usuwa dostęp w V2. Nie unieważnia tokenu u dostawcy. Po przeładowaniu strony aplikacja wymaga ponownego logowania.
+2. Wybierz drukarkę po numerze seryjnym i kliknij „Pobierz historię”. Strony obejmują po 20 zadań konta. Lista pokazuje aktywne i zakończone zadania wybranej drukarki. Jeśli strona jest pusta, sprawdź starsze strony. Raport bez ostatecznej masy spróbuj pobrać później.
+3. Przy aktywnym zadaniu przypisz szpule i podaj bieżący procent postępu. „Oszacuj zapas” rozdziela masę zgodnie z raportem AMS, sumuje powtarzające się szpule i prognozuje zużycie proporcjonalnie do postępu. Wydruk wielokolorowy może zużywać materiały nierównomiernie. Zakładany jest stan sprzed druku. Zadania w toku nie można zatwierdzić.
+4. Kliknij zakończone zadanie, przypisz szpule i sprawdź rozliczenie. Samo pobranie nie zmienia magazynu. Dane LAN, historia 20.0.3 i późniejsze ważenia podlegają tym samym kontrolom co przy imporcie z pliku.
+5. Kliknij „Zakończ sesję lokalną”. To usuwa dostęp w V2. Nie unieważnia tokenu u dostawcy. Po przeładowaniu strony aplikacja wymaga ponownego logowania.
 
 Moduł łączy się przez HTTPS wyłącznie z `api.bambulab.com` lub `api.bambulab.cn`. Odrzuca przekierowania. Hasło jest używane do żądania logowania. Token pozostaje w pamięci lokalnego procesu do 15 minut, rozpoczęta weryfikacja do 5 minut. Te dane nie trafiają do bazy ani kopii JSON. Nie wysyłaj danych konta w zgłoszeniach.
 
 ## Raport wydruku Bambu Cloud z pliku
 
-W Historii rozwiń „Bambu Cloud · konto lub raport” i wybierz plik poniżej sekcji konta. V2 czyta lokalnie pojedynczy obiekt JSON zakończonego zadania. Funkcja nie loguje się na konto Bambu ani nie pobiera plików z adresów w raporcie. Przykład ze sztucznymi danymi
+W Historii rozwiń „Bambu Cloud · konto lub raport” i wybierz plik poniżej sekcji konta. V2 czyta lokalnie pojedynczy obiekt JSON aktywnego lub zakończonego zadania. Funkcja nie loguje się na konto Bambu ani nie pobiera plików z adresów w raporcie. Przykład ze sztucznymi danymi
 
 ```json
 {

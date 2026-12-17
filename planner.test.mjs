@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {runout,stockWarning,calibrateCore,repeatBatch,plan,estimate,gramsPerMeter} from './web/planner.mjs'
+import {progressEstimate,runout,stockWarning,calibrateCore,repeatBatch,plan,estimate,gramsPerMeter} from './web/planner.mjs'
 const a={id:1,material:'PLA',grams:608,price:8000,diameter:1.75,density:1.24}
 const b={...a,id:2,grams:295}
 const opts={count:7,need:125,reserve:45,unit:'g'}
@@ -82,4 +82,14 @@ test('separate a real deficit from a small positive remainder and weighing error
     assert.deepEqual([row.level,row.shortfall],[level,shortfall])
   }
   assert.match(stockWarning(9,{id:5,drift:-10}),/SP-5 .*10 g z ostatniego odchylenia/)
+})
+
+test('a running cloud estimate does not debit a reel or hide a shortage',()=>{
+  const reel={id:1,grams:35}
+  const {used,needed,left,warning}=progressEstimate(reel,6250,21)
+  assert.deepEqual([used,needed,left],[13.1,49.4,0])
+  assert.match(warning,/27,5 g/)
+  assert.equal(reel.grams,35)
+  assert.equal(progressEstimate(reel,6254,100).needed,0)
+  assert.throws(()=>progressEstimate(reel,6250,101))
 })
