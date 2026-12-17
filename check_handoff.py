@@ -1,0 +1,157 @@
+"""Loopback FTPS -> PC -> paired Android cache, then printer reports without PC."""
+from argparse import ArgumentParser
+from contextlib import closing
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic,sleep
+from unittest.mock import patch
+
+from android.src.main.python import mobile,phone
+from capture import Recorder
+from check_ftps import Transfer
+from check_plate_session import transfer
+from inventory import change,connect,snapshot
+from pairing import PhoneServer
+from telemetry import Monitor
+from test_slices import project
+
+
+def simulate(root,index,seconds):
+    workstation=root/"pc.sqlite"
+    handset=root/"inventory.sqlite"
+    serial="A1TEST1"
+    task=str(48201+index)
+    mode=("finish","failed","skip","switch","reconnect","finish")[index%6]
+    start=monotonic()
+    with closing(connect(workstation)) as db:
+        change(db,"add",dict(name="Blue Gray",material="PLA",slot="A2",price=60,tare=180,
+                             grams=924,color="#334455"))
+    desktop=Monitor()
+    desktop.connection("waiting",serial)
+    pc=Recorder(workstation,serial)
+    monitor=Monitor()
+    monitor.source="cloud"
+    monitor.connection("waiting",serial)
+    recorder=Recorder(handset,serial)
+    alerts=mobile.Outcomes()
+    alerts.enable(True)
+    plate=project({"Metadata/plate_1.gcode":"; total layer number: 225\n; filament used [g] = 67",
+                   "Metadata/plate_2.gcode":"; total layer number: 225\n; filament used [g] = 0,195.87\n; filament_type = PETG;PLA"})
+    reports=0
+
+    def send(state,layer,percent,pc_on=False,**extra):
+        nonlocal reports
+        reports+=1
+        tray=2 if mode=="switch" and layer>=129 else 1
+        data=dict(gcode_state=state,subtask_id=task,subtask_name="part",
+                  gcode_file="Metadata/plate_2.gcode",layer_num=layer,total_layer_num=225,
+                  mc_percent=percent,ams=dict(tray_now=tray),**extra)
+        if pc_on:
+            assert desktop.update(dict(print=data))
+            pc(desktop.read(private=True)["values"])
+            assert not pc.error
+        assert monitor.update(dict(print=data))
+        values=monitor.read(private=True)["values"]
+        recorder(values)
+        alerts(values)
+        assert not recorder.error
+        if state=="RUNNING":
+            assert values["layer_num"]==layer
+            assert values["active"]==("A3" if tray==2 else "A2")
+        return values
+
+    def tick(layer,percent,deadline,**info):
+        while seconds:
+            gap=deadline-monotonic()
+            if gap<=0:
+                return
+            sleep(min(15,gap))
+            send("RUNNING",layer,percent,**info)
+
+    with patch.object(mobile,"_monitor",monitor),patch.object(mobile,"_recorder",recorder),patch.object(mobile,"_outcomes",alerts):
+        with PhoneServer("127.0.0.1",0,Transfer.root/"device.pem",Transfer.root/"device.key",
+                         workstation,desktop,lambda:pc) as server:
+            server.start()
+            try:
+                invitation=server.access.invite(telemetry=True)
+                cached=json.loads(phone.remote(str(root),"pair",invitation))
+                assert cached["reels"][0]["grams"]==924 and "forecast" not in cached["printer"]["values"]
+                send("RUNNING",1,4,True)
+                assert transfer(desktop,plate)["grams"]==195.87
+                send("RUNNING",1,4,True)
+                mobile.widget()
+                assert phone._background_lock.acquire(timeout=8)
+                phone._background_lock.release()
+                assert json.loads(mobile.readings())["values"]["pairedPlan"]==dict(slot="A2",after=728.13)
+                assert serial not in (root/"phone-session").read_text()
+                for layer,pct in enumerate((4,10,16,23),1):
+                    send("RUNNING",layer,pct,True)
+                    tick(layer,pct,start+seconds*pct/100,pc_on=True)
+            finally:
+                server.shutdown()
+        desktop.connection("disabled")
+        print(f"{mode}: PC offline at layer 4, 23%, A2 728.13 g forecast",flush=True)
+        for layer in range(5,226):
+            if layer==113 and mode=="reconnect":
+                monitor.connection("offline")
+                assert not monitor.read()["values"]
+                monitor.connection("waiting",serial)
+            pct=23+int(72*(layer-4)/221)
+            if layer==120:
+                if mode=="failed":
+                    break
+                send("PAUSE",layer,pct)
+                if mode=="skip":
+                    send("RUNNING",layer,pct,s_obj=[3])
+            send("RUNNING",layer,pct)
+            if layer in (113,225):
+                print(f"{mode}: layer {layer}, {pct}%, {reports} reports",flush=True)
+            tick(layer,pct,start+seconds*(.23+.72*(layer-4)/221))
+        if mode!="failed":
+            for nozzle,bed,end in [(125,56,.97),(87,52,1)]:
+                heat=dict(nozzle_temper=nozzle,nozzle_target_temper=0,bed_temper=bed,
+                          bed_target_temper=0,mc_remaining_time=6)
+                values=send("RUNNING",225,95,**heat)
+                assert values["cooling"] and monitor.read()["etaMs"] is None
+                assert not json.loads(mobile.notification())["state"]
+                tick(225,95,start+seconds*end,**heat)
+        phase="FAILED" if mode=="failed" else "FINISH"
+        for state in (phase,phase,phase,"IDLE"):
+            send(state,layer,pct)
+        notice=json.loads(mobile.notification())
+        assert notice["state"]==phase
+        assert not json.loads(mobile.notification())["state"]
+        offline=json.loads(phone.remote(str(root),"refresh",""))
+        assert offline["cached"] and offline["reels"][0]["grams"]==924
+        result=offline["printer"]["phoneResult"]
+        if mode in ("finish","reconnect"):
+            assert result=="finished" and notice["forecast"]["after"]==728.13
+        else:
+            assert result==("failed" if mode=="failed" else "review")
+            assert notice["forecast"] is None
+        for path in (workstation,handset):
+            with closing(connect(path)) as db:
+                ledger=snapshot(db)
+                assert not ledger["jobs"] and len(ledger["runs"])==1
+                if path==workstation:
+                    assert ledger["reels"][0]["grams"]==924
+                else:
+                    assert ledger["runs"][0]["phase"]==phase
+        print(f"{mode}: {result}, {reports} reports, one notification, no duplicated debit, {monotonic()-start:.1f}s",flush=True)
+
+
+if __name__=="__main__":
+    args=ArgumentParser()
+    args.add_argument("--prints",type=int,default=6)
+    args.add_argument("--seconds",type=float,default=0,help="duration per completed print, zero runs accelerated")
+    settings=args.parse_args()
+    if not 1<=settings.prints<=72 or not 0<=settings.seconds<=14400:
+        args.error("Check number of prints and duration")
+    Transfer.setUpClass()
+    try:
+        for index in range(settings.prints):
+            with TemporaryDirectory() as folder:
+                simulate(Path(folder),index,settings.seconds)
+    finally:
+        Transfer.doClassCleanups()

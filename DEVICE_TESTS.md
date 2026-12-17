@@ -65,3 +65,7 @@ W drugim scenariuszu `python smoke.py` pomija końcowy raport MQTT. Potwierdzeni
 ### Telefon z kopią planu
 
 W `python check_pairing.py` lokalny serwer TLS przekazuje prognozę A2 wyłącznie sparowanemu telefonowi z uprawnieniami do stanu drukarki. Po zatrzymaniu serwera niezależny rejestr na telefonie otrzymuje wynik. Próba obejmuje obcy numer drukarki, opóźniony FINISH, dwa identyczne raporty zakończenia i szybkie IDLE przed powiadomieniem, anulowanie, pominięcie obiektu i zmianę podajnika. Powiadomienie wolno wypełnić tylko przy zgodności zapisów. Żadna z tych operacji nie może zmienić stanu magazynu.
+
+### Cały cykl z wyłączeniem komputera
+
+`python check_handoff.py` wykonuje sześć przyspieszonych prób. PC odczytuje przez lokalny serwer FTPS drugą płytę z pliku 3MF. Pierwsza waży 67 g, a druga 195,87 g. Telefon jest sparowany przed pojawieniem się planu. Usługa monitorowania pobiera prognozę przez TLS. Przy warstwie 4 z 225 i postępie 23% serwer PC zostaje wyłączony. Dalsze raporty testowe trafiają tylko do modułu telefonu. Scenariusze obejmują zakończenie, przerwanie, pominięcie obiektu, zmianę A2 na A3, utratę połączenia i ponowne zakończenie. W każdej próbie sprawdzana jest liczba powiadomień i brak nieautoryzowanych rozliczeń. Parametr `--seconds 9300` rozkłada jeden kompletny druk na 2 h 35 min, z raportami co najwyżej co 15 sekund. Jest to syntetyczna oś czasu.
