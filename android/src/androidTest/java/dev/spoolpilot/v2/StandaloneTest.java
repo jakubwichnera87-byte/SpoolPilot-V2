@@ -35,13 +35,15 @@ public class StandaloneTest {
             evaluate(app,"document.querySelector('#plan').click();document.querySelector('#slice').open=true;"+
                     "window.modelSelected()");
             byte[] data=("; filament used [g] = 12.5\n; layer_count = 2\nM83\n"+
-                    ";LAYER:0\nG0 X0 Y0\nG1 X40 Y20 E3\n;LAYER:1\nG1 E7").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    ";LAYER:0\nG0 X0 Y0\nG1 X40 Y20 E3\n;LAYER:1\nEXCLUDE_OBJECT_START NAME=wheel\nG1 E7\nEXCLUDE_OBJECT_END").getBytes(java.nio.charset.StandardCharsets.UTF_8);
             app.onActivity(activity -> activity.readModel(() -> new java.io.ByteArrayInputStream(data),-1));
             waitUntil(app,"document.querySelector('#report').innerText.includes('12.5 g')");
             evaluate(app,"document.querySelector('.toolpath').open=true");
             waitUntil(app,"document.querySelector('.toolpath').innerText.includes('40 × 20 mm')");
             evaluate(app,"document.querySelector('#report > button:last-child').click()");
             waitUntil(app,"document.querySelector('#sourceName').innerText.includes('Podział według ekstruzji')");
+            waitUntil(app,"!document.querySelector('#excludedObjects').hidden && "+
+                    "document.querySelector('#skipLayers label')?.textContent.includes('wheel')");
         }
     }
 

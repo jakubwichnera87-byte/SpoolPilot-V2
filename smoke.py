@@ -401,9 +401,13 @@ M83
 G0 X0 Y0
 G1 X20 Y10 E100
 ;LAYER:1
+; start printing object, unique label id: 8
 G1 X10 Y10 E200
+; stop printing object, unique label id: 8
 ;LAYER:2
+; printing object Lid
 G3 X10 Y20 I0 J5 E300
+; stop printing object Lid
 ;LAYER:3
 G1 E400"""
     p.set_input_files("#model",dict(name="Przerwa.gcode",mimeType="application/octet-stream",buffer=gcode))
@@ -411,6 +415,9 @@ G1 E400"""
     p.select_option("#segments select","2")
     p.click("#newSegment button")
     p.locator("#segments select").nth(1).select_option("3")
+    p.click("#excludedObjects summary")
+    p.fill("#skipLayers label:first-child input","2")
+    p.locator("#estimateResult").filter(has_text="Zmiana po pominięciach: -20 g").wait_for()
     p.click(".toolpath summary")
     p.get_by_text("Zakres XY · 20 × 10 mm",exact=False).wait_for()
     p.get_by_label("Warstwa do wyświetlenia").fill("3")
@@ -418,12 +425,22 @@ G1 E400"""
     p.get_by_text("Zakres XY · 5 × 10 mm",exact=False).wait_for()
     p.get_by_text("Przyjmij zatrzymanie na warstwie 3").click()
     assert p.input_value("#stopAt")=="3"
+    assert p.input_value("#skipLayers label:first-child input")=="2"
+    p.locator("#estimateResult").filter(has_text="10–40 g").wait_for()
+    p.click("#reviewUsage")
+    assert p.input_value("dialog [name=grams]")=="10"
+    assert p.input_value("#amounts input[data-id='3']")=="30"
+    assert "unique label id: 8 od warstwy 2" in p.input_value("dialog [name=note]")
+    p.click("#cancel")
+    p.fill("#skipLayers label:first-child input","")
     assert p.locator("#segments select").nth(1).input_value()=="3"
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     p.fill("#allowance","2")
     p.fill("#startup","1.5")
     p.locator("#estimateResult").filter(has_text="32,1–62,7 g").wait_for()
     p.uncheck("#includeStop")
+    p.check("#includeStop")
+    p.fill("#skipLayers label:last-child input","3")
     p.click("#reviewUsage")
     assert p.input_value("dialog [name=grams]")=="11.7"
     assert p.input_value("#amounts input[data-id='3']")=="20.4"
@@ -436,7 +453,7 @@ G1 E400"""
     p.locator("#items").get_by_text("979.6 g",exact=True).wait_for()
     p.click("#log")
     p.get_by_text("Przerwa.gcode",exact=True).wait_for()
-    p.locator("#jobs .note").filter(has_text="Ekstruzja").wait_for()
+    p.locator("#jobs .note").filter(has_text="Lid od warstwy 3").wait_for()
     from capture import Recorder
     record=Recorder(server.DB, "sim-1")
     record(dict(state="RUNNING", task="job-1",name="Druk LAN",layer_num=1,total_layer_num=4,active="A2"))

@@ -258,6 +258,10 @@ Prognoza korzysta z lokalnych przypisań. V2 wymaga zgodności materiału i wari
 3. Dodatkowy zapas, materiał startowy i straty AMS wpisuj tylko wtedy, gdy nie są już uwzględnione w masie ze slicera. Podaj faktyczną liczbę zmian AMS dla odcinka. Start doliczany jest raz, do pierwszego użytego odcinka. Przy kilku narzędziach na tej samej warstwie decyduje niższy numer narzędzia.
 4. Wybierz „Sprawdź rozliczenie”. Zweryfikuj masy, wynik wydruku i koszt energii. W formularzu możesz skorygować wszystkie wartości. Dopiero „Zapisz” rozlicza szpule. Wstępny podział trafia do edytowalnej notatki. Gdy przekracza 1000 znaków, zachowywane jest podsumowanie.
 
+Jeżeli drukarka pominęła model, w sekcji „Pominięte obiekty” podaj pierwszą warstwę w całości pominiętą dla tego modelu. Pozostałe pola zostaw puste. V2 odejmuje ruchy E oznaczonego obiektu od odpowiednich szpul. Udziały liczy względem pełnej ścieżki narzędzia. Sprawdź zmianę masy, podpory i liczbę rzeczywistych zmian AMS przed potwierdzeniem. Funkcja działa lokalnie i nie wysyła poleceń do drukarki.
+
+Wymagane są dane ekstruzji oraz sparowane znaczniki komentarzy `printing object` i `stop printing object` (również z `start` i identyfikatorem) lub `EXCLUDE_OBJECT_START NAME=…` i `EXCLUDE_OBJECT_END`. Powtarzające się nazwy oznaczają ten sam obiekt. Przy niespójnych znacznikach, ponad 128 nazwach lub ponad 100 000 kombinacji obiektu, narzędzia i warstwy opcja jest niedostępna.
+
 Podział według ekstruzji wykorzystuje komendy G0–G3, M82/M83, G90/G91 i G92 oraz odlicza cofnięcia filamentu. Dla każdej płyty i narzędzia rozdziela masę slicera proporcjonalnie do zarejestrowanych przesunięć E na kolejnych warstwach. Bez wystarczających danych dostępny jest szacunek liniowy. Szczególnej kontroli wymagają makra, zmiana szpuli w środku warstwy i pominięte obiekty.
 
 Współczynnik gęstości w podglądzie wynika z porównania profilu szpuli z polem `filament_density` slicera. Przy różnicy do 0,01 g/cm³ pozostaje równy 1. Zakres korekty wynosi 0,8–1,25. Bez wiarygodnej gęstości slicera obliczenia pomijają korektę. Przy braku gęstości szpuli PLA CF przyjęto 1,29 g/cm³. Sprawdź dane producenta przed rozliczeniem.

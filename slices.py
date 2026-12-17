@@ -90,6 +90,57 @@ class Toolpath:
         return dict(layer=self.target,segments=self.segments,omitted=self.omitted)
 
 
+OBJECT_COMMENT=re.compile(r";\s*(?:(start|stop)\s+)?printing object(?:,?\s*)(.{0,180})",re.I)
+OBJECT_COMMAND=re.compile(r"EXCLUDE_OBJECT_(START|END)(?:\s+NAME=([^\s;]{1,180}))?",re.I)
+
+
+class ObjectTracker:
+    """Keep ambiguous object annotations out of the accounting model."""
+    def __init__(self):
+        self.open=None
+        self.entries={}
+        self.count=0
+        self.invalid=False
+
+    def marker(self,line):
+        if self.invalid:
+            return
+        comment=line.startswith(";")
+        match=(OBJECT_COMMENT.fullmatch(line) if comment else
+               OBJECT_COMMAND.fullmatch(line.partition(";")[0].strip()))
+        if not match:
+            self.invalid=True
+            return
+        end=(match[1] or "").lower() in ("end","stop")
+        name=(match[2] or "").strip()
+        if end:
+            if not self.open or (name and name!=self.open):
+                self.invalid=True
+            self.open=None
+        elif not name or self.open or len(self.entries)>=128 and name not in self.entries:
+            self.invalid=True
+        else:
+            self.open=name
+            self.entries.setdefault(name,{})
+
+    def add(self,key,amount):
+        if self.invalid or not self.open:
+            return
+        records=self.entries[self.open]
+        if key not in records:
+            self.count+=1
+            if self.count>100000:
+                self.invalid=True
+                return
+        records[key]=records.get(key,0)+amount
+
+    def report(self):
+        if self.invalid or self.open:
+            return []
+        return [dict(name=name,moves=[[t,n,round(mm,6)] for (t,n),mm in sorted(rows.items())])
+                for name,rows in self.entries.items() if rows]
+
+
 class Extrusion:
     """Track net forward movement in mm. Never credit an unretraction twice."""
     def __init__(self):
@@ -97,6 +148,7 @@ class Extrusion:
         self.position=0.0
         self.debt={}
         self.weights={}
+        self.objects=ObjectTracker()
         self.invalid=False
         self.last=0
 
@@ -141,6 +193,7 @@ class Extrusion:
             self.invalid=True
             return
         self.weights[key]=self.weights.get(key,0)+amount
+        self.objects.add(key,amount)
         return True
 
     def report(self,layers,tools):
@@ -180,6 +233,10 @@ def analyze(stream,target=1):
                     drawing.move(command,op,layer,previous or 0,forward)
             elif command.startswith(("G90.1","G91.1")):
                 drawing.enabled=False
+            continue
+        if line.startswith((";","E","e")) and re.match(
+                r"(?:;\s*(?:(?:start|stop)\s+)?printing object\b|EXCLUDE_OBJECT_(?:START|END)\b)",line,re.I):
+            motion.objects.marker(line)
             continue
         if not line.startswith((";","T","t")):
             continue
@@ -223,9 +280,12 @@ def analyze(stream,target=1):
     tools=[float(g) for g in per_tool or []]
     if not tools and mass and not count and previous in (None,0):
         tools=[float(mass)]
-    return dict(path=dict(drawing.report(),uncertain=motion.invalid),digest=digest.hexdigest(),grams=float(mass) if mass is not None else None,
+    extrusion=motion.report(layers,tools)
+    return dict(objects=motion.objects.report() if extrusion else [],
+                objectWarning=bool(motion.objects.invalid or motion.objects.open),
+                path=dict(drawing.report(),uncertain=motion.invalid),digest=digest.hexdigest(),grams=float(mass) if mass is not None else None,
                 tools=[float(g) for g in per_tool or []],layers=layers,
-                changes=changes,count=count,extrusion=motion.report(layers,tools),densities=densities)
+                changes=changes,count=count,extrusion=extrusion,densities=densities)
 
 
 def inspect_file(payload, selected=None,target=1):

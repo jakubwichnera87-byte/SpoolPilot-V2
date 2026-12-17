@@ -48,3 +48,18 @@ test('live projection bounds current layer without changing inventory',()=>{
   assert.equal(reels[0].grams,15)
   assert.throws(()=>forecast(plate,rows,opts,0))
 })
+test('omit a part starting on layer two without redistributing its mass after a spool switch',()=>{
+  const data={layers:3,tools:[12,6],extrusion:[[0,1,4],[0,2,4],[0,3,4],[1,1,6]],
+    objects:[{name:'first',moves:[[0,1,2],[0,2,1],[0,3,1]]}]}
+  const feeds=[segments[0],segments[2],{...segments[0],tool:1,reel:{id:4}}]
+  const config={...opts,stop:3,startup:0,waste:0,skips:[2]}
+  const result=allocate(data,feeds,config)
+  assert.deepEqual(result.usage,[{id:1,grams:7},{id:4,grams:6},{id:3,grams:3}])
+  assert.equal(result.total,16)
+  assert.equal(allocate(data,feeds,{...config,include:false}).total,13)
+  assert.equal(allocate(data,feeds,{...config,skips:[]}).total,18)
+  assert.equal(allocate(data,feeds,{...config,skips:[],include:false}).total,14)
+  assert.equal(allocate(data,feeds,{...config,stop:1}).total,10)
+  assert.throws(()=>allocate(data,feeds,{...config,skips:[4]}))
+  assert.throws(()=>allocate(data,feeds,{...config,skips:[0]}))
+})

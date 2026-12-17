@@ -124,3 +124,38 @@ G1 X1 E1"""
         for layer in [0,-1,100001,1.5]:
             with self.assertRaises(ValueError):
                 inspect_file(raw,target=layer)
+
+    def test_scoped_moves_keep_shared_extrusion_and_tools(self):
+        raw=b"""; filament used [g] = 12, 6
+; layer_count = 2
+M83
+;LAYER:0
+G1 E3
+; start printing object, unique label id: 2
+G1 E1
+G1 E-2
+G1 E2
+; stop printing object, unique label id: 2
+T1
+EXCLUDE_OBJECT_START NAME=bracket
+G1 E6
+EXCLUDE_OBJECT_END
+T0
+;LAYER:1
+; start printing object, unique label id: 2
+G1 E2
+; stop printing object, unique label id: 2
+G1 E6"""
+        plate=inspect_file(project({"Metadata/plate_1.gcode":raw}))
+        self.assertFalse(plate["objectWarning"])
+        self.assertEqual(plate["extrusion"],[[0,1,4],[0,2,8],[1,1,6]])
+        self.assertEqual(plate["objects"],[
+            dict(name="unique label id: 2",moves=[[0,1,1],[0,2,2]]),
+            dict(name="bracket",moves=[[1,1,6]])])
+        for bad in [raw.replace(b"EXCLUDE_OBJECT_END",b"EXCLUDE_OBJECT_END NAME=wrong"),
+                    raw+b"\n; printing object extra",
+                    raw.replace(b"EXCLUDE_OBJECT_END",b"EXCLUDE_OBJECT_START NAME=other")]:
+            result=inspect_file(bad)
+            self.assertTrue(result["objectWarning"])
+            self.assertFalse(result["objects"])
+            self.assertEqual(result["extrusion"],plate["extrusion"])

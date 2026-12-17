@@ -63,7 +63,9 @@ export function reconcile(openDraft,refresh){
     const id=Number(picker.value)
     if(linked?.id!==id) $('#fullMass').value=''
     if(linked&&id&&linked.id!==id) source=null
+    const previousSkips=linked?.id===id?[...$('#skipLayers').querySelectorAll('input')].map(i=>i.value):[]
     reset(source)
+    $('#skipLayers').querySelectorAll('input').forEach((el,i)=>{el.value=previousSkips[i]??''})
     picker.value=id?String(id):''
     linked=runs.find(r=>r.id===id)
     if(!linked) return
@@ -125,6 +127,16 @@ export function reconcile(openDraft,refresh){
     const details=file?.extrusion.length>0
     const layers=file?.layers||1
     $('#sourceName').textContent=file?file.name+' · '+(details?'Podział według ekstruzji':'Szacunek liniowy'):'Ręczne dane jednego narzędzia · szacunek liniowy'
+    const objects=file?.objects??[]
+    $('#excludedObjects').hidden=!objects.length
+    $('#excludedObjects').open=false
+    $('#skipLayers').replaceChildren()
+    for(const item of objects){
+      const label=input(item.name,'skipFrom','',layers)
+      label.querySelector('input').min=1
+      $('#skipLayers').append(label)
+    }
+    if(file?.objectWarning) $('#sourceName').textContent+=' · Niepełne oznaczenia obiektów. Sprawdź zużycie ręcznie.'
     $('#manualSplit').hidden=!file
     $('#fullMass').parentNode.hidden=!!file
     $('#layerTotal').disabled=!!file?.layers
@@ -168,7 +180,10 @@ export function reconcile(openDraft,refresh){
         changes:row.querySelector('.changes').valueAsNumber,
         reel:reels.find(r=>r.id===Number(row.querySelector('select').value))
       }))
-      const options={stop:val('#stopAt'),include:$('#includeStop').checked,
+      const skips=[...$('#skipLayers').querySelectorAll('input')].map(el=>el.value===''&&!el.validity.badInput?null:el.valueAsNumber)
+      const removed=skips.flatMap((start,i)=>start==null?[]:[source.objects[i].name+' od warstwy '+start])
+      if(removed.length) result.append(node('p','Pominięcia: '+removed.join(' / ')))
+      const options={skips,stop:val('#stopAt'),include:$('#includeStop').checked,
         waste:val('#allowance'),startup:val('#startup'),loss:val('#purge'),
         progress:source?.extrusion.length?0:val('#progressPct')}
       if(running){
@@ -195,6 +210,13 @@ export function reconcile(openDraft,refresh){
       const sourceLabel=source?.extrusion.length?'Ekstruzja':'Szacunek liniowy'
       result.append(node('b',summary+' · '+fmt(plan.total)+' g'))
       const notes=[sourceLabel+' · '+summary]
+      if(removed.length){
+        const original=allocate(data,segments,{...options,skips:[]})
+        const reduction='Zmiana po pominięciach: '+fmt(plan.total-original.total)+' g'
+        result.append(node('p',reduction))
+        notes[0]+=' · '+reduction
+        notes.push(...removed)
+      }
       for(const row of plan.rows){
         const text='T'+row.tool+' · SP-'+row.reel.id+' · '+row.start+'–'+row.end+
           ' · '+fmt(row.base)+' g × '+fmt(row.ratio)+' + zapas '+fmt(row.waste)+

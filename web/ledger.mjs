@@ -24,7 +24,7 @@ export function fraction(layer,layers,percent){
   return Math.min(1,Math.max(0,percent>0?percent/100:layer/layers))
 }
 
-export function allocate({tools,layers,extrusion=[],densities=[]},segments,options){
+export function allocate({tools,layers,extrusion=[],densities=[],objects=[]},segments,options){
   const {stop,include,waste,startup,loss,progress}=options
   if(!Number.isInteger(layers)||layers<1||layers>100000||!Number.isInteger(stop)||stop<1||stop>layers)
     throw Error('Sprawdź numer warstwy i liczbę warstw.')
@@ -35,6 +35,16 @@ export function allocate({tools,layers,extrusion=[],densities=[]},segments,optio
   const result=[],totals=new Map()
   const finish=stop-(include?0:1)
   const threshold=extrusion.length?finish:progress>0?layers*fraction(finish,layers,progress):finish
+  // Scale by the complete tool path, including any subsequently skipped moves.
+  const excluded=tools.map(()=>new Map())
+  for(const [index,start] of (options.skips??[]).entries()){
+    if(start===null) continue
+    if(!extrusion.length||!objects[index]||!Number.isInteger(start)||start<1||start>layers)
+      throw Error('Sprawdź pierwszą pominiętą warstwę obiektu.')
+    for(const [tool,layer,mm] of objects[index].moves){
+      if(layer>=start) excluded[tool].set(layer,(excluded[tool].get(layer)??0)+mm)
+    }
+  }
   const records=tools.map(()=>[])
   for(const [tool,layer,mm] of extrusion) records[tool].push([layer,mm])
   for(const [tool,grams] of tools.entries()){
@@ -55,8 +65,10 @@ export function allocate({tools,layers,extrusion=[],densities=[]},segments,optio
       while(cursor<moves.length&&moves[cursor][0]<=end){
         const [layer,length]=moves[cursor++]
         if(layer>finish) continue
+        const remaining=length-(excluded[tool].get(layer)??0)
+        if(remaining<=0) continue
         if(!mm) first=layer
-        mm+=length
+        mm+=remaining
       }
       const portion=full?mm/full:Math.max(0,Math.min(threshold,end)-start+1)/layers
       if(!portion) continue
