@@ -32,7 +32,12 @@ export function cloudImport(api,getReels,draft){
     file.disabled=true
     try{
       if(selected.size>1048576) throw Error('Limit pliku to 1 MiB.')
-      const cloud=clean(JSON.parse(await selected.text()))
+      await preview(clean(JSON.parse(await selected.text())))
+    }catch(error){status.textContent=error instanceof SyntaxError?'Sprawdź format JSON.':error.message}
+    finally{file.disabled=false}
+  }
+  async function preview(cloud){
+      reset()
       const response=await api('/cloud-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cloud)})
       const report=await response.json()
       if(report.error) throw Error(report.error)
@@ -61,7 +66,7 @@ export function cloudImport(api,getReels,draft){
           const id=Number(select.value)
           if(!id){status.textContent='Wybierz szpulę dla każdej pozycji.';return}
           if(latest.find(r=>r.id===id)?.version!==reels.find(r=>r.id===id)?.version){
-            status.textContent='Zmieniono magazyn. Wczytaj plik ponownie.'
+            status.textContent='Zmieniono magazyn. Wybierz zadanie ponownie.'
             return
           }
           totals.set(id,(totals.get(id)??0)+report.rows[i].amount)
@@ -69,8 +74,122 @@ export function cloudImport(api,getReels,draft){
         status.textContent=''
         draft([...totals].map(([id,n])=>({id,grams:n/100})),false,'',report.title,{...report,cloud})
       }
-    }catch(error){status.textContent=error instanceof SyntaxError?'Sprawdź format JSON.':error.message}
-    finally{file.disabled=false}
   }
+  account(api,reset,async task=>{
+    file.disabled=true
+    try{await preview(clean(task))}
+    catch(error){status.textContent=error.message}
+    finally{file.disabled=false}
+  })
   return reset
+}
+
+function account(api,reset,preview){
+  const panel=$('#cloudAccount'),message=$('#cloudMessage'),device=$('#cloudDevice'),tasks=$('#cloudTasks')
+  const mobile=window.SpoolPilotMobile
+  let session='',offset=0,timer,pending
+  if(mobile) window.cloudResult=raw=>pending?.(JSON.parse(raw))
+  async function call(action,params={}){
+    const body=JSON.stringify({action,session,...params})
+    const data=mobile?await new Promise(resolve=>{pending=resolve;mobile.cloud(body)}):
+      await (await api('/bambu',{method:'POST',headers:{'Content-Type':'application/json'},body})).json()
+    if(data.error) throw Error(data.error)
+    return data
+  }
+  function bind(id,handler){
+    $(id).onclick=async()=>{
+      if(panel.disabled||$('#cloudFile').disabled) return
+      panel.disabled=$('#cloudFile').disabled=true
+      message.textContent='Proszę czekać…'
+      try{await handler()}
+      catch(error){message.textContent=error.message}
+      finally{panel.disabled=$('#cloudFile').disabled=false}
+    }
+  }
+  function clearList(){
+    reset()
+    tasks.replaceChildren()
+    $('#cloudNext').hidden=$('#cloudBack').hidden=true
+    message.textContent=''
+    offset=0
+  }
+  function leave(){
+    clearTimeout(timer)
+    clearList()
+    session=''
+    device.replaceChildren()
+    $('#cloudCredentials').hidden=false
+    $('#cloudChallenge').hidden=$('#cloudPicker').hidden=$('#cloudLogout').hidden=true
+    $('#cloudCode').value=$('#cloudPassword').value=$('#cloudUser').value=''
+  }
+  async function devices(){
+    clearList()
+    device.replaceChildren()
+    const result=await call('devices')
+    device.add(new Option('Wybierz drukarkę',''))
+    for(const d of result.devices)
+      device.add(new Option([d.name,d.dev_product_name,d.dev_id].filter(Boolean).join(' · '),d.dev_id))
+    message.textContent=result.devices.length?'Sprawdź numer seryjny przed pobraniem historii.':'Brak powiązanych drukarek.'
+  }
+  async function authorized(data){
+    session=data.session
+    const ready=data.step==='ready'
+    clearTimeout(timer)
+    timer=setTimeout(()=>{
+      leave()
+      message.textContent='Sesja wygasła.'
+    },ready?900000:300000)
+    $('#cloudCredentials').hidden=true
+    $('#cloudLogout').hidden=false
+    $('#cloudChallenge').hidden=ready
+    $('#cloudPicker').hidden=!ready
+    if(ready) return devices()
+    $('#cloudPrompt').textContent=data.step==='email'?'Kod z wiadomości e-mail':'Kod z aplikacji uwierzytelniającej'
+    message.textContent='Wpisz kod w ciągu 5 minut.'
+  }
+  async function history(page){
+    if(!device.value) throw Error('Wybierz drukarkę.')
+    clearList()
+    const key=session
+    const result=await call('tasks',{serial:device.value,offset:page})
+    if(key!==session) return
+    offset=page
+    $('#cloudNext').hidden=!result.more
+    $('#cloudBack').hidden=offset===0
+    message.textContent='Strona '+(page/20+1)+' historii konta · zakończone zadania tej drukarki: '+result.tasks.length
+    for(const task of result.tasks){
+      const button=node('button',[task.title||'Zadanie '+task.id,task.endTime,task.weight==null?'brak masy':task.weight+' g'].join(' · '))
+      button.onclick=async()=>{
+        if(panel.disabled||$('#cloudFile').disabled) return
+        panel.disabled=true
+        try{
+          await preview(task)
+          $('#cloudPreview').scrollIntoView({block:'center'})
+        }finally{panel.disabled=false}
+      }
+      tasks.append(button)
+    }
+  }
+  bind('#cloudLogin',async()=>{
+    const password=$('#cloudPassword').value
+    $('#cloudPassword').value=''
+    const account=$('#cloudUser').value.trim()
+    if(!password||!account) throw Error('Wpisz konto i hasło.')
+    await authorized(await call('login',{region:$('#cloudRegion').value,account,password}))
+  })
+  bind('#cloudVerify',async()=>{
+    const code=$('#cloudCode').value.trim()
+    $('#cloudCode').value=''
+    await authorized(await call('verify',{code}))
+  })
+  bind('#cloudLogout',async()=>{
+    try{await call('logout')}
+    finally{leave()}
+    message.textContent='Zakończono lokalną sesję.'
+  })
+  bind('#cloudDevices',devices)
+  bind('#cloudSync',()=>history(0))
+  bind('#cloudNext',()=>history(offset+20))
+  bind('#cloudBack',()=>history(offset-20))
+  device.onchange=clearList
 }

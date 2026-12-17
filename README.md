@@ -282,9 +282,20 @@ W Historii rozwiń „Zaplanuj powtórkę” przy udanym wydruku. Podaj liczbę 
 
 Planer sumuje zużycie przypisane do tej samej szpuli. Dla każdej takiej pozycji wymaga jednej szpuli na całą serię. Gdy zabraknie materiału albo oryginalna szpula jest w archiwum lub w trakcie suszenia, planer szuka zamiennika o tym samym materiale, wariancie, kolorze i zapisanej średnicy. Wymaga uzupełnionego wariantu, a zgodność pustych pól średnicy wymaga ręcznego sprawdzenia. Większe pozycje mają pierwszeństwo. Planer wybiera najmniejszą wystarczającą szpulę i pomija szpule już uwzględnione w planie. Sprawdź ustawienia profilu i fizyczne położenie przed drukiem.
 
+## Bambu Cloud w Historii
+
+Eksperymentalna integracja z API Bambu. Testy wykorzystują symulowane odpowiedzi. Zgodność z rzeczywistym kontem i regionalnymi mechanizmami weryfikacji wymaga sprawdzenia.
+
+1. W Historii wybierz „Bambu Cloud · konto lub raport”. Upewnij się, że pracujesz w zaufanej aplikacji V2 lub jej lokalnym interfejsie. Wybierz region konta, wpisz konto i hasło. Zależnie od odpowiedzi usługi wprowadź kod z e-maila lub aplikacji uwierzytelniającej.
+2. Wybierz drukarkę po numerze seryjnym i kliknij „Pobierz historię”. Strony obejmują po 20 zadań konta. Lista pokazuje zakończone zadania wybranej drukarki. Jeśli strona jest pusta, sprawdź starsze strony. Raport bez ostatecznej masy spróbuj pobrać później.
+3. Kliknij zadanie, przypisz szpule i sprawdź rozliczenie. Samo pobranie nie zmienia magazynu. Dane LAN, historia 20.0.3 i późniejsze ważenia podlegają tym samym kontrolom co przy imporcie z pliku.
+4. Kliknij „Zakończ sesję lokalną”. To usuwa dostęp w V2. Nie unieważnia tokenu u dostawcy. Po przeładowaniu strony aplikacja wymaga ponownego logowania.
+
+Moduł łączy się przez HTTPS wyłącznie z `api.bambulab.com` lub `api.bambulab.cn`. Odrzuca przekierowania. Hasło jest używane do żądania logowania. Token pozostaje w pamięci lokalnego procesu do 15 minut, rozpoczęta weryfikacja do 5 minut. Te dane nie trafiają do bazy ani kopii JSON. Nie wysyłaj danych konta w zgłoszeniach.
+
 ## Raport wydruku Bambu Cloud z pliku
 
-W Historii wybierz „Wczytaj raport Bambu Cloud”. V2 czyta lokalnie pojedynczy obiekt JSON zakończonego zadania. Funkcja nie loguje się na konto Bambu ani nie pobiera plików z adresów w raporcie. Przykład ze sztucznymi danymi
+W Historii rozwiń „Bambu Cloud · konto lub raport” i wybierz plik poniżej sekcji konta. V2 czyta lokalnie pojedynczy obiekt JSON zakończonego zadania. Funkcja nie loguje się na konto Bambu ani nie pobiera plików z adresów w raporcie. Przykład ze sztucznymi danymi
 
 ```json
 {

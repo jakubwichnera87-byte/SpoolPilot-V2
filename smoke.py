@@ -530,6 +530,28 @@ G1 E400"""
     report["amsDetailMapping"][1]["ams"]=2
     data=dict(name="task.json",mimeType="application/json",buffer=json.dumps(report).encode())
     p.click("#cloudImport summary")
+    from unittest.mock import patch
+    with patch("bambu.exchange",side_effect=[
+          dict(loginType="verifyCode"),dict(accessToken="test-access"),
+          dict(devices=[dict(dev_id="PRIVATE123",name="Testowa")]),
+          dict(hits=[dict(report,deviceId="OTHER")]*20),dict(hits=[report])]):
+        p.fill("#cloudUser","test@example.invalid")
+        p.fill("#cloudPassword","dummy-pass")
+        p.click("#cloudLogin")
+        p.fill("#cloudCode","001234")
+        assert p.input_value("#cloudPassword")==""
+        p.click("#cloudVerify")
+        p.select_option("#cloudDevice","PRIVATE123")
+        assert p.input_value("#cloudCode")==""
+        p.click("#cloudSync")
+        p.click("#cloudNext")
+        p.locator("#cloudTasks button").filter(has_text="Test Cloud").click()
+        p.locator("#cloudPreview select").first.wait_for()
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert "test-access" not in p.content()
+        p.click("#cloudLogout")
+        p.locator("#cloudLogin").wait_for()
+        assert p.locator("#cloudPreview select").count()==0
     p.set_input_files("#cloudFile",data)
     for i,rid in enumerate(["2","3"]):
         p.locator("#cloudPreview select").nth(i).select_option(rid)

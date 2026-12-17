@@ -1,0 +1,188 @@
+"""Experimental, user-initiated read access to Bambu Cloud."""
+from http.client import HTTPSConnection, HTTPException
+from http.cookies import SimpleCookie, CookieError
+import json
+import re
+import secrets
+import ssl
+from threading import Lock, Timer
+import time
+
+HOSTS={"global":"api.bambulab.com","cn":"api.bambulab.cn"}
+LOGIN="/v1/user-service/user/login"
+TFA="/v1/user-service/user/tfa"
+DEVICES="/v1/user-service/my/bind"
+TASKS="/v1/user-service/my/tasks"
+LIMIT=2*1024*1024
+PAGE=20
+
+
+class CloudError(Exception):
+    pass
+
+
+def exchange(region,path,payload=None,token=None):
+    """Fixed origin, no redirects, no raw error messages or cookie jar."""
+    conn=HTTPSConnection(HOSTS[region],timeout=12,context=ssl.create_default_context())
+    headers={"Accept":"application/json","User-Agent":"SpoolPilot-V2/0.1"}
+    if token:
+        headers["Authorization"]="Bearer "+token
+    body=None
+    if payload is not None:
+        headers["Content-Type"]="application/json"
+        body=json.dumps(payload).encode()
+    try:
+        conn.request("GET" if body is None else "POST",path,body,headers)
+        response=conn.getresponse()
+        if response.status==429:
+            raise CloudError("Limit żądań Bambu Cloud. Spróbuj później.")
+        if response.status in (401,403):
+            raise CloudError("Odmowa dostępu. Sprawdź region i zaloguj się ponownie.")
+        if response.status!=200:
+            raise CloudError("Bambu Cloud nie przyjęło żądania.")
+        raw=response.read(LIMIT+1)
+        if len(raw)>LIMIT:
+            raise CloudError("Odpowiedź Bambu Cloud jest za duża.")
+        result=json.loads(raw or b"{}")
+        if not isinstance(result,dict):
+            raise CloudError("Nieznany format odpowiedzi Bambu Cloud.")
+        if path==TFA and not result.get("accessToken"):
+            for name,value in response.getheaders():
+                if name.lower()=="set-cookie":
+                    cookies=SimpleCookie(value)
+                    if "token" in cookies:
+                        result["accessToken"]=cookies["token"].value
+                        break
+        return result
+    finally:
+        conn.close()
+
+
+def string(value,limit=256):
+    if not isinstance(value,str) or not 1<=len(value)<=limit or any(ord(c)<32 for c in value):
+        raise CloudError("Sprawdź dane logowania lub format odpowiedzi Cloud.")
+    return value
+
+
+def project(row,keys):
+    return {k:row[k] for k in keys if k in row and type(row[k]) in (int,float,str)}
+
+
+def task_list(rows,serial):
+    tasks=[]
+    for row in rows:
+        if not isinstance(row,dict) or row.get("deviceId")!=serial or row.get("status")!=2:
+            continue
+        task=project(row,("title","deviceId","status","startTime","endTime","weight","costTime"))
+        if type(row.get("id")) not in (str,int):
+            continue
+        task["id"]=str(row["id"])
+        parts=row.get("amsDetailMapping")
+        if parts is not None:
+            if not isinstance(parts,list) or len(parts)>100 or not all(isinstance(p,dict) for p in parts):
+                continue
+            task["amsDetailMapping"]=[project(p,("ams","amsId","slotId","weight","filamentType")) for p in parts]
+        if len(json.dumps(task))<=10000:
+            tasks.append(task)
+    return tasks
+
+
+class Account:
+    """One opaque handle per login, never expose the upstream bearer to WebView."""
+    def __init__(self):
+        self.lock=Lock()
+        self.entries={}
+
+    def forget(self,key):
+        with self.lock:
+            self.entries.pop(key,None)
+
+    def store(self,region,kind,value):
+        ttl=300 if kind!="ready" else 900
+        key=secrets.token_urlsafe(32)
+        with self.lock:
+            if len(self.entries)>=8:
+                raise CloudError("Zamknij poprzednią sesję lub poczekaj na jej wygaśnięcie.")
+            self.entries[key]=(time.monotonic()+ttl,region,kind,value)
+        timer=Timer(ttl,self.forget,args=(key,))
+        timer.daemon=True
+        timer.start()
+        return dict(session=key,step=kind)
+
+    def authorize(self,region,result,account=None):
+        token=result.get("accessToken")
+        if token:
+            if not re.fullmatch(r"[!-~]+",string(token,8192)):
+                raise CloudError("Nieprawidłowa sesja Cloud.")
+            return self.store(region,"ready",token)
+        if result.get("tfaKey"):
+            return self.store(region,"tfa",string(result["tfaKey"],2048))
+        if account and result.get("loginType")=="verifyCode":
+            return self.store(region,"email",account)
+        raise CloudError("Logowanie nie powiodło się lub wymagany jest inny sposób weryfikacji.")
+
+    def call(self,data):
+        action=data.get("action")
+        if action=="login":
+            region=string(data.get("region"))
+            if region not in HOSTS:
+                raise CloudError("Sprawdź region.")
+            account=string(data.get("account")).strip()
+            if not account:
+                raise CloudError("Podaj konto.")
+            result=exchange(region,LOGIN,dict(account=account,password=string(data.get("password"),1024)))
+            return self.authorize(region,result,account)
+        key=string(data.get("session"))
+        if action=="logout":
+            self.forget(key)
+            return dict(step="login")
+        with self.lock:
+            entry=self.entries.get(key)
+        if not entry or entry[0]<=time.monotonic():
+            raise CloudError("Sesja wygasła. Zaloguj się ponownie.")
+        _,region,kind,value=entry
+        if action=="verify" and kind in ("email","tfa"):
+            code=string(data.get("code"),8)
+            if not re.fullmatch("[0-9]{6,8}",code):
+                raise CloudError("Wpisz kod weryfikacyjny.")
+            if kind=="email":
+                result=exchange(region,LOGIN,dict(account=value,code=code))
+            else:
+                result=exchange(region,TFA,dict(tfaKey=value,tfaCode=code))
+            auth=self.authorize(region,result)
+            self.forget(key)
+            return auth
+        if kind!="ready":
+            raise CloudError("Najpierw potwierdź logowanie.")
+        if action=="devices":
+            rows=exchange(region,DEVICES,token=value).get("devices")
+            if not isinstance(rows,list):
+                raise CloudError("Nie udało się odczytać drukarek.")
+            return dict(devices=[project(d,("dev_id","name","dev_product_name")) for d in rows
+                        if isinstance(d,dict) and isinstance(d.get("dev_id"),str) and d["dev_id"]])
+        if action=="tasks":
+            serial=string(data.get("serial"),80)
+            offset=data.get("offset",0)
+            if type(offset) is not int or not 0<=offset<=10000 or offset%PAGE:
+                raise CloudError("Sprawdź stronę historii.")
+            result=exchange(region,f"{TASKS}?limit={PAGE}&offset={offset}",token=value)
+            rows=result.get("hits")
+            if not isinstance(rows,list):
+                raise CloudError("Nie udało się odczytać historii.")
+            return dict(tasks=task_list(rows[:PAGE],serial),more=len(rows)>=PAGE and offset<10000)
+        raise CloudError("Nieznana operacja Cloud.")
+
+
+account=Account()
+
+
+def request(body):
+    try:
+        data=json.loads(body)
+        if not isinstance(data,dict) or len(body)>8192:
+            raise ValueError()
+        return json.dumps(account.call(data),allow_nan=False)
+    except CloudError as error:
+        return json.dumps(dict(error=str(error)))
+    except (OSError,ValueError,TypeError,HTTPException,CookieError,RecursionError,OverflowError):
+        return json.dumps(dict(error="Sprawdź sieć, certyfikat serwera i dostępność Bambu Cloud."))

@@ -15,6 +15,7 @@ on:
       - 'repair.py'
       - 'combine.py'
       - 'cloud.py'
+      - 'bambu.py'
       - 'workshop.py'
       - 'recovery.py'
       - 'migrate.py'

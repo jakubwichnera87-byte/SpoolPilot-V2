@@ -6,6 +6,7 @@ import os
 import sys
 import recovery
 import cloud
+import bambu
 import feeders
 from capture import Recorder
 from pathlib import Path
@@ -83,6 +84,8 @@ class Handler(BaseHTTPRequestHandler):
                 target=int(self.headers.get("X-Layer","1"))
                 return self.reply(inspect_file(self.rfile.read(size),plate,target))
             body = self.rfile.read(size).decode("utf-8-sig")
+            if self.path=="/bambu":
+                return self.reply(bambu.request(body).encode())
             with admin_lock, closing(connect(DB)) as db:
                 if self.headers.get("X-Database","")!=recovery.epoch(db):
                     raise ValueError("Baza została zastąpiona. Odśwież stronę.")

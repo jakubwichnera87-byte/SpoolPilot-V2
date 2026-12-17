@@ -115,7 +115,31 @@
 </section>
 <section hidden id="history"><div class="line"><h1>Wydruki</h1><button id="csv">Pobierz CSV</button></div>
 <details id="cloudImport">
-<summary>Wczytaj raport Bambu Cloud</summary>
+<summary>Bambu Cloud · konto lub raport</summary>
+<fieldset id="cloudAccount">
+<legend>Połączenie testowe</legend>
+<p>Połączenie z API Bambu wymaga potwierdzenia na rzeczywistym koncie. Dane logowania trafią do wybranego regionu. Sesja w pamięci trwa do 15 minut. Pobieranie historii nie zmienia magazynu.</p>
+<div id="cloudCredentials">
+<label>Region konta<select id="cloudRegion"><option value="global">Globalny</option><option value="cn">Chiny</option></select></label>
+<label>Konto Bambu<input id="cloudUser" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label>Hasło<input id="cloudPassword" type="password" autocomplete="off"></label>
+<button id="cloudLogin">Zaloguj do Bambu Cloud</button>
+</div>
+<div id="cloudChallenge" hidden>
+<label><span id="cloudPrompt"></span><input id="cloudCode" type="password" inputmode="numeric" autocomplete="off"></label>
+<button id="cloudVerify">Potwierdź kod</button>
+</div>
+<div id="cloudPicker" hidden>
+<button id="cloudDevices">Odśwież drukarki</button>
+<label>Drukarka i numer seryjny<select id="cloudDevice"></select></label>
+<button id="cloudSync">Pobierz historię</button>
+<button id="cloudBack" hidden>Nowsze</button>
+<button id="cloudNext" hidden>Starsze</button>
+<div id="cloudTasks"></div>
+</div>
+<button id="cloudLogout" hidden>Zakończ sesję lokalną</button>
+<p role="status" id="cloudMessage"></p>
+</fieldset>
 <p>Wybierz plik JSON jednego zakończonego zadania. Sprawdź historię pod kątem wpisów ręcznych i migracji. Przypisz szpule używane w chwili druku. Po ważeniu w V2 lub zarejestrowanym w eksporcie 20.0.3 późniejszym niż koniec zadania zapis uzupełni tylko historię danej szpuli.</p>
 <label>Raport zadania (do 1 MiB)<input type="file" id="cloudFile" accept=".json,application/json"></label>
 <div id="cloudPreview"></div><p role="status" id="cloudStatus"></p>

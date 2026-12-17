@@ -81,6 +81,30 @@ public class StandaloneTest {
         }
     }
 
+    @Test public void cloudHistory() throws Exception {
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"!!document.querySelector('#cloudLogin')?.onclick && !!document.querySelector('#log').onclick");
+            com.chaquo.python.Python py=com.chaquo.python.Python.getInstance();
+            com.chaquo.python.PyObject responses=py.getModule("json").callAttr("loads",
+                "[{\"accessToken\": \"simulated\"}, {\"devices\": [{\"dev_id\": \"UNIT001\"}]}, {\"hits\": [{\"id\": \"981\", \"status\": 2, \"title\": \"Test online\", \"deviceId\": \"UNIT001\", \"endTime\": \"2026-03-04T11:00:00Z\", \"weight\": 3.5}]}]");
+            com.chaquo.python.PyObject patch=py.getModule("unittest.mock").callAttr("patch","bambu.exchange",
+                    new com.chaquo.python.Kwarg("side_effect",responses));
+            patch.callAttr("start");
+            try {
+                evaluate(app,"document.querySelector('#log').click();document.querySelector('#cloudImport').open=true;"+
+                    "document.querySelector('#cloudUser').value='example';document.querySelector('#cloudPassword').value='demo';"+
+                    "document.querySelector('#cloudLogin').click()");
+                waitUntil(app,"document.querySelector('#cloudDevice').options.length===2");
+                evaluate(app,"document.querySelector('#cloudDevice').value='UNIT001';document.querySelector('#cloudSync').click()");
+                waitUntil(app,"!!document.querySelector('#cloudTasks button')");
+                evaluate(app,"document.querySelector('#cloudTasks button').click()");
+                waitUntil(app,"document.querySelector('#cloudPreview').innerText.includes('3.5 g')");
+                evaluate(app,"document.querySelector('#cloudLogout').click()");
+                waitUntil(app,"document.querySelector('#cloudPicker').hidden");
+            } finally { patch.callAttr("stop"); }
+        }
+    }
+
     @Test public void widgetLayouts() throws Exception {
         org.json.JSONObject report=new org.json.JSONObject("{status:'receiving',time:1700000000000,"+
             "values:{state:'RUNNING',mc_percent:42,active:'B2',nozzle_temper:220,"+

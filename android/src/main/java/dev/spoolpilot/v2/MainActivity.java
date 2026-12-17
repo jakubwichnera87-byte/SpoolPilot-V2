@@ -91,6 +91,23 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void cloud(String body) {
+            worker.execute(() -> {
+                String value;
+                try {
+                    value = Python.getInstance().getModule("bambu").callAttr("request",body).toString();
+                } catch (RuntimeException error) {
+                    value = "{\"error\":\"Błąd modułu Bambu Cloud.\"}";
+                }
+                final String result = value;
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing())
+                        view.evaluateJavascript("window.cloudResult("+org.json.JSONObject.quote(result)+")",null);
+                });
+            });
+        }
+
+        @JavascriptInterface
         public void remote(String action, String link) {
             worker.execute(() -> {
                 String value = Python.getInstance().getModule("phone").callAttr("remote",

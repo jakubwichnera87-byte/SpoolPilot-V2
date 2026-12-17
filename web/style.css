@@ -189,3 +189,7 @@ body:not([data-view=plan]) #split{display:none}
 #skipLayers label,#estimateResult{overflow-wrap:anywhere}
 
 #allocation .stockWarning,#estimateResult .stockWarning,#jobs .stockWarning{color:var(--warn);font-weight:600}
+#cloudAccount{grid-template-columns:minmax(0,1fr);min-width:0;margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:12px}
+#cloudAccount button{margin:8px 4px 0 0;max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
+#cloudTasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+#cloudTasks button{text-align:left}
