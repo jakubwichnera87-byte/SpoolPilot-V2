@@ -81,7 +81,7 @@ def task_list(rows,serial):
         if parts is not None:
             if not isinstance(parts,list) or len(parts)>100 or not all(isinstance(p,dict) for p in parts):
                 continue
-            task["amsDetailMapping"]=[project(p,("ams","amsId","slotId","weight","filamentType")) for p in parts]
+            task["amsDetailMapping"]=[project(p,("ams","amsId","slotId","weight","filamentType","targetFilamentType")) for p in parts]
         if len(json.dumps(task))<=10000:
             tasks.append(task)
     return tasks

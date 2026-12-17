@@ -180,8 +180,18 @@ def describe(db,values):
     return result
 
 
+def polymer(name):
+    """Match common catalogue aliases. Keep reinforced and blended grades separate."""
+    text=" ".join(name.upper().split())
+    if text in ("PET-G","PETG HF","PETG BASIC","PET-G HF"):
+        return "PETG"
+    if text in ("PLA+","PLA BASIC","PLA MATTE","PLA SILK"):
+        return "PLA"
+    return text
+
+
 def compatible(reel,tray):
-    return (reel["material"].casefold()==tray["material"].casefold()
+    return (polymer(reel["material"])==polymer(tray["material"])
             and (not reel["subtype"] or not tray.get("variant")
                  or reel["subtype"].casefold()==tray["variant"].casefold())
             and reel["color"].upper()=="#"+tray["color"].upper())

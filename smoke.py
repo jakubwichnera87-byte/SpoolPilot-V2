@@ -631,6 +631,10 @@ G1 E400"""
         p.click("#cloudLogout")
         p.locator("#cloudLogin").wait_for()
         assert p.locator("#cloudPreview select").count()==0
+    check=dict(report,amsDetailMapping=[dict(ams=0,weight=45,targetFilamentType="ABS-TEST")])
+    p.set_input_files("#cloudFile",dict(data,buffer=json.dumps(check).encode()))
+    p.locator("#cloudPreview").get_by_text("Brak pasującej szpuli w magazynie.").wait_for()
+    assert p.locator("#cloudPreview option").count()==1
     p.set_input_files("#cloudFile",data)
     for i,rid in enumerate(["2","3"]):
         p.locator("#cloudPreview select").nth(i).select_option(rid)

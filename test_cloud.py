@@ -21,6 +21,28 @@ class Delayed(TestCase):
         self.job=dict(request_id="random",cloud=task(),title="Cloud",wh=10,rate=1,
                       usage=[dict(id=1,grams=30,version=1),dict(id=2,grams=15,version=1)])
 
+    def test_black_reels_require_the_right_polymer_and_weight(self):
+        with self.db:
+            self.db.execute("UPDATE reels SET color='#000000'")
+            self.db.execute("UPDATE reels SET material='PETG' WHERE id=2")
+        first,second=self.job["cloud"]["amsDetailMapping"]
+        first["targetFilamentType"]="PET-G"
+        second["filamentType"]="PLA+"
+        with self.assertRaisesRegex(ValueError,"PET-G"):
+            change(self.db,"job",self.job)
+        self.assertEqual([r["grams"] for r in snapshot(self.db)["reels"]],[500,500])
+        self.assertFalse(snapshot(self.db)["jobs"])
+        self.job["usage"][0]["grams"]=15
+        self.job["usage"][1]["grams"]=30
+        change(self.db,"job",self.job)
+        self.assertEqual([r["grams"] for r in snapshot(self.db)["reels"]],[470,485])
+
+    def test_inconsistent_cloud_report_does_not_debit_reel(self):
+        self.job["cloud"]["amsDetailMapping"][0].update(filamentType="PLA",targetFilamentType="PETG")
+        with self.assertRaisesRegex(ValueError,"PLA.*PETG"):
+            change(self.db,"job",self.job)
+        self.assertFalse(snapshot(self.db)["jobs"])
+
     def test_running_tasks_are_preview_only(self):
         from cloud import preview
         data=dict(task(),status=1,weight=85,amsDetailMapping=[dict(ams=0,weight=55),dict(ams=1,weight=30)])

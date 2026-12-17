@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import re
 from capture import identity
+from feeders import polymer
+from collections import Counter
 
 
 TABLES=("legacy_weighings","legacy_cloud")
@@ -116,16 +118,39 @@ def materials(task):
         slot="ABCD"[bank]+str(tray+1) if 0<=bank<4 else ""
         amount=number(part,"weight",100,0,1000000000)
         if amount:
+            profiles=[field(part,key) for key in ("filamentType","targetFilamentType") if part.get(key)]
+            if len({polymer(name) for name in profiles})>1:
+                raise ValueError(f"Sprzeczne materiały w raporcie Cloud ({profiles[0]} i {profiles[1]}). Sprawdź podajnik i rozlicz ręcznie.")
             rows.append(dict(slot=slot,key=f"{bank}:{tray}",amount=amount,
-                             material=field(part,"filamentType",False)))
+                             material=profiles[-1] if profiles else ""))
     if sum(r["amount"] for r in rows)!=total:
         raise ValueError("Suma mas podajników różni się od masy wydruku")
     return rows
+
+
+def check_debits(rows,allocations):
+    # A user may split one feeder between multiple matching reels. Unknown
+    # materials can account for the remainder but cannot offset a known deficit.
+    available=Counter()
+    for material,grams in allocations:
+        available[polymer(material)]+=round(grams*100)
+    for row in rows:
+        name=row["material"]
+        if name:
+            available[polymer(name)]-=row["amount"]
+            if available[polymer(name)]<0:
+                raise ValueError(f"Sprawdź szpule i masę dla {name}. Podział nie odpowiada raportowi Cloud.")
 
 
 def preview(db,task):
     """Running jobs allow projections only. All commits still require parse()."""
     if isinstance(task,dict) and type(task.get("status")) is int and task["status"]==1:
         from inventory import field
-        return dict(running=True,title=field(task,"title"),rows=materials(task),protected=[])
-    return parse(db,task)
+        report=dict(running=True,title=field(task,"title"),rows=materials(task),protected=[])
+    else:
+        report=parse(db,task)
+    labels=[r[0] for r in db.execute("SELECT DISTINCT material FROM reels")]
+    for row in report["rows"]:
+        if row["material"]:
+            row["compatible"]=[x for x in labels if polymer(x)==polymer(row["material"])]
+    return report

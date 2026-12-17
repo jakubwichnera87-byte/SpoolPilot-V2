@@ -14,7 +14,7 @@ function clean(raw){
   if(typeof task.id==='number'&&!Number.isSafeInteger(task.id)) throw Error('Podaj identyfikator jako tekst.')
   if(raw.amsDetailMapping!=null){
     if(!Array.isArray(raw.amsDetailMapping)) throw Error('Niepoprawna lista AMS.')
-    task.amsDetailMapping=raw.amsDetailMapping.map(row=>pick(row,['ams','amsId','slotId','weight','filamentType']))
+    task.amsDetailMapping=raw.amsDetailMapping.map(row=>pick(row,['ams','amsId','slotId','weight','filamentType','targetFilamentType']))
   }
   if(new TextEncoder().encode(JSON.stringify(task)).length>10000) throw Error('Za duży raport.')
   return task
@@ -51,10 +51,12 @@ export function cloudImport(api,getReels,draft){
         const select=node('select','')
         select.add(new Option('Wybierz szpulę',''))
         for(const r of reels){
+          if(row.compatible&&!row.compatible.includes(r.material)) continue
           const history=report.protected.includes(r.id)?' · tylko historia':''
           select.add(new Option('SP-'+r.id+' · '+[r.slot,r.name,r.material,r.grams+' g'].filter(Boolean).join(' · ')+history,r.id))
         }
         label.append(select)
+        if(select.options.length===1) label.append(node("span","Brak pasującej szpuli w magazynie."))
         box.append(label)
         return select
       })

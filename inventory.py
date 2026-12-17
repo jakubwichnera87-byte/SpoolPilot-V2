@@ -302,6 +302,7 @@ def record_job(db, data):
     if db.execute("SELECT 1 FROM jobs WHERE request_id=?", (token,)).fetchone():
         return
     usage = []
+    allocations=[]
     history_only=set(report["protected"]) if report else set()
     if run:
         history_only.update(capture.protected(db,run["id"]).get(run["id"],[]))
@@ -312,9 +313,12 @@ def record_job(db, data):
         grams = mass(entry, minimum=1)
         if reel["id"] not in history_only and grams > reel["grams"]:
             raise ValueError(f"Za mało filamentu na SP-{reel['id']}")
+        allocations.append((reel["material"],grams))
         usage.append((reel["id"], reel["name"] + " · " + reel["material"], grams, reel["price"]))
     if report and sum(round(x[2]*100) for x in usage)!=sum(r["amount"] for r in report["rows"]):
         raise ValueError("Podział musi odpowiadać masie z raportu Cloud")
+    if report:
+        cloud.check_debits(report["rows"],allocations)
     cents,energy=electricity(data)
     job = db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
                      VALUES(?,?,?,?,?,?,?)""",

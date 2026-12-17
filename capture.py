@@ -4,6 +4,7 @@ from hashlib import sha256
 import re
 import sqlite3
 import stations
+from feeders import polymer
 
 TABLES=("runs","feed_events")
 SCHEMA="""
@@ -55,7 +56,7 @@ def resolve_mount(db,run_id,slot,report):
                 return None,"rfid"
         elif prior in ("rfid","ambiguous"):
             return None,prior
-        if tray["material"].casefold()!=mounted["material"].casefold():
+        if polymer(tray["material"])!=polymer(mounted["material"]):
             return None,"material"
         if tray.get("variant") and mounted["subtype"] and tray["variant"].casefold()!=mounted["subtype"].casefold():
             return None,"variant"
