@@ -217,6 +217,7 @@ function linkPanel(job){
     const list=node('div',''),status=node('p','')
     const more=node('button','Dodaj szpulę'),save=node('button','Zapisz powiązania')
     status.setAttribute('role','status')
+    if(job.materialConflict) panel.append(node('p','W kopii materiał wydruku różni się od materiału przypisanej szpuli. Wybierz szpulę użytą w rzeczywistości. Zapas pozostanie bez zmian.'))
     panel.append(node('p','Sprawdź ID szpuli i wcześniejsze odliczenia. Domyślnie uzupełniasz tylko historię. Po zapisie nie można zmienić przypisania.'),list,more,status,save)
     const entries=new Set()
     function add(){
@@ -249,7 +250,7 @@ function linkPanel(job){
         const r=reels.find(x=>x.id===Number(reel.value))
         const end=timestamp(job)
         guard.hidden=!r?.guardUntil
-        debit.disabled=!r||!!r.guardUntil||!!r.archived||!end||job.creationOnly||
+        debit.disabled=job.materialConflict||!r||!!r.guardUntil||!!r.archived||!end||job.creationOnly||
           [r?.reference?.created,r?.legacyWeighed].some(t=>t&&timestamp({created:t})>end)
         mode.value='history'
         prior.value=''

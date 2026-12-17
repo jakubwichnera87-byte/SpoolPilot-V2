@@ -413,3 +413,44 @@ class Migration(TestCase):
             with self.assertRaisesRegex(ValueError,"tylko historia"):
                 change(db,"link-usage",dict(id=1,usage=[row]))
             self.assertEqual(snapshot(db)["reels"][-1]["grams"],934.15)
+
+    def test_conflicting_material_keeps_numbers_but_cannot_charge_again_after_restore(self):
+        from inventory import change
+        from recovery import export, recover
+        self.data["spools"]=[dict(id=11,material="PLA",remaining_g=804,cost_per_kg=50),
+                             dict(id=12,material="PETG",remaining_g=305,cost_per_kg=50)]
+        self.data["archived_spools"]=[]
+        self.data["slots"]=[]
+        base=dict(id=18,status="finished",title="Sample",filament_grams=20,cost_pln=1,energy_pln=.35,
+                  completed_at="2025-01-01T10:00:00Z",filament_type="PETG",spool_id=11)
+        mixed=[dict(spool_id=11,grams=8,filament_type="PLA Matte"),
+               dict(spool_id=12,grams=12,filament_type="PETG-HF")]
+        self.data["prints"]=[base,dict(base,id=19,slot_breakdown=mixed),
+            dict(base,id=20,completed_at="",created_at=base["completed_at"],
+                 slot_breakdown=[mixed[0],dict(mixed[1],filament_type="PLA")]),
+            dict(base,id=21,spool_id=None,history_spool_id=12,filament_type="PLA")]
+        self.write()
+        preview=migrate(self.source)
+        self.assertEqual(preview,migrate(self.source,self.target))
+        self.assertEqual((preview["material_conflicts"],preview["summary_only"],preview["editable_jobs"]),(3,3,1))
+        with closing(connect(self.target)) as source,closing(connect(":memory:")) as db:
+            recover(db,export(source),True)
+            state=snapshot(db)
+            before=[(r["grams"],r["version"]) for r in state["reels"]]
+            jobs=list(reversed(state["jobs"]))
+            self.assertTrue(jobs[2]["creationOnly"])
+            self.assertEqual(len(jobs[1]["usage"]),2)
+            for i in (0,2,3):
+                job=jobs[i]
+                self.assertEqual((job["grams"],job["material_cost"],job["power_cost"]),(20,100,35))
+                self.assertTrue(job["materialConflict"])
+                self.assertEqual(job["usage"],[])
+                self.assertNotIn("SP-",job["reel"])
+                entry=dict(id=2 if not i else 1,version=1,grams=20,mode="debit",prior=0)
+                with self.assertRaisesRegex(ValueError,"Niezgodne materiały"):
+                    change(db,"link-usage",dict(id=job["id"],usage=[entry]))
+                change(db,"link-usage",dict(id=job["id"],usage=[dict(entry,mode="history")]))
+                with self.assertRaises(ValueError):
+                    change(db,"link-usage",dict(id=job["id"],usage=[entry]))
+            after=snapshot(db)
+            self.assertEqual([(r["grams"],r["version"]) for r in after["reels"]],before)

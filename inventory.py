@@ -148,6 +148,10 @@ def save_cost_defaults(db,data):
     db.execute("INSERT OR REPLACE INTO cost_defaults VALUES(1,?,?,?,?)",(revision+1,*fields))
 
 
+def disputed_material(job):
+    return (job["request_id"] or "").startswith(("legacy-conflict-","legacy-created-conflict-"))
+
+
 def snapshot(db):
     if db.in_transaction:
         return _snapshot(db)
@@ -215,7 +219,7 @@ def _snapshot(db):
             reel[key] = profile[key]/1000 if profile and profile[key] else None
     jobs = {j["id"]: j for j in state["jobs"]}
     for job in jobs.values():
-        job.update(creationOnly=(job["request_id"] or "").startswith("legacy-created-"),usage=[],energy=None,note="",printer="",favorite=0,revision=0)
+        job.update(materialConflict=disputed_material(job),creationOnly=(job["request_id"] or "").startswith("legacy-created-"),usage=[],energy=None,note="",printer="",favorite=0,revision=0)
     for row in db.execute("SELECT * FROM energy"):
         jobs[row["job_id"]]["energy"]=dict(row)
     for row in db.execute("SELECT * FROM annotations"):
@@ -375,6 +379,8 @@ def link_usage(db,data):
             raise ValueError("Wybierz sposób rozliczenia")
         history=entry["mode"]=="history"
         if not history:
+            if disputed_material(job):
+                raise ValueError("Niezgodne materiały w kopii. Dostępne jest tylko powiązanie w historii")
             if protected is None and job["created"] and not job["request_id"].startswith("legacy-created-"):
                 protected=set(cloud.protected(db,cloud.instant(job["created"],True)))
             if protected is None or rid in protected or db.execute(

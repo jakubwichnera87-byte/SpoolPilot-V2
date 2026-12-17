@@ -808,6 +808,25 @@ G1 E400"""
     assert '30,01' in report and 'Utworzenie' in report and 'Poprzedni' not in report
     p.click('#clear')
     assert p.locator('#comparison').is_hidden()
+    server.DB=tmp+'/disputed.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        build(db,dict(spools=[dict(id=101,brand="Test",material="PLA",remaining_g=300),
+                              dict(id=102,brand="Test",material="PETG",remaining_g=200)],
+                      prints=[dict(id=3,status="completed",title="Korpus",filament_grams=40,
+                              completed_at="2025-03-01T10:00:00Z",filament_type="PETG",spool_id=101)]))
+    p.reload()
+    p.click('#log')
+    disputed=p.locator('#jobs article').filter(has_text="Niezgodne materiały")
+    assert disputed.get_by_text("Zaplanuj powtórkę").count()==0
+    disputed.get_by_text("Powiąż zużycie ze szpulą").click()
+    disputed.get_by_role("combobox",name="Szpula",exact=True).select_option("2")
+    assert disputed.locator('option[value=debit]').evaluate('option=>option.disabled')
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    p.once("dialog",lambda d:d.accept())
+    disputed.get_by_text("Zapisz powiązania").click()
+    p.locator('#jobs article').filter(has_text="Korpus").filter(has_text="SP-2").wait_for()
+    p.click('#stock')
+    p.locator("#items").get_by_text("200 g",exact=True).wait_for()
     server.DB=tmp+'/concurrent.sqlite'
     with closing(server.connect(server.DB)) as db:
         build(db,dict(spools=[dict(id=101,brand="Test",material="PLA",remaining_g=300)]))

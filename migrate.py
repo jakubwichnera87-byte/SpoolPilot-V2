@@ -3,7 +3,7 @@ import argparse
 import cloud
 import maintenance
 import workshop
-from feeders import fingerprint
+from feeders import fingerprint, polymer
 from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
@@ -80,6 +80,24 @@ def breakdown(job,report):
         yield part,identity(key) if key is not None else None,historical
 
 
+def conflicting_parts(job,parts,originals):
+    """Check individual feeds. The first material of a multicolour job is not a recipe."""
+    for part,key,_ in parts:
+        if key not in originals:
+            continue
+        profiles=[part.get("filament_type")]
+        if len(parts)==1:
+            profiles.append(job.get("filament_type"))
+        for profile in profiles:
+            if profile in (None,""):
+                continue
+            if not isinstance(profile,str):
+                return True
+            if profile.strip() and polymer(profile)!=polymer(originals[key]["material"]):
+                return True
+    return False
+
+
 def import_usage(db, job_id, job, parts, originals, reel_ids, labels, report):
     # The export already contains net inventory. Only record the breakdown.
     if not parts:
@@ -145,9 +163,11 @@ def reconcile(db,data,reel_ids):
         "SELECT request_id,grams,material_cost,power_cost,failed FROM jobs")}
     for job in rows(data,"prints"):
         key=job["id"]
-        result=jobs.pop(f"legacy-{key}",None)
-        if result is None:
-            result=jobs.pop(f"legacy-created-{key}",None)
+        result=None
+        for prefix in ("legacy-", "legacy-created-", "legacy-conflict-", "legacy-created-conflict-"):
+            result=jobs.pop(f"{prefix}{key}",None)
+            if result is not None:
+                break
         if result is None:
             raise ValueError(f"Brak wydruku {key} po imporcie.")
         grams,material,energy,failed=result
@@ -173,7 +193,7 @@ def build(db, data):
     sections = {"spools", "archived_spools", "prints", "maintenance_items", "maintenance_logs", "shopping_items"}
     if not isinstance(data, dict) or sections.isdisjoint(data):
         raise ValueError("Brak sekcji szpul, historii, zakupów lub serwisu")
-    report = dict(creation_dates=0,dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
+    report = dict(material_conflicts=0,creation_dates=0,dry_intervals=0,refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
                   unsupported_sections=len(set(data)-{"spools","archived_spools","prints","settings",
@@ -388,6 +408,13 @@ def build(db, data):
                 if not label:
                     report["missing_links"] += 1
                 references.append(label or "Nieznana szpula")
+            if conflicting_parts(job,parts,originals):
+                # Net inventory already includes any original debits. A mismatched
+                # feed makes the whole breakdown unsafe to replay or correct.
+                report["material_conflicts"]+=1
+                token=("legacy-created-conflict-" if token.startswith("legacy-created-") else "legacy-conflict-")+str(key)
+                references=["Niezgodne materiały · sprawdź szpule"]
+                parts=[]
             result = db.execute("""INSERT INTO jobs(created,title,reel,grams,material_cost,
                                 power_cost,failed,request_id) VALUES(?,?,?,?,?,?,?,?)""",
                                 (created,title,", ".join(dict.fromkeys(references)) or "Brak przypisania",

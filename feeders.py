@@ -183,7 +183,7 @@ def describe(db,values):
 def polymer(name):
     """Match common catalogue aliases. Keep reinforced and blended grades separate."""
     text=" ".join(name.upper().split())
-    if text in ("PET-G","PETG HF","PETG BASIC","PET-G HF"):
+    if text in ("PET-G","PETG HF","PETG BASIC","PET-G HF","PETG-HF","PET-G-HF"):
         return "PETG"
     if text in ("PLA+","PLA BASIC","PLA MATTE","PLA SILK"):
         return "PLA"

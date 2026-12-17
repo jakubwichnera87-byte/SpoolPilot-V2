@@ -133,6 +133,7 @@ const reportNames={
   repeated_cloud_ids:'Powtórzenia ID Cloud',cloud_ids:'Rozpoznane zadania Cloud',invalid_cloud_ids:'Błędne identyfikatory Cloud',
   single_spool:'Wydruki z pojedynczym przypisaniem',active:'Aktywne szpule', archived:'Archiwum', slots:'Podajniki', prints:'Wydruki',
   drying:'Cykle suszenia', shopping:'Pozycje zakupowe', editable_jobs:'Wydruki z korektą',
+  material_conflicts:'Wydruki z niezgodnym materiałem · sprawdź w historii',
   readonly_jobs:'Rozliczenia tylko do odczytu', summary_only:'Tylko podsumowania',
   history_only_lines:'Korekta tylko w historii', derived_mass:'Masa wyliczona z zużycia',
   missing_price:'Brak ceny szpuli', missing_cost:'Niepełny koszt wydruku',
