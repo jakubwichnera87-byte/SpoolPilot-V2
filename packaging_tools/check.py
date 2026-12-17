@@ -83,10 +83,15 @@ if __name__=="__main__":
                 env.pop("SPOOL_HOST",None)
                 subprocess.run([launcher,"--verify"],env=env,cwd=work,timeout=80,check=True)
                 print("Verified installed WebView2 inventory and history")
+                before=sha256((work/"test.sqlite").read_bytes()).digest()
+                install(package,work)
+                assert before==sha256((work/"test.sqlite").read_bytes()).digest()
+                subprocess.run([launcher,"--verify"],env=env,cwd=work,timeout=80,check=True)
+                print("Verified Windows reinstall and retained inventory")
         finally:
             if os.name=="nt":
                 uninstall = command[0].parent/"unins000.exe"
                 subprocess.run([uninstall,"/VERYSILENT","/NORESTART"],check=True,timeout=90)
-                assert not command[0].exists()
+                assert not command[0].exists() and not launcher.exists()
                 assert (work/"test.sqlite").exists()
     print("Package verified:",filename)

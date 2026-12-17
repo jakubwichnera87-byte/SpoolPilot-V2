@@ -11,9 +11,11 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Drukarki | Eksperymentalny odczyt MQTT/TLS, status, temperatura, ETA, warstwy i AMS na symulatorze, cztery widżety Androida przez sparowany serwer | Konfiguracja wielu drukarek, FTPS, Cloud, kontrole zależne od uprawnień, weryfikacja sprzętowa |
 | Pliki | Odczyt metadanych G-code i 3MF, wybór płyty, podgląd ścieżek XY warstwy i przejazdów, zmiany narzędzi, rozliczenie warstw i wymian szpul, szacunek strat AMS, przekazanie masy do planera | Obsługa pominiętych obiektów, weryfikacja rozszerzeń G-code, edycja, integracja slicera, transfer do drukarki |
 | Dane | SQLite, częściowa migracja 20.0.3 z podglądem w ustawieniach i weryfikacją kosztów i powiązań szpul, kopia JSON V2 i odtwarzanie z podglądem i kontrolą kopii obecnej bazy przed zastąpieniem | Pełna migracja i weryfikacja rzeczywistych kopii, ochrona sekretów |
-| Dystrybucja | Kod Python i interfejs PL, motyw systemowy, jasny i ciemny, kompilacja pakietów testowych Windows i Pi w CI | EN, weryfikacja pozostałych motywów, instalacja i aktualizacja Windows 10/11 x64 WebView2, Android 8+ samodzielny i sparowany, widżety na urządzeniu, Pi OS arm64, dokumentacja offline i SHA-256 |
+| Dystrybucja | Kod Python i interfejs PL, motyw systemowy, jasny i ciemny, okno WebView2 na Windows Server 2022 i kompilacja pakietów testowych Windows i Pi w CI | EN, weryfikacja pozostałych motywów, instalacja i aktualizacja Windows 10/11 x64 WebView2, Android 8+ samodzielny i sparowany, widżety na urządzeniu, Pi OS arm64, dokumentacja offline i SHA-256 |
 
 ## Testy przenośności
+
+[Test instalatora i WebView2](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/runs/50093883225) uruchomił okno na Windows Server 2022 x64. W zainstalowanym pakiecie potwierdzono odczyt masy po ponownym uruchomieniu i przejście do historii. Windows 10 i 11, aktualizacja między wersjami, interaktywne logowanie LAN i rzeczywista drukarka wymagają osobnego sprawdzenia.
 
 [Przebieg dla 0f8240c](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/runs/50044369455) zakończył się powodzeniem na Windows Server 2022 x64, Ubuntu 24.04 x64 i Ubuntu 24.04 ARM64. Obejmuje testy Pythona, JavaScript oraz interfejsu w Chromium z tymczasową bazą. Wymagają osobnego sprawdzenia instalacja i aktualizacja na Windows 10/11, WebView2, Raspberry Pi OS na urządzeniu, Android i połączenia z drukarką.
 

@@ -3,6 +3,7 @@ from threading import Lock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import sys
 import recovery
 import cloud
 import feeders
@@ -140,24 +141,33 @@ if __name__ == "__main__":
         parser.error("Port poza zakresem")
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}"
-        print(f"SpoolPilot V2 - {url}", flush=True)
         shutdown = None
         if os.getenv("SPOOL_HOST"):
             from lan import start
             from getpass import getpass
             recorder = Recorder(DB,os.environ["SPOOL_SERIAL"])
+            if args.desktop:
+                line=sys.stdin.buffer.readline(131)
+                if not line.endswith(b"\n") or len(line)>129:
+                    parser.error("Niepoprawny kod LAN")
+                code=line.rstrip(b"\r\n").decode("ascii")
+                del line
+            else:
+                code=getpass("Kod LAN drukarki: ")
             shutdown = start(monitor, os.environ["SPOOL_HOST"], os.environ["SPOOL_SERIAL"],
-                             getpass("Kod LAN drukarki: "), os.environ["SPOOL_CERT"],on_report=recorder)
+                             code, os.environ["SPOOL_CERT"],port=int(os.getenv("SPOOL_MQTT_PORT","8883")),
+                             on_report=recorder)
+            del code
         try:
             if args.share:
                 from pairing import PhoneServer
                 phone = PhoneServer(args.share,8443,args.cert,args.key,DB,monitor)
                 phone.start()
+            print(f"SpoolPilot V2 - {url}", flush=True)
             if args.browser:
                 import webbrowser
                 webbrowser.open(url)
             if args.desktop:
-                import sys
                 from threading import Thread
                 def parent_lifetime():
                     try:

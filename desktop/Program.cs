@@ -37,11 +37,31 @@ internal sealed class Dashboard : Form
         Close();
     }
 
+    private string ReadAccessCode()
+    {
+        using (var prompt = new Form { Text = "Bambu LAN", StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(380, 135), FormBorderStyle = FormBorderStyle.FixedDialog,
+            MinimizeBox = false, MaximizeBox = false }) {
+            var code = new TextBox { UseSystemPasswordChar = true, MaxLength = 128, Left = 16, Top = 43, Width = 348 };
+            var ok = new Button { Text = "Połącz", DialogResult = DialogResult.OK,
+                                  Left = 179, Top = 83, Width = 90, Enabled = false };
+            var cancel = new Button { Text = "Anuluj", DialogResult = DialogResult.Cancel,
+                                      Left = 274, Top = 83, Width = 90 };
+            code.TextChanged += (s,e) => ok.Enabled = System.Text.RegularExpressions.Regex.IsMatch(code.Text, "^[!-~]+$");
+            prompt.Controls.Add(new Label { Left = 16, Top = 16, Width = 340, Text = "Kod dostępu LAN z ekranu drukarki" });
+            prompt.Controls.Add(code);
+            prompt.Controls.Add(ok);
+            prompt.Controls.Add(cancel);
+            prompt.AcceptButton = ok;
+            prompt.CancelButton = cancel;
+            return prompt.ShowDialog(this) == DialogResult.OK ? code.Text : null;
+        }
+    }
+
     private async void Start(object sender, EventArgs args)
     {
         try {
-            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SPOOL_HOST")))
-                throw new InvalidOperationException("Do połączenia LAN z kodem użyj SpoolPilot-V2.exe --browser w terminalu.");
+            bool lan = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SPOOL_HOST"));
             string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                           "SpoolPilot-V2", "WebView2");
             if (verify) {
@@ -60,7 +80,24 @@ internal sealed class Dashboard : Form
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
+            string accessCode = null;
+            if (lan) {
+                if (string.IsNullOrEmpty(options.EnvironmentVariables["SPOOL_SERIAL"]) ||
+                    !File.Exists(options.EnvironmentVariables["SPOOL_CERT"]))
+                    throw new InvalidOperationException("Sprawdź SPOOL_SERIAL i ścieżkę SPOOL_CERT.");
+                options.EnvironmentVariables["SPOOL_CERT"] = Path.GetFullPath(options.EnvironmentVariables["SPOOL_CERT"]);
+                accessCode = ReadAccessCode();
+                if (accessCode == null) { result = 0; Close(); return; }
+            }
             server = Process.Start(options);
+            if (lan) {
+                byte[] bytes = System.Text.Encoding.ASCII.GetBytes(accessCode + "\n");
+                accessCode = null;
+                try {
+                    server.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+                    server.StandardInput.BaseStream.Flush();
+                } finally { Array.Clear(bytes, 0, bytes.Length); }
+            }
             server.BeginErrorReadLine();
             var ready = server.StandardOutput.ReadLineAsync();
             if (await Task.WhenAny(ready, Task.Delay(20000)) != ready)
@@ -70,7 +107,7 @@ internal sealed class Dashboard : Form
             const string prefix = "SpoolPilot V2 - http://127.0.0.1:";
             if (line == null || !line.StartsWith(prefix, StringComparison.Ordinal) ||
                 !ushort.TryParse(line.Substring(prefix.Length), out ushort port) || port == 0)
-                throw new InvalidOperationException("Nie udało się uruchomić serwera. Sprawdź, czy port 8090 jest wolny.");
+                throw new InvalidOperationException("Nie udało się uruchomić serwera. Sprawdź port 8090 i konfigurację LAN.");
             var home = new Uri("http://127.0.0.1:" + port + "/");
             var core = view.CoreWebView2;
             core.Settings.AreHostObjectsAllowed = false;

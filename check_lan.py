@@ -1,5 +1,7 @@
 """Loopback MQTT 3.1.1 fixture. No printer or external host needed."""
 import json
+import os
+import sys
 from pathlib import Path
 import socket
 import ssl
@@ -114,6 +116,45 @@ class Transport(TestCase):
         self.addCleanup(db.close)
         row=sync(db,self.device)["changes"][0]
         self.assertEqual((row["action"],row["slot"],row["grams"]),("create","B1",450))
+
+
+class DesktopPipe(TestCase):
+    def test_code_and_shutdown(self):
+        with TemporaryDirectory() as tmp, socket.create_server(("127.0.0.1",0)) as listener:
+            listener.settimeout(10)
+            root=Path(tmp)
+            cert=root/"sim.pem"
+            key=root/"sim.key"
+            subprocess.run(["openssl","req","-newkey","rsa:2048","-nodes","-x509",
+                            "-subj","/CN=printer","-days","1","-keyout",key,"-out",cert],
+                           check=True,capture_output=True)
+            env=dict(os.environ,SPOOL_DB=str(root/"isolated.sqlite"),SPOOL_CERT=str(cert),
+                     SPOOL_HOST="127.0.0.1",SPOOL_SERIAL="TEST123",
+                     SPOOL_MQTT_PORT=str(listener.getsockname()[1]))
+            command=[sys.executable,str(Path(__file__).with_name("server.py")),"--desktop","--port","0"]
+            with subprocess.Popen(command,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as proc:
+                try:
+                    code=b"example-only"
+                    proc.stdin.write(code+b"\n")
+                    proc.stdin.flush()
+                    tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    tls.load_cert_chain(cert,key)
+                    conn,_=listener.accept()
+                    conn.settimeout(5)
+                    with tls.wrap_socket(conn,server_side=True) as sock, sock.makefile("rb") as stream:
+                        kind,body=packet(stream)
+                        self.assertEqual(kind,16)
+                        self.assertIn(code,body)
+                        sock.sendall(bytes([32,2,0,0]))
+                        proc.stdin.close()
+                        self.assertEqual(proc.wait(timeout=10),0)
+                    logs=proc.stdout.read()+proc.stderr.read()
+                    self.assertIn(b"SpoolPilot V2 - http://127.0.0.1:",logs)
+                    self.assertNotIn(code,logs)
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
 
 
 if __name__=="__main__":
