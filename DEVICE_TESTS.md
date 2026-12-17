@@ -1,0 +1,45 @@
+# SpoolPilot V2 · sprawdzenie pakietów testowych
+
+Wersja rozwojowa. Testy automatyczne obejmują Windows Server 2022, Ubuntu x64 i ARM64, emulator Androida 14 oraz symulatory usług. Poniższe próby na urządzeniach pozostają otwarte. Pełny zakres braków zawiera [PARITY.md](PARITY.md).
+
+## Przygotowanie
+
+1. Rozpakuj zestaw do nowego katalogu. Zapisz identyfikator commitu i link z BUILD.txt. Weryfikuj sumy przed uruchomieniem. W systemie Linux wykonaj `sha256sum --strict -c SHA256SUMS.txt`. W PowerShell w katalogu zestawu wykonaj poniższy skrypt.
+2. Zachowaj instalację 20.0.3 oraz prywatną kopię JSON i SQLite. Wyłącz automatyczne rozliczanie równoległych instalacji na czas próby. Pracuj na odrębnej bazie testowej. Do testów sieciowych używaj tylko własnej drukarki i konta.
+3. Windows ma instalator bez podpisu wydawcy. APK ma tymczasowy podpis debugowania. Instalacja kolejnego APK z innym podpisem może być niemożliwa bez odinstalowania aplikacji. Odinstalowanie usuwa jej lokalne dane.
+
+```powershell
+$entries = Get-Content -LiteralPath .\SHA256SUMS.txt
+foreach ($entry in $entries) {
+    if ($entry -notmatch '^([0-9a-f]{64})  ([a-zA-Z0-9_.-]+)$') { throw 'Błędny wpis sumy' }
+    $expected = $Matches[1]
+    $file = $Matches[2]
+    $actual = Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop
+    if ($actual.Hash -ne $expected) { throw "Niezgodna suma pliku $file" }
+    Write-Output "OK $file"
+}
+```
+
+Porównanie z manifestem wykrywa uszkodzenie plików. Autentyczność źródła sprawdzaj w repozytorium i przebiegu Actions. W pojedynczym artefakcie platformy manifest obejmuje jeden pakiet.
+
+## Scenariusze do wykonania
+
+| Środowisko | Próba | Oczekiwany wynik |
+|---|---|---|
+| Windows 10 i 11 x64 | Zainstaluj w profilu testowym z WebView2. Zapisz szpulę, zamknij okno i uruchom ponownie. Powtórz po aktualizacji z poprzedniej kompilacji V2. | Dane i historia pozostają zgodne. Po zamknięciu okna proces serwera kończy pracę. |
+| Raspberry Pi OS 64-bit | Wykonaj instrukcję z README. Wprowadź szpulę, uruchom serwer ponownie i sprawdź stan z przeglądarki. | Lokalna baza zachowuje wpis. Dostęp przez tunel SSH działa bez publicznego portu magazynu. |
+| Android ARM, w tym 8 i bieżący system | Dodaj szpulę i zapisz pomiar. Zamknij i uruchom aplikację. Wykonaj kopię oraz odtworzenie w pustej instalacji testowej. | Masa, historia i podajniki są zgodne. Wybór plików działa. |
+| Android sparowany | Sparuj przez TLS. Przerwij dostęp do serwera, zapisz zmianę półki i ważenie. Wznów połączenie i zsynchronizuj dwukrotnie. Powtórz z konfliktem i dostępem tylko do odczytu. | Jeden pomiar i jedna zmiana. Konflikt wymaga decyzji. Odczyt nie daje prawa zapisu. |
+| Bambu LAN i AMS | Sprawdź odcisk certyfikatu. Porównaj stan, temperatury i pozycje z panelem urządzenia. Obserwuj istniejący wydruk z wymianą szpuli i przerwą sieci. | Po powrocie sieci widać aktualne dane. Zmiany podajników odpowiadają rzeczywistości. Zapis zadania odejmuje masę raz. |
+| Telefon i drukarka LAN | Włącz usługę w tle, widżety i oszczędzanie energii. Sprawdź po zablokowaniu ekranu, utracie Wi-Fi oraz po rozłączeniu. | Odczyt ma aktualny czas, utrata łączności jest widoczna, rozłączenie zatrzymuje usługę. |
+| FTPS | Otwórz wcześniej pocięty projekt wielopłytowy z pamięci drukarki. Porównaj płytę, warstwę i gramy ze slicerem. | Właściwa płyta i masy. Zamykanie kopii nie usuwa pliku z drukarki. |
+| Bambu Cloud | Wybierz właściwy region, zaloguj się i przejdź weryfikację. Wybierz drukarkę po numerze seryjnym. Porównaj aktywne i zakończone zadania. Sprawdź ponowny import tego samego zadania po LAN. | Podgląd nie zmienia stanu. Po zatwierdzeniu brak drugiego obciążenia. Zakończenie sesji usuwa lokalny dostęp. |
+| Migracja 20.0.3 | Otwórz podgląd prywatnego eksportu. Porównaj sumy, braki, aktywne i archiwalne szpule, przypisania, ceny, zakupy, suszenie, serwis i historię. Odtwórz kopię V2 w oddzielnej bazie. | Zachowany stan netto, rozróżnienie braku kosztu od zera, brak ponownego odjęcia zużycia. Udokumentuj każdą nieprzeniesioną informację. |
+
+## Kontrola liczb
+
+Na nowej bazie dodaj dwie szpule po 500 g. Rozlicz po 30 g i 15 g w jednym zadaniu. Sprawdź 470 g i 485 g. Zważ pierwszą szpulę i zapisz 471 g netto. Skoryguj zużycie do 32 g oraz 12 g. Oczekiwany wynik to 471 g i 488 g oraz 44 g w historii. Sprawdź te same liczby po restarcie i odtworzeniu kopii.
+
+## Zapis wyniku
+
+Dla każdej próby zapisz datę, commit, system, architekturę, model i wersję firmware, oczekiwany oraz rzeczywisty wynik i status. Rozróżnij próby zaliczone, nieudane oraz niewykonane. Usuń z dowodów dane konta, numery seryjne, kody, certyfikaty, prywatne nazwy i linki. Nie publikuj kopii magazynu. Zaliczenie tej listy nadal wymaga zestawienia funkcji z 20.0.3 przed wydaniem.

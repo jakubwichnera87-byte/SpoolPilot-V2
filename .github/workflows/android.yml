@@ -1,32 +1,6 @@
 name: Android standalone
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'android/**'
-      - 'inventory.py'
-      - 'maintenance.py'
-      - 'feeders.py'
-      - 'slices.py'
-      - 'capture.py'
-      - 'lan.py'
-      - 'telemetry.py'
-      - 'requirements-lan.txt'
-      - 'repair.py'
-      - 'combine.py'
-      - 'cloud.py'
-      - 'bambu.py'
-      - 'printer_files.py'
-      - 'workshop.py'
-      - 'recovery.py'
-      - 'migrate.py'
-      - 'pairing.py'
-      - 'emulator_test.py'
-      - 'check_ftps.py'
-      - 'check_lan.py'
-      - 'test_slices.py'
-      - 'web/**'
-      - '.github/workflows/android.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -74,6 +48,20 @@ jobs:
           name: SpoolPilot-V2-Android-dev
           path: dist/
           retention-days: 7
+      - uses: actions/download-artifact@v7
+        id: first_download
+        continue-on-error: true
+        with:
+          name: SpoolPilot-V2-Android-dev
+          path: verified
+      - if: steps.first_download.outcome == 'failure'
+        run: sleep 20
+      - if: steps.first_download.outcome == 'failure'
+        uses: actions/download-artifact@v7
+        with:
+          name: SpoolPilot-V2-Android-dev
+          path: verified
+      - run: python packaging_tools/verify_download.py
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

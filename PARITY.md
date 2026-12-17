@@ -1,6 +1,6 @@
 # Porównanie z wersją 20.0.3
 
-Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia na odpowiednim urządzeniu. Poniższa lista jest wstępna. Test przeglądarkowy na małym ekranie nie potwierdza działania aplikacji Android.
+Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia na odpowiednim urządzeniu. Poniższa lista jest wstępna. [Scenariusze sprzętowe i wyniki oczekiwane](DEVICE_TESTS.md). Test przeglądarkowy na małym ekranie nie potwierdza działania aplikacji Android.
 
 | Obszar | Działa lokalnie | Pozostałe kryteria |
 |---|---|---|
@@ -11,7 +11,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Drukarki | Logowanie regionalne Cloud, weryfikacja i lista drukarek na symulatorze API, eksperymentalny odczyt MQTT/TLS, status, temperatura, ETA, warstwy i AMS na symulatorze, sesja LAN z lokalnym magazynem Androida i opcjonalną usługą z powiadomieniem, cztery widżety przez LAN lub sparowany serwer | Długotrwała praca w tle na urządzeniu, konfiguracja wielu drukarek, testy FTPS i Cloud ze sprzętem, kontrole zależne od uprawnień, weryfikacja sprzętowa |
 | Pliki | Lista i pobieranie przez FTPS na symulatorze TLS, odczyt metadanych G-code i 3MF, wybór płyty, podgląd ścieżek XY warstwy i przejazdów, zmiany narzędzi, rozliczenie warstw i wymian szpul, lokalna korekta pominiętych obiektów od wskazanej warstwy, szacunek strat AMS, przekazanie masy do planera | Odczyt pominięć z urządzenia, weryfikacja rozszerzeń G-code, edycja, integracja slicera, transfer do drukarki |
 | Dane | SQLite, ochrona przed ponownym rozliczeniem identyfikatorów Cloud z importu przez LAN, częściowa migracja 20.0.3 z ceną filamentu, stawką za kWh i mocą drukarki, z podglądem w ustawieniach i weryfikacją kosztów i powiązań szpul, kopia JSON V2 i odtwarzanie z podglądem i kontrolą kopii obecnej bazy przed zastąpieniem | Pełna migracja i weryfikacja rzeczywistych kopii, ochrona sekretów |
-| Dystrybucja | Kod Python i interfejs PL, motyw systemowy, jasny i ciemny, okno WebView2 na Windows Server 2022 i kompilacja pakietów testowych Windows i Pi w CI | EN, weryfikacja pozostałych motywów, instalacja i aktualizacja Windows 10/11 x64 WebView2, Android 8+ samodzielny i sparowany, widżety na urządzeniu, Pi OS arm64, dokumentacja offline i SHA-256 |
+| Dystrybucja | Kod Python i interfejs PL, motyw systemowy, jasny i ciemny, okno WebView2 na Windows Server 2022 i kompilacja testowego instalatora, APK i pakietu ARM64 w CI, weryfikacja pobranych pakietów SHA-256 | EN, weryfikacja pozostałych motywów, instalacja i aktualizacja Windows 10/11 x64 WebView2, Android 8+ samodzielny i sparowany, widżety na urządzeniu, Pi OS arm64, pełna dokumentacja offline oraz podpisy wydawcy |
 
 ## Kontrola migracji
 

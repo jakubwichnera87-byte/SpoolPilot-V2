@@ -132,7 +132,9 @@ Przycisk „Użyj w planie” przenosi zużycie jednej płyty do pola „Na kopi
 
 ## Testowe pakiety CI
 
-GitHub Actions przechowuje artefakty rozwojowe przez siedem dni. Pobierz archiwum swojej platformy z zakończonego przebiegu, rozpakuj je i porównaj SHA-256 pakietu z dołączonym plikiem SHA256SUMS.txt. Są to niepodpisane wersje do testów. Korzystaj z oddzielnego konta testowego lub maszyny wirtualnej. Nie zastępuj działającej instalacji 20.0.3.
+GitHub Actions przechowuje artefakty rozwojowe przez siedem dni. Pobierz archiwum swojej platformy z zakończonego przebiegu, rozpakuj je i porównaj SHA-256 pakietu z dołączonym plikiem SHA256SUMS.txt. Instalator Windows nie ma podpisu wydawcy. APK ma podpis debugowania. Korzystaj z oddzielnego konta testowego lub maszyny wirtualnej. Nie zastępuj działającej instalacji 20.0.3.
+
+W [V2 tests](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/workflows/tests.yml) po wspólnym sprawdzeniu wszystkich platform powstaje również `SpoolPilot-V2-Test-Kit`. Zestaw zawiera trzy pakiety z jednego commitu, wspólny manifest, opis kompilacji BUILD.txt i [scenariusze testów sprzętowych](DEVICE_TESTS.md). Zestaw jest przeznaczony do prób przed wydaniem. Wyniki automatyczne nie potwierdzają działania na fizycznej drukarce.
 
 ### Windows x64
 
@@ -152,7 +154,7 @@ Pakiet zawiera klienta MQTT. Interfejs nasłuchuje na adresie lokalnym. Z innego
 
 ## Android
 
-[Instrukcja aplikacji samodzielnej](ANDROID.md) opisuje obsługiwane funkcje, testy oraz ograniczenia podpisu deweloperskiego. APK i SHA-256 są dostępne przez siedem dni w artefaktach udanej kompilacji [Android standalone](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/workflows/android.yml).
+[Instrukcja aplikacji samodzielnej](ANDROID.md) opisuje obsługiwane funkcje, testy oraz ograniczenia podpisu deweloperskiego. APK i SHA-256 są dostępne przez siedem dni w artefaktach [V2 tests](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/workflows/tests.yml) lub ręcznego przebiegu [Android standalone](https://github.com/jakubwichnera87-byte/SpoolPilot-V2/actions/workflows/android.yml).
 
 ## Etykiety QR
 
