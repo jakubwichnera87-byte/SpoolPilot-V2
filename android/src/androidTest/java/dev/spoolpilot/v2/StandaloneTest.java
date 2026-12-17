@@ -171,8 +171,11 @@ public class StandaloneTest {
             evaluate(app,"window.loadCopy('#safetyFile',"+export+")");
             waitUntil(app,"document.querySelector('#safetyStatus')?.innerText.includes('zgodna')");
             evaluate(app,"window.confirm=()=>true;const word=document.querySelector('#replaceConfirm');"+
-                "word.value='ZASTĄP';word.dispatchEvent(new Event('input'));"+
-                "document.querySelector('#replaceBackup').click()");
+                "word.value='ZASTĄP';word.dispatchEvent(new Event('input'))");
+            waitUntil(app,"document.querySelector('#replaceBackup')?.disabled===false");
+            evaluate(app,"document.querySelector('#replaceBackup').click()");
+            waitUntil(app,"window.databaseEpoch?.length===32 && document.querySelector('#items')?.innerText.includes('875 g')");
+            app.recreate();
             waitUntil(app,"window.databaseEpoch?.length===32 && document.querySelector('#items')?.innerText.includes('875 g')");
         }
     }

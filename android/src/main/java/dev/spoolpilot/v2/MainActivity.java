@@ -195,7 +195,8 @@ public class MainActivity extends Activity {
                 }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r) {
-                return true;
+                // Permit reload after a local restore, keeping external navigation blocked.
+                return !r.isForMainFrame() || !HOME.equals(r.getUrl().toString());
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r) {
                 String url = r.getUrl().toString();
