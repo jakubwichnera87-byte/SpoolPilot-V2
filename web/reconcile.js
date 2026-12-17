@@ -231,7 +231,12 @@ export function reconcile(openDraft,refresh){
     if(source) changePlate(null)
   })
   document.addEventListener('plateSelected',e=>{
-    changePlate(e.detail)
+    const {stopped,...plate}=e.detail
+    if(!stopped||source?.digest!==plate.digest) changePlate(plate)
+    if(stopped){
+      $('#stopAt').value=stopped
+      $('#progressPct').value=0
+    }
     panel.open=true
     calculate()
     panel.scrollIntoView({block:'start'})

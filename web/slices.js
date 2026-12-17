@@ -1,8 +1,9 @@
+import {preview} from './path.js'
 const file=document.querySelector('#model')
 const report=document.querySelector('#report')
 const plates=document.querySelector('#plates')
 const mobile=window.SpoolPilotMobile
-let request,waiting=false
+let request,waiting=false,expected=null
 function node(tag,text){
   const element=document.createElement(tag)
   element.textContent=text
@@ -22,6 +23,11 @@ function transfer(title,grams){
 }
 function show(data){
   report.replaceChildren()
+  if(expected&&expected!==data.digest){
+    resetSource()
+    report.textContent='Plik zmienił się. Wybierz go ponownie.'
+    return
+  }
   if(data.plates){
     const select=node('select','')
     select.add(new Option('Wybierz płytę',''))
@@ -40,6 +46,9 @@ function show(data){
     'Zmiany narzędzia: '+data.count]
   if(data.layers) metrics.push('Warstwy: '+data.layers)
   report.append(node('h2',metrics.join(' · ')))
+  if(data.layers||data.path.segments.length){
+    report.append(preview(data,!!expected,layer=>inspect(data.plate,layer,data.digest)))
+  }
   if(data.tools.length>1){
     report.append(node('p','Wybierz zużycie jednego narzędzia do planu serii.'))
     data.tools.forEach((g,i)=>transfer('Użyj T'+i,g))
@@ -53,6 +62,11 @@ function show(data){
     const name=(mobile?'Wydruk':file.files[0].name)+(data.plate!=null?' · płyta '+data.plate:'')
     const detail={...data,name,tools:data.tools.length?data.tools:[data.grams]}
     use.onclick=()=>document.dispatchEvent(new CustomEvent('plateSelected',{detail}))
+    if(data.path.layer<=data.layers&&data.path.segments.length){
+      const stop=node('button','Przyjmij zatrzymanie na warstwie '+data.path.layer)
+      stop.onclick=()=>document.dispatchEvent(new CustomEvent('plateSelected',{detail:{...detail,stopped:data.path.layer}}))
+      report.querySelector('.toolpath')?.append(stop)
+    }
     report.append(use)
   }
   if(data.changes.length){
@@ -66,12 +80,13 @@ function show(data){
 function resetSource(){
   document.dispatchEvent(new Event('plateCleared'))
 }
-async function inspect(plate){
-  resetSource()
+async function inspect(plate,target=1,digest=null){
+  expected=digest
+  if(!digest) resetSource()
   if(mobile){
     waiting=true
     report.textContent='Analizuję plik…'
-    mobile.inspectPlate(plate==null?-1:Number(plate))
+    mobile.inspectPlate(plate==null?-1:Number(plate),target)
     return
   }
   request?.abort()
@@ -86,7 +101,8 @@ async function inspect(plate){
   report.textContent='Analizuję plik…'
   try{
     const headers={'Content-Type':'application/octet-stream'}
-    if(plate) headers['X-Plate']=plate
+    if(plate!=null) headers['X-Plate']=plate
+    headers['X-Layer']=target
     const response=await fetch('/slice',{method:'POST',headers,body,signal:controller.signal})
     const data=await response.json()
     if(controller.signal.aborted) return

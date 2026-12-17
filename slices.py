@@ -2,6 +2,8 @@
 from decimal import Decimal
 from io import BytesIO
 import re
+from math import hypot
+from hashlib import sha256
 from zipfile import ZipFile, BadZipFile, ZIP_STORED, ZIP_DEFLATED
 import zlib
 
@@ -16,6 +18,76 @@ TOOL = re.compile(r"T(\d{1,5})(?:\s|;|$)",re.I)
 MOTION = re.compile(r"([GM])0*(\d{1,4})(?=[A-Z\s]|$)",re.I)
 AXIS = re.compile(r"E\s*([+-]?(?:\d{1,9}(?:\.\d{0,8})?|\.\d{1,8}))(?=[A-Z\s]|$)",re.I)
 DENSITY = re.compile(r";\s*filament_density\s*=\s*(.+)",re.I)
+
+
+COORD=re.compile(r"([XYIJ])\s*([+-]?(?:\d{1,6}(?:\.\d{0,8})?|\.\d{1,8}))(?=[A-Z\s]|$)",re.I)
+
+
+class Toolpath:
+    """Bound the drawing independently of material totals for the whole plate."""
+    LIMIT=12000
+
+    def __init__(self,target):
+        self.target=target
+        self.xy=[None,None]
+        self.relative=False
+        self.enabled=True
+        self.segments=[]
+        self.omitted=0
+
+    def move(self,command,op,layer,tool,extruding):
+        if op in ("G90","G91"):
+            self.relative=op=="G91"
+            return
+        if op in ("G20","G18","G19","G90.1","G91.1"):
+            self.enabled=False
+            return
+        if op=="G28":
+            self.xy=[None,None]
+            return
+        if op not in ("G0","G1","G2","G3","G92"):
+            return
+        arc=op in ("G2","G3")
+        if not arc and "X" not in command and "Y" not in command:
+            return
+        if not self.enabled:
+            if layer==self.target:
+                self.omitted+=1
+            return
+        coords=dict(COORD.findall(command))
+        start=self.xy.copy()
+        for i,k in enumerate("XY"):
+            if k not in command:
+                continue
+            if k not in coords:
+                self.xy[i]=None
+            elif self.relative and op!="G92":
+                if self.xy[i] is not None:
+                    self.xy[i]+=float(coords[k])
+            else:
+                self.xy[i]=float(coords[k])
+        if op=="G92" or layer!=self.target:
+            return
+        if not arc and start==self.xy:
+            return
+        if len(self.segments)>=self.LIMIT or None in start+self.xy or any(abs(v)>10000 for v in start+self.xy):
+            self.omitted+=1
+            return
+        segment=[tool if extruding else -1,*start,*self.xy]
+        if arc:
+            # Standard G17 arcs with start-relative centre offsets.
+            dx,dy=(float(coords.get(k,0)) for k in "IJ")
+            cx,cy=start[0]+dx,start[1]+dy
+            radius=hypot(dx,dy)
+            if ("R" in command or not 0<radius<=10000 or
+                    abs(hypot(self.xy[0]-cx,self.xy[1]-cy)-radius)>.05):
+                self.omitted+=1
+                return
+            segment.extend([cx,cy,op=="G2"])
+        self.segments.append(segment)
+
+    def report(self):
+        return dict(layer=self.target,segments=self.segments,omitted=self.omitted)
 
 
 class Extrusion:
@@ -33,14 +105,9 @@ class Extrusion:
             self.invalid=True
         self.last=layer
 
-    def move(self,line,tool,layer):
+    def move(self,command,op,tool,layer):
         if self.invalid:
             return
-        command=line.partition(";")[0].strip().upper()
-        match=MOTION.match(command)
-        if not match:
-            return
-        op=match[1]+str(int(match[2]))
         if op in ("M82","M83","G90","G91"):
             self.relative=op in ("M83","G91")
             return
@@ -74,6 +141,7 @@ class Extrusion:
             self.invalid=True
             return
         self.weights[key]=self.weights.get(key,0)+amount
+        return True
 
     def report(self,layers,tools):
         if self.invalid or not self.weights or not layers or self.last!=layers:
@@ -86,7 +154,11 @@ class Extrusion:
         return [[tool,layer,round(mm,6)] for (tool,layer),mm in sorted(self.weights.items())]
 
 
-def analyze(stream):
+def analyze(stream,target=1):
+    if type(target) is not int or not 1<=target<=100000:
+        raise ValueError("Sprawdź numer warstwy podglądu")
+    drawing=Toolpath(target)
+    digest=sha256()
     per_tool = total = None
     layer = layers = previous = None
     changes = []
@@ -95,11 +167,19 @@ def analyze(stream):
     count = size = 0
     while raw := stream.readline(65537):
         size += len(raw)
+        digest.update(raw)
         if len(raw)>65536 or size>LIMIT or b"\0" in raw:
             raise ValueError("Przekroczony limit lub binarny G-code")
         line = raw.decode("utf-8","replace").strip()
         if line.startswith(("M","m","G","g")):
-            motion.move(line,previous or 0,layer)
+            command=line.partition(";")[0].strip().upper()
+            if match:=MOTION.match(command):
+                op=match[1]+str(int(match[2]))
+                forward=motion.move(command,op,previous or 0,layer)
+                if layer is None or layer<=target:
+                    drawing.move(command,op,layer,previous or 0,forward)
+            elif command.startswith(("G90.1","G91.1")):
+                drawing.enabled=False
             continue
         if not line.startswith((";","T","t")):
             continue
@@ -143,16 +223,16 @@ def analyze(stream):
     tools=[float(g) for g in per_tool or []]
     if not tools and mass and not count and previous in (None,0):
         tools=[float(mass)]
-    return dict(grams=float(mass) if mass is not None else None,
+    return dict(path=dict(drawing.report(),uncertain=motion.invalid),digest=digest.hexdigest(),grams=float(mass) if mass is not None else None,
                 tools=[float(g) for g in per_tool or []],layers=layers,
                 changes=changes,count=count,extrusion=motion.report(layers,tools),densities=densities)
 
 
-def inspect_file(payload, selected=None):
-    return inspect_stream(BytesIO(payload),selected)
+def inspect_file(payload, selected=None,target=1):
+    return inspect_stream(BytesIO(payload),selected,target)
 
 
-def inspect_stream(stream, selected=None):
+def inspect_stream(stream, selected=None,target=1):
     if not 0<stream.seek(0,2)<=LIMIT:
         raise ValueError("Pusty lub zbyt duży plik")
     stream.seek(0)
@@ -161,7 +241,7 @@ def inspect_stream(stream, selected=None):
     if not zipped:
         if selected is not None:
             raise ValueError("Plik nie zawiera płyt")
-        return analyze(stream)
+        return analyze(stream,target)
     try:
         with ZipFile(stream) as archive:
             if len(archive.infolist())>4096:
@@ -188,6 +268,6 @@ def inspect_stream(stream, selected=None):
                     or info.flag_bits & 1):
                 raise ValueError("Płyta za duża, zaszyfrowana lub nieobsługiwana")
             with archive.open(info) as stream:
-                return dict(plate=selected,**analyze(stream))
+                return dict(plate=selected,**analyze(stream,target))
     except (BadZipFile,EOFError,RuntimeError,zlib.error,NotImplementedError) as exc:
         raise ValueError("Uszkodzony lub nieobsługiwany plik 3MF") from exc

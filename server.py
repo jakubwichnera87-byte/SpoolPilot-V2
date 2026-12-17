@@ -16,7 +16,8 @@ recorder = None
 phone = None
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
-FILES = {"/repair.js": ("repair.js","text/javascript"),
+FILES = {"/path.js": ("path.js","text/javascript"),
+         "/repair.js": ("repair.js","text/javascript"),
          "/cloud.js": ("cloud.js","text/javascript"),
          "/recovery.js": ("recovery.js","text/javascript"),
          "/maintenance.js": ("maintenance.js","text/javascript"),
@@ -76,7 +77,8 @@ class Handler(BaseHTTPRequestHandler):
             if upload:
                 selected = self.headers.get("X-Plate")
                 plate = int(selected) if selected is not None else None
-                return self.reply(inspect_file(self.rfile.read(size),plate))
+                target=int(self.headers.get("X-Layer","1"))
+                return self.reply(inspect_file(self.rfile.read(size),plate,target))
             if restore or self.path in ("/backup","/repair-preview","/repair-apply"):
                 body = self.rfile.read(size).decode("utf-8-sig")
                 with closing(connect(DB)) as db:

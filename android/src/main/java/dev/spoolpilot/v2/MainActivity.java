@@ -32,11 +32,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void inspectPlate(int plate) {
+        public void inspectPlate(int plate,int layer) {
             runOnUiThread(() -> {
                 Uri selected = model;
                 if (selected == null || plate < -1 || plate > 999999) return;
-                readModel(() -> getContentResolver().openInputStream(selected),plate);
+                readModel(() -> getContentResolver().openInputStream(selected),plate,layer);
             });
         }
 
@@ -90,7 +90,9 @@ public class MainActivity extends Activity {
         InputStream open() throws IOException;
     }
 
-    void readModel(ModelInput source, int plate) {
+    void readModel(ModelInput source, int plate) { readModel(source,plate,1); }
+
+    void readModel(ModelInput source, int plate,int layer) {
         final int request = ++generation;
         parser.execute(() -> {
             File temp = null;
@@ -109,7 +111,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 answer = Python.getInstance().getModule("mobile").callAttr("read_model",
-                        temp.getAbsolutePath(),plate).toString();
+                        temp.getAbsolutePath(),plate,layer).toString();
             } catch (IOException | RuntimeException error) {
                 answer = "{\"error\":\"Sprawdź plik i limit 64 MiB.\"}";
             } finally {

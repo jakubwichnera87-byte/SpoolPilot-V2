@@ -88,3 +88,39 @@ G1 E22"""
                     raw.replace(b"LAYER:1",b"LAYER:3"),raw+b"\nG20"]:
             self.assertFalse(inspect_file(bad)["extrusion"])
             self.assertEqual(inspect_file(bad)["grams"],30)
+
+    def test_selected_layer_relative_arcs_and_travel(self):
+        raw=b"""; filament used [g] = 4,2
+G90
+M83
+G0 X10 Y20
+; layer num/total_layer_count: 1/2
+G1 X15 E4
+G1 X25
+; layer num/total_layer_count: 2/2
+G91
+T1
+G2 X10 Y0 I5 E1
+G1 E-2
+G1 Y2 E2
+G92 X0
+G1 X1 E1"""
+        data=project({"Metadata/plate_3.gcode":raw,"Metadata/plate_2.gcode":"T0"})
+        a,b=[inspect_file(data,3,i) for i in [1,2]]
+        self.assertEqual(a["digest"],b["digest"])
+        self.assertEqual(a["extrusion"],b["extrusion"])
+        self.assertEqual(a["path"]["segments"],[[0,10,20,15,20],[-1,15,20,25,20]])
+        self.assertEqual(b["path"]["segments"],[[1,25,20,35,20,30,20,True],
+                                                [-1,35,20,35,22],[1,0,22,1,22]])
+
+    def test_limited_drawing_keeps_whole_mass(self):
+        from unittest.mock import patch
+        raw=b"; filament used [g] = 10\n; layer_count = 1\nM83\nG0 X0 Y0\n;LAYER:0\nG1 X1 E1\nG1 X2 E2\nG1 X3 E3"
+        with patch("slices.Toolpath.LIMIT",1):
+            result=inspect_file(raw)
+        self.assertEqual(result["path"]["omitted"],2)
+        self.assertEqual(result["extrusion"],[[0,1,6]])
+        self.assertEqual(len(result["path"]["segments"]),1)
+        for layer in [0,-1,100001,1.5]:
+            with self.assertRaises(ValueError):
+                inspect_file(raw,target=layer)

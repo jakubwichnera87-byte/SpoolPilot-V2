@@ -161,3 +161,7 @@ body:not([data-view=plan]) #split{display:none}
 #runPanel{margin:14px 0;background:var(--tint);padding:14px;border-radius:12px}
 #runLog{margin:14px 0;max-height:14rem;overflow:auto}
 #reviewRuns{margin-top:12px}
+#report .toolpath{max-height:none;overflow:visible}
+.toolpath>canvas{display:block;width:100%;max-width:760px;margin:12px auto;border-radius:12px}
+.toolpath span{display:inline-flex;align-items:center;gap:6px;margin-right:14px}
+.toolpath span canvas{border:1px solid var(--line);border-radius:3px}

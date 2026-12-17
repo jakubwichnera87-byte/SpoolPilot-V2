@@ -39,12 +39,12 @@ def request(path, action, body):
         return json.dumps({"error":"Nie udało się otworzyć lub zapisać bazy."})
 
 
-def read_model(path, plate):
+def read_model(path, plate,target=1):
     """Only native code supplies the private cache file path."""
     from slices import inspect_stream
     try:
         with open(path,"rb") as stream:
-            data=inspect_stream(stream,None if plate<0 else plate)
+            data=inspect_stream(stream,None if plate<0 else plate,target)
         return json.dumps(data,separators=(",",":"))
     except (OSError,ValueError,OverflowError,RecursionError) as error:
         return json.dumps(dict(error=str(error) if isinstance(error,ValueError)

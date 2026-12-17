@@ -110,6 +110,10 @@ W planerze rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub po
 
 Analiza korzysta z komentarzy slicera `filament used [g]`, `total filament used [g]`, liczników warstw i jawnych komend T0–T63. Pokazuje maksymalnie 100 pierwszych zmian. Rozszerzenia producenta i makra mogą zmieniać rzeczywistą kolejność. Przed drukiem sprawdź wybraną płytę, mapowanie narzędzi i masy w slicerze.
 
+Rozwiń „Podgląd ścieżek XY” i podaj numer warstwy od 1. Przy każdej zmianie warstwy aplikacja ponownie odczytuje plik i sprawdza skrót wybranego G-code. Kolory rozróżniają narzędzia, a opcja „Pokaż przejazdy bez ekstruzji” dodaje ruchy jałowe. Przycisk „Przyjmij zatrzymanie na warstwie” ustawia granicę rozliczenia w planerze. Sprawdź, czy wliczyć całą warstwę.
+
+Widok obejmuje do 12 000 ruchów jednej warstwy, odcinki G0/G1 i łuki G2/G3 w płaszczyźnie XY z przesunięciem środka I/J. Ruchy o nieznanym początku i nieobsługiwane łuki mogą zostać pominięte. Wartości zakresu XY są orientacyjne. Makra, zmiany układu współrzędnych i komendy producenta mogą zmieniać rzeczywistą ścieżkę. Podgląd nie weryfikuje kolizji. Limit rysunku nie ogranicza sumowania ekstruzji.
+
 Przycisk „Użyj w planie” przenosi zużycie jednej płyty do pola „Na kopię”. Jeśli płyta zawiera kilka modeli, liczba sztuk oznacza wtedy liczbę powtórzeń całej płyty. Przy podziale na narzędzia planuj każdą pozycję osobno. Po wybraniu innego pliku przenieś nowe wartości ponownie.
 
 ## Testowe pakiety CI
