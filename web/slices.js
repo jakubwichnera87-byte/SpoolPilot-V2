@@ -1,7 +1,8 @@
 const file=document.querySelector('#model')
 const report=document.querySelector('#report')
 const plates=document.querySelector('#plates')
-let request
+const mobile=window.SpoolPilotMobile
+let request,waiting=false
 function node(tag,text){
   const element=document.createElement(tag)
   element.textContent=text
@@ -30,7 +31,7 @@ function show(data){
     plates.replaceChildren(label)
     select.onchange=()=>{
       if(select.value) inspect(select.value)
-      else {request.abort(); report.replaceChildren()}
+      else {waiting=false;request?.abort();report.replaceChildren();resetSource()}
     }
     return
   }
@@ -47,6 +48,13 @@ function show(data){
   }else if(data.grams>0){
     report.append(node('p','Brak podziału masy między narzędzia. Sprawdź wartości w slicerze.'))
   }
+  if(data.grams>0&&(data.tools.length>1||!data.count)){
+    const use=node('button','Rozlicz warstwy i zmiany szpul')
+    const name=(mobile?'Wydruk':file.files[0].name)+(data.plate!=null?' · płyta '+data.plate:'')
+    const detail={...data,name,tools:data.tools.length?data.tools:[data.grams]}
+    use.onclick=()=>document.dispatchEvent(new CustomEvent('plateSelected',{detail}))
+    report.append(use)
+  }
   if(data.changes.length){
     const timeline=node('details','')
     timeline.append(node('summary','Kolejność zmian · pierwsze '+data.changes.length))
@@ -55,7 +63,17 @@ function show(data){
     report.append(timeline)
   }
 }
+function resetSource(){
+  document.dispatchEvent(new Event('plateCleared'))
+}
 async function inspect(plate){
+  resetSource()
+  if(mobile){
+    waiting=true
+    report.textContent='Analizuję plik…'
+    mobile.inspectPlate(plate==null?-1:Number(plate))
+    return
+  }
   request?.abort()
   const controller=request=new AbortController()
   const body=file.files[0]
@@ -80,4 +98,21 @@ async function inspect(plate){
 }
 file.onchange=()=>{plates.replaceChildren();inspect()}
 
-if(window.SpoolPilotMobile) document.querySelector('#slice').hidden=true
+if(mobile){
+  file.parentNode.hidden=true
+  const choose=node('button','Wybierz G-code lub 3MF do 64 MiB')
+  choose.id='chooseModel'
+  choose.onclick=()=>mobile.chooseModel()
+  plates.before(choose)
+  window.modelSelected=()=>{
+    plates.replaceChildren()
+    inspect()
+  }
+  window.modelResult=raw=>{
+    if(!waiting) return
+    waiting=false
+    const data=JSON.parse(raw)
+    if(data.error) report.textContent=data.error
+    else show(data)
+  }
+}

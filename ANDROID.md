@@ -6,7 +6,7 @@ Minimalny poziom API to 26 (Android 8). Wersję samodzielną sprawdzono na emula
 
 Dodaj szpulę, oszacuj serię i rozlicz wydruk. Zamknij aplikację, uruchom ją ponownie i sprawdź stan oraz historię. Eksport CSV korzysta z systemowego okna zapisu. Plik CSV obejmuje wybrane wydruki. Nie zawiera pełnej kopii bazy.
 
-APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze pełnej synchronizacji, widżetów ani monitoringu LAN. Analiza plików działa na komputerze.
+APK z CI ma podpis debugowania generowany na maszynie wykonującej kompilację. Kolejne kompilacje mogą mieć inny klucz. Do czasu wdrożenia trwałego podpisu używaj wyłącznie danych testowych. Odinstalowanie usuwa bazę. W tej wersji nie ma jeszcze pełnej synchronizacji, widżetów ani monitoringu LAN. W planerze wybierz G-code lub pocięty 3MF przez systemowy selektor. Android odczytuje plik do 64 MiB w osobnym wątku. Na czas analizy tworzy jego kopię w prywatnej pamięci podręcznej i usuwa ją po odczycie. Po ponownym otwarciu aplikacji wybierz plik ponownie.
 
 ## Kompilacja
 

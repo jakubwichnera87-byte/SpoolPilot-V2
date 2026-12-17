@@ -29,6 +29,20 @@ public class StandaloneTest {
         fail(script+" failed, visible text: "+evaluate(app,"document.body?.innerText"));
     }
 
+    @Test public void localLayerAnalysis() throws Exception {
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"typeof window.modelSelected==='function' && !!document.querySelector('#plan')?.onclick");
+            evaluate(app,"document.querySelector('#plan').click();document.querySelector('#slice').open=true;"+
+                    "window.modelSelected()");
+            byte[] data=("; filament used [g] = 12.5\n; layer_count = 2\nM83\n"+
+                    ";LAYER:0\nG1 E3\n;LAYER:1\nG1 E7").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            app.onActivity(activity -> activity.readModel(() -> new java.io.ByteArrayInputStream(data),-1));
+            waitUntil(app,"document.querySelector('#report').innerText.includes('12.5 g')");
+            evaluate(app,"document.querySelector('#report button:last-child').click()");
+            waitUntil(app,"document.querySelector('#sourceName').innerText.includes('Podział według ekstruzji')");
+        }
+    }
+
     @Test public void remoteInventory() throws Exception {
         String link = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pairLink");
         org.junit.Assume.assumeNotNull(link);

@@ -51,3 +51,40 @@ T0"""
         self.assertEqual(report["count"],139)
         self.assertEqual(len(report["changes"]),100)
         self.assertIsNone(report["grams"])
+
+    def test_relative_after_retraction_and_tool_switch(self):
+        raw=b"""; filament used [g] = 20,5
+; filament_density = 1.24;1.28
+M83
+T0
+; layer num/total_layer_count: 1/2
+G1 X1 E10
+G1 E-2
+T1
+G1 E4
+; layer num/total_layer_count: 2/2
+T0
+G1 E2
+G2 X4 E6
+T1
+G1 E1"""
+        data=inspect_file(project({"Metadata/plate_1.gcode":raw}))
+        self.assertEqual(data["extrusion"],[[0,1,10],[0,2,6],[1,1,4],[1,2,1]])
+        self.assertEqual(data["densities"],[1.24,1.28])
+
+    def test_absolute_reset_and_no_guessing(self):
+        raw=b"""; total filament used [g] = 30
+; layer_count = 2
+M82
+G92 E100
+;LAYER:0
+G1 X10 E110
+G1 E108
+;LAYER:1
+G92 E0
+G1 E22"""
+        self.assertEqual(inspect_file(raw)["extrusion"],[[0,1,10],[0,2,20]])
+        for bad in [raw.replace(b"M82",b""),raw.replace(b"E22",b"Eoops"),
+                    raw.replace(b"LAYER:1",b"LAYER:3"),raw+b"\nG20"]:
+            self.assertFalse(inspect_file(bad)["extrusion"])
+            self.assertEqual(inspect_file(bad)["grams"],30)

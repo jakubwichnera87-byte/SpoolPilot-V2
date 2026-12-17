@@ -56,6 +56,26 @@
 <div id="plates"></div>
 <div id="report" aria-live="polite"></div>
 </details>
+<details id="split">
+<summary>Przerwany wydruk i zmiany szpul</summary>
+<p id="sourceName"></p>
+<button id="manualSplit">Wróć do danych ręcznych</button>
+<div class="splitFields">
+<label>Cały wydruk (g)<input type="number" id="fullMass" min=".001" step=".001"></label>
+<label>Liczba warstw<input type="number" id="layerTotal" min="1" max="100000"></label>
+<label>Warstwa zatrzymania<input type="number" id="stopAt" min="1"></label>
+<label><input type="checkbox" id="includeStop" checked> Wlicz całą tę warstwę</label>
+<label>Postęp (%) zamiast warstwy, 0 wyłącza<input id="progressPct" type="number" min="0" max="100" step=".01" value="0"></label>
+<label>Dodatkowy zapas (%)<input type="number" id="allowance" min="0" max="25" step=".01" value="0"></label>
+<label>Start wydruku (g)<input type="number" id="startup" min="0" max="50" step=".001" value="0"></label>
+<label>Strata na zmianę AMS (g)<input type="number" id="purge" min="0" max="3" step=".001" value="0"></label>
+</div>
+<p>Wskaż szpulę dla każdego narzędzia oraz pierwszą warstwę po wymianie. Wpisz tylko straty nieuwzględnione przez slicer. Start doliczany jest raz.</p>
+<div id="segments"></div>
+<div id="newSegment"></div>
+<div id="estimateResult" role="status"></div>
+<button id="reviewUsage" disabled>Sprawdź rozliczenie</button>
+</details>
 <div class="filters">
 <label>Wyszukaj<input id="search" type="search" placeholder="Marka, materiał, SP-…"></label>
 <label class="archive"><input id="archived" type="checkbox"> Pokaż archiwum</label>

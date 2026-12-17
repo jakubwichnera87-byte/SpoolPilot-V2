@@ -96,7 +96,7 @@ Do testu lokalnego użyj `python3 check_lan.py -v` z zainstalowanymi OpenSSL ora
 
 ## Planowanie z pliku
 
-W magazynie rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub pocięty projekt z plikami `Metadata/plate_N.gcode`. Jeśli projekt ma kilka płyt, wskaż jedną. Limit pliku wejściowego i rozpakowanej płyty wynosi po 64 MiB. Serwer odczytuje dane w pamięci, bez zapisywania pliku ani wysyłania go do drukarki.
+W planerze rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub pocięty projekt z plikami `Metadata/plate_N.gcode`. Jeśli projekt ma kilka płyt, wskaż jedną. Limit pliku wejściowego i rozpakowanej płyty wynosi po 64 MiB. Serwer odczytuje dane w pamięci, bez zapisywania pliku ani wysyłania go do drukarki.
 
 Analiza korzysta z komentarzy slicera `filament used [g]`, `total filament used [g]`, liczników warstw i jawnych komend T0–T63. Pokazuje maksymalnie 100 pierwszych zmian. Rozszerzenia producenta i makra mogą zmieniać rzeczywistą kolejność. Przed drukiem sprawdź wybraną płytę, mapowanie narzędzi i masy w slicerze.
 
@@ -195,3 +195,14 @@ Importer rozpoznaje `manual_lock` przy przypisaniu i zapisuje skrót `tag_uid`. 
 W planerze zaznacz jedną szpulę w AMS i podaj zużycie, liczbę sztuk oraz rezerwę. Gdy wybrana szpula nie wystarczy, V2 pokaże prognozę dla pozostałych pozycji tego samego modułu. Dla każdej szpuli uzupełnij pole „Wariant materiału”, np. Basic lub Matte. Import odczytuje je z pola `subtype`.
 
 Prognoza korzysta z lokalnych przypisań. V2 wymaga zgodności materiału i wariantu, odrzuca różne znane średnice i przyjmuje tolerancję do dwóch jednostek na kanał RGB. Pomija suszone i zarchiwizowane szpule, pozostałe moduły i EXT. To orientacyjny dobór. Przed drukiem sprawdź stan fizyczny, zgodność profili i ustawienie Auto Refill w drukarce. Prognoza nie zmienia kosztu ani planu serii.
+
+## Rozliczenie według warstw
+
+1. W planerze wczytaj plik i wybierz „Rozlicz warstwy i zmiany szpul”. Możesz też rozwinąć „Przerwany wydruk i zmiany szpul” bez pliku i podać ręcznie masę jednego narzędzia oraz liczbę warstw.
+2. Wybierz szpulę dla każdego używanego narzędzia. Przy wymianie podaj pierwszą warstwę drukowaną z nowej szpuli. Interfejs numeruje warstwy od 1. Przy przerwaniu porównaj dwa warianty, z ostatnią warstwą i bez niej. W trybie liniowym niezerowy procent postępu zastępuje numer warstwy.
+3. Dodatkowy zapas, materiał startowy i straty AMS wpisuj tylko wtedy, gdy nie są już uwzględnione w masie ze slicera. Podaj faktyczną liczbę zmian AMS dla odcinka. Start doliczany jest raz, do pierwszego użytego odcinka. Przy kilku narzędziach na tej samej warstwie decyduje niższy numer narzędzia.
+4. Wybierz „Sprawdź rozliczenie”. Zweryfikuj masy, wynik wydruku i koszt energii. W formularzu możesz skorygować wszystkie wartości. Dopiero „Zapisz” rozlicza szpule. Wstępny podział trafia do edytowalnej notatki. Gdy przekracza 1000 znaków, zachowywane jest podsumowanie.
+
+Podział według ekstruzji wykorzystuje komendy G0–G3, M82/M83, G90/G91 i G92 oraz odlicza cofnięcia filamentu. Dla każdej płyty i narzędzia rozdziela masę slicera proporcjonalnie do zarejestrowanych przesunięć E na kolejnych warstwach. Bez wystarczających danych dostępny jest szacunek liniowy. Szczególnej kontroli wymagają makra, zmiana szpuli w środku warstwy i pominięte obiekty.
+
+Współczynnik gęstości w podglądzie wynika z porównania profilu szpuli z polem `filament_density` slicera. Przy różnicy do 0,01 g/cm³ pozostaje równy 1. Zakres korekty wynosi 0,8–1,25. Bez wiarygodnej gęstości slicera obliczenia pomijają korektę. Przy braku gęstości szpuli PLA CF przyjęto 1,29 g/cm³. Sprawdź dane producenta przed rozliczeniem.

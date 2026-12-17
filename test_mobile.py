@@ -67,3 +67,13 @@ class MobileStore(TestCase):
         self.assertEqual(self.call("/state")["equipment"][0]["tasks"][0]["status"],"due")
         self.assertTrue(self.call("/service_done",machine=1,revision=2,task=1)["ok"])
         self.assertEqual(self.call("/state")["equipment"][0]["tasks"][0]["remaining"],10)
+
+    def test_mobile_plates(self):
+        from android.src.main.python.mobile import read_model
+        from test_slices import project
+        file=Path(self.path).with_suffix(".3mf")
+        file.write_bytes(project({"Metadata/plate_1.gcode":"; filament used [g] = 20",
+                                  "Metadata/plate_2.gcode":"; filament used [g] = 45.55"}))
+        self.assertEqual(json.loads(read_model(file,-1))["plates"],[1,2])
+        self.assertEqual(json.loads(read_model(file,2))["grams"],45.55)
+        self.assertIn("error",json.loads(read_model(file,3)))

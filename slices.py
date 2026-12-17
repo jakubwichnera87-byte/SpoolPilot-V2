@@ -13,19 +13,101 @@ LAYER_COUNT = re.compile(r";\s*(?:total layer number|total layer count|layer_cou
 TOOL = re.compile(r"T(\d{1,5})(?:\s|;|$)",re.I)
 
 
+MOTION = re.compile(r"([GM])0*(\d{1,4})(?=[A-Z\s]|$)",re.I)
+AXIS = re.compile(r"E\s*([+-]?(?:\d{1,9}(?:\.\d{0,8})?|\.\d{1,8}))(?=[A-Z\s]|$)",re.I)
+DENSITY = re.compile(r";\s*filament_density\s*=\s*(.+)",re.I)
+
+
+class Extrusion:
+    """Track net forward movement in mm. Never credit an unretraction twice."""
+    def __init__(self):
+        self.relative=None
+        self.position=0.0
+        self.debt={}
+        self.weights={}
+        self.invalid=False
+        self.last=0
+
+    def mark(self,layer):
+        if layer<self.last or layer>self.last+1 or layer>100000 or layer<1:
+            self.invalid=True
+        self.last=layer
+
+    def move(self,line,tool,layer):
+        if self.invalid:
+            return
+        command=line.partition(";")[0].strip().upper()
+        match=MOTION.match(command)
+        if not match:
+            return
+        op=match[1]+str(int(match[2]))
+        if op in ("M82","M83","G90","G91"):
+            self.relative=op in ("M83","G91")
+            return
+        if op in ("M200","G20","G10","G11"):
+            self.invalid=True
+            return
+        if op not in ("G0","G1","G2","G3","G92") or "E" not in command:
+            return
+        axis=AXIS.search(command)
+        if not axis:
+            self.invalid=True
+            return
+        value=float(axis[1])
+        if op=="G92":
+            self.position=value
+            return
+        if self.relative is None:
+            self.invalid=True
+            return
+        delta=value if self.relative else value-self.position
+        self.position=self.position+delta if self.relative else value
+        if abs(delta)>100000:
+            self.invalid=True
+            return
+        amount=delta-self.debt.get(tool,0)
+        self.debt[tool]=max(0,-amount)
+        if amount<=0 or layer is None:
+            return
+        key=(tool,layer)
+        if len(self.weights)>=100000 and key not in self.weights:
+            self.invalid=True
+            return
+        self.weights[key]=self.weights.get(key,0)+amount
+
+    def report(self,layers,tools):
+        if self.invalid or not self.weights or not layers or self.last!=layers:
+            return []
+        if any(tool>=len(tools) or not tools[tool] for tool,_ in self.weights):
+            return []
+        present={t for t,_ in self.weights}
+        if any(g>0 and i not in present for i,g in enumerate(tools)):
+            return []
+        return [[tool,layer,round(mm,6)] for (tool,layer),mm in sorted(self.weights.items())]
+
+
 def analyze(stream):
     per_tool = total = None
     layer = layers = previous = None
     changes = []
+    motion = Extrusion()
+    densities = []
     count = size = 0
     while raw := stream.readline(65537):
         size += len(raw)
         if len(raw)>65536 or size>LIMIT or b"\0" in raw:
             raise ValueError("Przekroczony limit lub binarny G-code")
         line = raw.decode("utf-8","replace").strip()
+        if line.startswith(("M","m","G","g")):
+            motion.move(line,previous or 0,layer)
+            continue
         if not line.startswith((";","T","t")):
             continue
-        if match := MASS.fullmatch(line):
+        if match := DENSITY.fullmatch(line):
+            values=re.split("[,;]",match[1])
+            if len(values)<=64 and all(re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,6})?",v.strip()) for v in values):
+                densities=[float(v) for v in values]
+        elif match := MASS.fullmatch(line):
             values = [v.strip() for v in match[2].split(",")]
             if len(values)>64 or not all(re.fullmatch(r"[0-9]{1,7}(?:\.[0-9]{1,6})?",v) for v in values):
                 raise ValueError("Niepoprawna masa filamentu")
@@ -42,6 +124,7 @@ def analyze(stream):
             layers = int(match[1])
         elif match := LAYER.fullmatch(line):
             layer = int(match[1]) + (1 if "/" not in line else 0)
+            motion.mark(layer)
             if match[2]:
                 layers = int(match[2])
         elif match := TOOL.match(line):
@@ -57,20 +140,30 @@ def analyze(stream):
     if per_tool and total is not None and abs(sum(per_tool)-total)>Decimal("0.05"):
         raise ValueError("Masy narzędzi nie zgadzają się z sumą")
     mass = total if total is not None else sum(per_tool) if per_tool else None
+    tools=[float(g) for g in per_tool or []]
+    if not tools and mass and not count and previous in (None,0):
+        tools=[float(mass)]
     return dict(grams=float(mass) if mass is not None else None,
                 tools=[float(g) for g in per_tool or []],layers=layers,
-                changes=changes,count=count)
+                changes=changes,count=count,extrusion=motion.report(layers,tools),densities=densities)
 
 
 def inspect_file(payload, selected=None):
-    if not payload or len(payload)>LIMIT:
+    return inspect_stream(BytesIO(payload),selected)
+
+
+def inspect_stream(stream, selected=None):
+    if not 0<stream.seek(0,2)<=LIMIT:
         raise ValueError("Pusty lub zbyt duży plik")
-    if not payload.startswith(b"PK"):
+    stream.seek(0)
+    zipped=stream.read(2)==b"PK"
+    stream.seek(0)
+    if not zipped:
         if selected is not None:
             raise ValueError("Plik nie zawiera płyt")
-        return analyze(BytesIO(payload))
+        return analyze(stream)
     try:
-        with ZipFile(BytesIO(payload)) as archive:
+        with ZipFile(stream) as archive:
             if len(archive.infolist())>4096:
                 raise ValueError("Zbyt wiele wpisów w 3MF")
             plates = {}

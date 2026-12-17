@@ -32,3 +32,15 @@ def request(path, action, body):
         return json.dumps({"error":str(error)})
     except sqlite3.Error:
         return json.dumps({"error":"Nie udało się otworzyć lub zapisać bazy."})
+
+
+def read_model(path, plate):
+    """Only native code supplies the private cache file path."""
+    from slices import inspect_stream
+    try:
+        with open(path,"rb") as stream:
+            data=inspect_stream(stream,None if plate<0 else plate)
+        return json.dumps(data,separators=(",",":"))
+    except (OSError,ValueError,OverflowError,RecursionError) as error:
+        return json.dumps(dict(error=str(error) if isinstance(error,ValueError)
+                               else "Nie udało się odczytać pliku."))

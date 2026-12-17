@@ -1,3 +1,4 @@
+import {reconcile} from './reconcile.js'
 import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
@@ -25,6 +26,16 @@ function node(tag, value) {
 
 const supply=workshop(api,refresh)
 const service=maintenance(api,refresh)
+const splitPrint=reconcile((usage,partial,note,name)=>{
+  const [first,...others]=usage
+  openForm('job',reels.find(r=>r.id===first.id))
+  fields.grams.value=first.grams
+  fields.failed.checked=partial
+  fields.note.value=note
+  fields.title.value=name?.slice(0,80)??''
+  $('#extras').open=others.length>0
+  for(const entry of others) $('#amounts input[data-id="'+entry.id+'"]').value=entry.grams
+})
 const selectedReels=new Set()
 function options(){
   return {need:$('#need').valueAsNumber, unit:$('#unit').value,
@@ -218,6 +229,7 @@ async function refresh(){
     dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
     supply.draw(state)
     service(state)
+    splitPrint(state)
     const machine=$('#machine'), selected=machine.value
     const names=[...new Set(jobs.map(j=>j.printer).filter(Boolean))].sort()
     machine.replaceChildren(new Option('Wszystkie',''),...names.map(n=>new Option(n,n)))

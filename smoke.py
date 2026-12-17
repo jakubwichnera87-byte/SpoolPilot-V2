@@ -342,6 +342,41 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.get_by_label("Do serii · SP-2").check()
     p.locator(".refill").filter(has_text="pozostanie 950 g").wait_for()
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    p.click("#slice > summary")
+    gcode=b"""; filament used [g] = 100
+; layer_count = 4
+M83
+;LAYER:0
+G1 E100
+;LAYER:1
+G1 E200
+;LAYER:2
+G1 E300
+;LAYER:3
+G1 E400"""
+    p.set_input_files("#model",dict(name="Przerwa.gcode",mimeType="application/octet-stream",buffer=gcode))
+    p.get_by_text("Rozlicz warstwy i zmiany szpul").click()
+    p.select_option("#segments select","2")
+    p.click("#newSegment button")
+    p.locator("#segments select").nth(1).select_option("3")
+    p.fill("#stopAt","3")
+    p.fill("#allowance","2")
+    p.fill("#startup","1.5")
+    p.locator("#estimateResult").filter(has_text="32,1–62,7 g").wait_for()
+    p.uncheck("#includeStop")
+    p.click("#reviewUsage")
+    assert p.input_value("dialog [name=grams]")=="11.7"
+    assert p.input_value("#amounts input[data-id='3']")=="20.4"
+    assert p.is_checked("dialog [name=failed]")
+    p.select_option("dialog [name=tariff]","flat")
+    p.click("form .accent")
+    p.locator("dialog[open]").wait_for(state="hidden")
+    p.reload()
+    p.locator("#items").get_by_text("438.3 g",exact=True).wait_for()
+    p.locator("#items").get_by_text("979.6 g",exact=True).wait_for()
+    p.click("#log")
+    p.get_by_text("Przerwa.gcode",exact=True).wait_for()
+    p.locator("#jobs .note").filter(has_text="Ekstruzja").wait_for()
     assert not errors, errors
     browser.close()
     http.shutdown()

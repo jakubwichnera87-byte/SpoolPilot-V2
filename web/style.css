@@ -151,3 +151,10 @@ body:not([data-view=stock]) :is(.stockTools,#batchStatus),#batchStatus:empty{dis
 #tagOptions form{padding:16px;border:1px solid var(--line);border-radius:12px}
 #tagOptions label,#tagOptions button{margin-top:10px}
 .refill{margin:12px 0;padding:14px;background:var(--paper);border-radius:12px}
+body:not([data-view=plan]) #split{display:none}
+#split{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px;overflow-wrap:anywhere}
+.splitFields,#segments>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:12px;align-items:end;margin:16px 0}
+#segments>div{border-top:1px solid var(--line);padding-top:16px}
+#newSegment button{margin:4px}
+#estimateResult{padding:14px;background:var(--tint);margin:14px 0;border-radius:12px}
+#estimateResult p{font-size:14px;margin:6px 0}

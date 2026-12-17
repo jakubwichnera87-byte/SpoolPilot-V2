@@ -16,11 +16,30 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://app.spoolpilot.invalid/";
     private WebView view;
     private String pending;
+    private Uri model;
+    private int generation;
+    private final java.util.concurrent.ExecutorService parser =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
     private ValueCallback<Uri[]> images;
     private final java.util.concurrent.ExecutorService worker =
         java.util.concurrent.Executors.newSingleThreadExecutor();
 
     public final class Store {
+        @JavascriptInterface
+        public void chooseModel() {
+            runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),13));
+        }
+
+        @JavascriptInterface
+        public void inspectPlate(int plate) {
+            runOnUiThread(() -> {
+                Uri selected = model;
+                if (selected == null || plate < -1 || plate > 999999) return;
+                readModel(() -> getContentResolver().openInputStream(selected),plate);
+            });
+        }
+
         @JavascriptInterface
         public String request(String action, String body) {
             String db = new File(getFilesDir(),"inventory.sqlite").getAbsolutePath();
@@ -66,8 +85,53 @@ public class MainActivity extends Activity {
         }
     }
 
+    interface ModelInput {
+        InputStream open() throws IOException;
+    }
+
+    void readModel(ModelInput source, int plate) {
+        final int request = ++generation;
+        parser.execute(() -> {
+            File temp = null;
+            String answer;
+            try {
+                temp = File.createTempFile("plate-", ".tmp", getCacheDir());
+                try (InputStream in = source.open(); OutputStream out = new FileOutputStream(temp)) {
+                    if (in == null) throw new IOException();
+                    byte[] buffer = new byte[65536];
+                    int size = 0, n;
+                    while ((n = in.read(buffer)) != -1) {
+                        size += n;
+                        if (size > 64*1024*1024 || Thread.currentThread().isInterrupted())
+                            throw new IOException();
+                        out.write(buffer,0,n);
+                    }
+                }
+                answer = Python.getInstance().getModule("mobile").callAttr("read_model",
+                        temp.getAbsolutePath(),plate).toString();
+            } catch (IOException | RuntimeException error) {
+                answer = "{\"error\":\"Sprawdź plik i limit 64 MiB.\"}";
+            } finally {
+                if (temp != null) temp.delete();
+            }
+            final String result = answer;
+            runOnUiThread(() -> {
+                if (!isDestroyed() && !isFinishing() && generation == request)
+                    view.evaluateJavascript("window.modelResult("+org.json.JSONObject.quote(result)+")",null);
+            });
+        });
+    }
+
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
+        if (requestCode == 13) {
+            Uri selected = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            if (selected != null && "content".equals(selected.getScheme())) {
+                model = selected;
+                view.evaluateJavascript("window.modelSelected()",null);
+            }
+            return;
+        }
         if (requestCode == 12 && images != null) {
             Uri selected = resultCode == RESULT_OK && data != null ? data.getData() : null;
             images.onReceiveValue(selected != null && "content".equals(selected.getScheme())
@@ -147,6 +211,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (images != null) images.onReceiveValue(null);
         worker.shutdownNow();
+        parser.shutdownNow();
         view.removeJavascriptInterface("SpoolPilotMobile");
         view.destroy();
         super.onDestroy();

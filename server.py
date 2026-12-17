@@ -19,6 +19,8 @@ FILES = {"/recovery.js": ("recovery.js","text/javascript"),
          "/labels.js": ("labels.js","text/javascript"), "/qr.mjs": ("qr.mjs","text/javascript"),
          "/pairing.js": ("pairing.js","text/javascript"),"/slices.js": ("slices.js","text/javascript"),
          "/live.js": ("live.js","text/javascript"), "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+         "/ledger.mjs": ("ledger.mjs","text/javascript"),
+         "/reconcile.js": ("reconcile.js","text/javascript"),
          "/planner.mjs": ("planner.mjs", "text/javascript"),
          "/analysis.mjs": ("analysis.mjs", "text/javascript"), "/style.css": ("style.css", "text/css")}
 
