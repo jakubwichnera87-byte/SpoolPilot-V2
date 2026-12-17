@@ -77,3 +77,6 @@ article label{margin:12px 0;cursor:pointer}
 article form{margin-top:10px}
 article form p:empty{display:none}
 article form button{margin-top:8px}
+#recovery{margin-top:32px;padding:18px;background:white;border-radius:16px}
+#recovery label{margin-top:16px}
+#backupFile{height:auto}

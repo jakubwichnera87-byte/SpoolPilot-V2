@@ -6,6 +6,7 @@ on:
       - 'android/**'
       - 'inventory.py'
       - 'workshop.py'
+      - 'recovery.py'
       - 'pairing.py'
       - 'emulator_test.py'
       - 'web/**'

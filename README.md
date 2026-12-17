@@ -125,3 +125,12 @@ Przy odbiorze podaj rzeczywistą liczbę opakowań, masę jednej sztuki, cenę z
 Minutnik przechowuje godzinę rozpoczęcia, planowany czas i wpisaną temperaturę. Przed włączeniem suszarki sprawdź instrukcje producentów urządzenia, filamentu i szpuli. Minutnik służy wyłącznie do ewidencji. Po upływie czasu sprawdź urządzenie i potwierdź zakończenie lub anuluj cykl. Aplikacja nie wysyła powiadomień w tle.
 
 Import JSON obsługuje też zakończone cykle powiązane ze szpulą i pozycje zakupowe z rozpoznanym źródłem. Dla cykli pole `dried_at` traktowane jest jako czas zakończenia. Pozycje bez powiązania i cykle bez daty trafiają do licznika `skipped_supply`. Sprawdź rodzaj opakowania i podaj masę netto przy odbiorze importowanej pozycji.
+
+## Kopia i odtwarzanie V2
+
+1. Zakończ rozliczanie wydruków i zsynchronizuj oczekujące zmiany telefonu. Na urządzeniu przechowującym dane otwórz „Kopia danych V2” i wybierz „Pobierz kopię JSON”.
+2. Wskaż zapisany plik w polu podglądu. V2 sprawdza sumę SHA-256 oraz próbuje odtworzyć dane w pamięci. Porównaj liczbę szpul, wpisów w archiwum, wydruków, cykli i pozycji zakupowych. Suma pomaga wykryć uszkodzenie pliku. Korzystaj wyłącznie z własnych kopii.
+3. Na komputerze uruchom serwer z nową ścieżką bazy, np. `SPOOL_DB="$HOME/proba-odzyskania.sqlite" python3 server.py` w Bash. Na Androidzie użyj czystej instalacji na urządzeniu testowym. Wskaż kopię i wybierz „Odtwórz w pustej bazie”. Program ponownie sprawdzi pustą bazę przed zapisem. Nie kasuj dotychczasowych danych w celu zwolnienia miejsca na import.
+4. Porównaj szpule, powiązania, ceny, historię i ostatnie pomiary z oryginałem. Sprawdź stan minutników na urządzeniu, ponieważ kopia zawiera też cykle będące w toku. Po odtworzeniu utwórz nowe powiązanie telefonu z nową bazą.
+
+Format SpoolPilot-V2/1 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.

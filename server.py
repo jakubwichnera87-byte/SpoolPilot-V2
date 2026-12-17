@@ -2,6 +2,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import recovery
 from pathlib import Path
 from telemetry import Monitor
 from slices import LIMIT, inspect_file
@@ -11,7 +12,8 @@ monitor = Monitor()
 phone = None
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
-FILES = {"/workshop.js": ("workshop.js","text/javascript"),
+FILES = {"/recovery.js": ("recovery.js","text/javascript"),
+         "/workshop.js": ("workshop.js","text/javascript"),
          "/labels.js": ("labels.js","text/javascript"), "/qr.mjs": ("qr.mjs","text/javascript"),
          "/pairing.js": ("pairing.js","text/javascript"),"/slices.js": ("slices.js","text/javascript"),
          "/live.js": ("live.js","text/javascript"), "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -59,12 +61,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= (LIMIT if upload else 16384):
+            restore = self.path in ("/preview","/recover")
+            if not 0 < size <= (LIMIT if upload else recovery.LIMIT if restore else 16384):
                 return self.send_error(413)
             if upload:
                 selected = self.headers.get("X-Plate")
                 plate = int(selected) if selected is not None else None
                 return self.reply(inspect_file(self.rfile.read(size),plate))
+            if restore or self.path=="/backup":
+                body = self.rfile.read(size).decode("utf-8-sig")
+                with closing(connect(DB)) as db:
+                    return self.reply(recovery.handle(db,self.path,body))
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Niepoprawne dane")

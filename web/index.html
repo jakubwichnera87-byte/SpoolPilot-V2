@@ -9,6 +9,7 @@
 <script type="module" src="/slices.js"></script>
 <script type="module" src="/live.js"></script>
 <script type="module" src="/pairing.js"></script>
+<script type="module" src="/recovery.js"></script>
 <main>
 <details id="pairing" hidden>
 <summary id="pairSummary">Parowanie telefonu</summary>
@@ -82,6 +83,14 @@
 <button id="clear">Wyczyść filtry</button>
 </div>
 <div aria-live="polite"><div id="cost"></div><p id="prior"></p></div><div id="jobs"></div></section>
+<details id="recovery">
+<summary>Kopia danych V2</summary>
+<p>Zapisz prywatnie lokalne dane magazynu i historii. Kopia jest niezaszyfrowana. Nie obejmuje połączeń ani kolejki telefonu.</p>
+<button id="backup">Pobierz kopię JSON</button>
+<label>Sprawdź własną kopię V2 (do 16 MiB)<input type="file" id="backupFile" accept="application/json"></label>
+<p role="status" id="backupStatus"></p>
+<button class="accent" id="restoreBackup" hidden>Odtwórz w pustej bazie</button>
+</details>
 <p id="error" role="alert"></p>
 </main>
 <dialog><form>

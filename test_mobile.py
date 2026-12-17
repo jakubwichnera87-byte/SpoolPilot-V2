@@ -30,3 +30,12 @@ class MobileStore(TestCase):
             self.assertIn("error",self.call(action))
         self.assertIn("error",self.call("/add",name="x"*20000))
         self.assertFalse(self.call("/state")["reels"])
+
+    def test_mobile_recovery(self):
+        self.call("/add",name="Rolka",material="PLA",grams=1000,
+                  color="#112233",price="65",tare=170)
+        doc=self.call("/backup")["document"]
+        new_path=self.path+"-new"
+        self.assertTrue(json.loads(request(new_path,"/preview",doc))["empty"])
+        self.assertTrue(json.loads(request(new_path,"/recover",doc))["restored"])
+        self.assertEqual(self.call("/state"),json.loads(request(new_path,"/state","{}")))

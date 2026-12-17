@@ -2,6 +2,7 @@
 from contextlib import closing
 import json
 import sqlite3
+import recovery
 from workshop import ACTIONS
 
 from inventory import connect, change, snapshot
@@ -9,6 +10,9 @@ from inventory import connect, change, snapshot
 
 def request(path, action, body):
     try:
+        if action in ("/backup","/preview","/recover"):
+            with closing(connect(path)) as db:
+                return json.dumps(recovery.handle(db,action,body))
         if len(body)>16384:
             raise ValueError("Za duże zapytanie")
         with closing(connect(path)) as db:

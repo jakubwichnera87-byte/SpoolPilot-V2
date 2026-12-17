@@ -10,7 +10,7 @@ Wydanie wstrzymane do potwierdzenia zgodności. Każdy obszar wymaga sprawdzenia
 | Synchronizacja | Kontrola wersji, ochrona przed ponownym rozliczeniem i kolejka lokalizacji z synchronizacją TLS | Kolejka pozostałych operacji, scalanie pól, konflikty i odzyskiwanie |
 | Drukarki | Eksperymentalny odczyt MQTT/TLS, status, temperatura, ETA, warstwy i AMS na symulatorze | Konfiguracja wielu drukarek, FTPS, Cloud, kontrole zależne od uprawnień, weryfikacja sprzętowa |
 | Pliki | Odczyt metadanych G-code i 3MF, wybór płyty, zmiany narzędzi, przekazanie masy do planera | Podgląd ścieżek, edycja, integracja slicera, transfer do drukarki |
-| Dane | Osobny plik SQLite, częściowa migracja JSON z podglądem | Pełna migracja i weryfikacja rzeczywistych kopii, kopie i odtwarzanie, ochrona sekretów |
+| Dane | SQLite, częściowa migracja 20.0.3, kopia JSON V2 i odtwarzanie z podglądem | Pełna migracja i weryfikacja rzeczywistych kopii, ochrona sekretów |
 | Dystrybucja | Kod Python i interfejs PL, kompilacja pakietów testowych Windows i Pi w CI | EN, motywy, instalacja i aktualizacja Windows 10/11 x64 WebView2, Android 8+ samodzielny i sparowany, widżety, Pi OS arm64, dokumentacja offline i SHA-256 |
 
 ## Testy przenośności

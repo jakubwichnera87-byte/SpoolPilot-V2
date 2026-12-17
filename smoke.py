@@ -148,6 +148,25 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click('#workSummary')
     p.locator('#sessions').get_by_text('Zakończ',exact=True).click()
     p.locator('#sessions').get_by_text('Zakończono',exact=False).wait_for()
+    p.click('#recovery summary')
+    with p.expect_download() as download:
+        p.click('#backup')
+    backup = dict(name='private.json',mimeType='application/json',buffer=download.value.path().read_bytes())
+    p.set_input_files('#backupFile',backup)
+    p.get_by_text('Dostępny tylko podgląd.',exact=False).wait_for()
+    assert p.locator('#restoreBackup').is_hidden()
+    server.DB = tmp+'/fresh.sqlite'
+    p.reload()
+    p.click('#recovery summary')
+    p.set_input_files('#backupFile',backup)
+    p.get_by_text('Możesz odtworzyć tę kopię.',exact=False).wait_for()
+    p.once('dialog',lambda dialog:dialog.accept())
+    with p.expect_navigation():
+        p.click('#restoreBackup')
+    p.get_by_text('Zakupy (1) · Aktywne suszenie (0)').wait_for()
+    assert p.locator('#items article').count()==4
+    p.click('#log')
+    p.get_by_text('Dwie szpule',exact=True).wait_for()
     assert not errors, errors
     browser.close()
     http.shutdown()

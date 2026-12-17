@@ -46,6 +46,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void saveBackup(String text) {
+            saveDocument(text,"application/json","SpoolPilot-V2.json");
+        }
+
+        @JavascriptInterface
         public void saveLabels(String text) {
             saveDocument(text,"text/html","SpoolPilot-etykiety.html");
         }
@@ -104,8 +109,10 @@ public class MainActivity extends Activity {
                                                         FileChooserParams params) {
                 if (images != null) images.onReceiveValue(null);
                 images = result;
+                String mime = java.util.Arrays.asList(params.getAcceptTypes()).contains("application/json")
+                        ? "application/json" : "image/*";
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),12);
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType(mime),12);
                 return true;
             }
         });

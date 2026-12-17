@@ -1,0 +1,67 @@
+from contextlib import closing
+from hashlib import sha256
+import json
+from unittest import TestCase
+
+from inventory import connect, change, snapshot
+from pairing import prepare
+from recovery import export, recover, encode
+
+
+class Recovery(TestCase):
+    def setUp(self):
+        self.db = connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.reel = dict(name="Żółty",material="PLA",grams=1000,price=68.5,
+                         color="#ffff00",tare=180,density=1.24,diameter=1.75)
+        change(self.db,"add",self.reel)
+        change(self.db,"job",dict(id=1,version=1,title="Obudowa",grams=45.32,
+                                   rate=1,wh=100,request_id="print-01",note="Zażółć"))
+        change(self.db,"edit",dict(self.reel,id=1,version=2,grams=950))
+        change(self.db,"dry",dict(id=1,version=3,minutes=30,temperature=41,request_id="timer"))
+        change(self.db,"order",dict(id=1,version=3,quantity=3,grams=1000,request_id="plan"))
+        change(self.db,"receive",dict(id=1,version=1,quantity=2,grams=1000,price=65,
+                                       tare=180,request_id="partial"))
+        change(self.db,"archive",dict(id=2,version=1))
+        change(self.db,"delete",dict(id=3,version=1))
+        self.identity = prepare(self.db)
+        self.backup = export(self.db)
+
+    def test_roundtrip(self):
+        self.assertNotIn(self.identity,self.backup)
+        self.assertNotIn("share_identity",self.backup)
+        with closing(connect(":memory:")) as target:
+            view = recover(target,self.backup)
+            self.assertTrue(view["empty"])
+            self.assertEqual(view["counts"],dict(reels=2,archive=1,jobs=1,drying=1,shopping=1))
+            self.assertFalse(snapshot(target)["reels"])
+            recover(target,self.backup,True)
+            self.assertEqual(snapshot(self.db),snapshot(target))
+            self.assertEqual(json.loads(json.loads(export(target))["content"])["tables"],
+                             json.loads(json.loads(self.backup)["content"])["tables"])
+            change(target,"add",self.reel)
+            self.assertEqual(snapshot(target)["reels"][0]["id"],4)
+
+    def test_no_overwrite(self):
+        with closing(connect(":memory:")) as target:
+            self.assertTrue(recover(target,self.backup)["empty"])
+            change(target,"add",self.reel)
+            before = snapshot(target)
+            with self.assertRaises(ValueError):
+                recover(target,self.backup,True)
+            self.assertEqual(before,snapshot(target))
+            change(target,"delete",dict(id=1,version=1))
+            self.assertFalse(recover(target,self.backup)["empty"])
+
+    def test_bad_checksum_or_reference(self):
+        envelope = json.loads(self.backup)
+        data = json.loads(envelope["content"])
+        data["tables"]["archive"][0][0]=42
+        envelope["content"] = encode(data)
+        with closing(connect(":memory:")) as target:
+            with self.assertRaisesRegex(ValueError,"kontrolna"):
+                recover(target,encode(envelope),True)
+            envelope["sha256"]=sha256(envelope["content"].encode()).hexdigest()
+            with self.assertRaises(ValueError):
+                recover(target,encode(envelope),True)
+            self.assertFalse(snapshot(target)["reels"])
