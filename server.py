@@ -71,8 +71,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 8090), Handler) as server:
-        print("SpoolPilot V2 · http://127.0.0.1:8090", flush=True)
+    import argparse
+    parser = argparse.ArgumentParser(description="SpoolPilot V2")
+    parser.add_argument("--browser",action="store_true",help="Open the local dashboard")
+    parser.add_argument("--port",type=int,default=8090)
+    args = parser.parse_args()
+    if not 0 <= args.port <= 65535:
+        parser.error("Port poza zakresem")
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}"
+        print(f"SpoolPilot V2 - {url}", flush=True)
         shutdown = None
         if os.getenv("SPOOL_HOST"):
             from lan import start
@@ -80,6 +88,9 @@ if __name__ == "__main__":
             shutdown = start(monitor, os.environ["SPOOL_HOST"], os.environ["SPOOL_SERIAL"],
                              getpass("Kod LAN drukarki: "), os.environ["SPOOL_CERT"])
         try:
+            if args.browser:
+                import webbrowser
+                webbrowser.open(url)
             server.serve_forever()
         finally:
             if shutdown:

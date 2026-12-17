@@ -83,3 +83,23 @@ W magazynie rozwiń „Sprawdź G-code lub 3MF”. Wybierz tekstowy G-code lub p
 Analiza korzysta z komentarzy slicera `filament used [g]`, `total filament used [g]`, liczników warstw i jawnych komend T0–T63. Pokazuje maksymalnie 100 pierwszych zmian. Rozszerzenia producenta i makra mogą zmieniać rzeczywistą kolejność. Przed drukiem sprawdź wybraną płytę, mapowanie narzędzi i masy w slicerze.
 
 Przycisk „Użyj w planie” przenosi zużycie jednej płyty do pola „Na kopię”. Jeśli płyta zawiera kilka modeli, liczba sztuk oznacza wtedy liczbę powtórzeń całej płyty. Przy podziale na narzędzia planuj każdą pozycję osobno. Po wybraniu innego pliku przenieś nowe wartości ponownie.
+
+## Testowe pakiety CI
+
+GitHub Actions przechowuje artefakty rozwojowe przez siedem dni. Pobierz archiwum swojej platformy z zakończonego przebiegu, rozpakuj je i porównaj SHA-256 pakietu z dołączonym plikiem SHA256SUMS.txt. Są to niepodpisane wersje do testów. Korzystaj z oddzielnego konta testowego lub maszyny wirtualnej. Nie zastępuj działającej instalacji 20.0.3.
+
+### Windows x64
+
+Sprawdź plik przez `Get-FileHash .\SpoolPilot-V2-Dev-Windows-x64.exe`. Instalator działa na koncie użytkownika. Skrót w menu Start otwiera okno konsoli i domyślną przeglądarkę. Zakończ serwer przez Ctrl+C przed aktualizacją lub odinstalowaniem. Ta wersja wymaga przeglądarki. Dane są w profilu użytkownika poza katalogiem instalacji.
+
+### Raspberry Pi OS 64-bit
+
+Potrzebujesz Pythona 3.11 lub nowszego z SQLite. W nowym katalogu wykonaj:
+
+```sh
+sha256sum -c SHA256SUMS.txt
+tar -xzf SpoolPilot-V2-Dev-Pi-arm64.tar.gz
+python3 SpoolPilot-V2/server.py
+```
+
+Pakiet zawiera klienta MQTT. Interfejs nasłuchuje na adresie lokalnym. Z innego komputera możesz użyć istniejącego bezpiecznego połączenia SSH z przekierowaniem lokalnym, np. `ssh -N -L 8090:127.0.0.1:8090 użytkownik@adres-pi`. Przy przekierowaniu użyj tego samego portu po obu stronach, aby zgadzał się nagłówek Host. Dla domyślnego serwera otwórz http://127.0.0.1:8090.

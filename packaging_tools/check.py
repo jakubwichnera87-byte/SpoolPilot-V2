@@ -1,0 +1,73 @@
+"""Exercise a freshly installed package twice with an isolated user database."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+from urllib.request import build_opener, ProxyHandler, Request
+
+OUT = Path(__file__).resolve().parents[1]/"dist"
+http = build_opener(ProxyHandler({}))
+
+
+def request(url,path,data=None):
+    req = Request(url+path,headers={"Origin":url,"Content-Type":"application/json"},
+                  data=json.dumps(data).encode() if data is not None else None)
+    with http.open(req,timeout=10) as response:
+        return response.read()
+
+
+def exercise(command,work):
+    env = dict(os.environ,SPOOL_DB=str(work/"test.sqlite"))
+    env.pop("SPOOL_HOST",None)
+    for first in (True,False):
+        with subprocess.Popen([*command,"--port","0"],cwd=work,env=env,
+                              stdout=subprocess.PIPE,text=True) as process:
+            try:
+                line = process.stdout.readline().strip()
+                assert line.startswith("SpoolPilot V2 - http://127.0.0.1:"),line
+                url = line.split()[-1]
+                assert b"SpoolPilot V2" in request(url,"/")
+                for path in ("/app.js","/live.js","/slices.js","/analysis.mjs","/planner.mjs","/style.css"):
+                    assert request(url,path)
+                if first:
+                    assert not json.loads(request(url,"/state"))["reels"]
+                    request(url,"/add",dict(name="Test",material="PLA",grams=620.15,
+                                            color="#138cbc",price=66,tare=180))
+                reels = json.loads(request(url,"/state"))["reels"]
+                assert len(reels)==1 and reels[0]["grams"]==620.15
+            finally:
+                process.terminate()
+                process.wait(timeout=15)
+
+
+def install(package,work):
+    app = work/"SpoolPilot-V2"
+    if os.name=="nt":
+        subprocess.run([package,"/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOICONS",
+                        f"/DIR={app}"],check=True,timeout=90)
+        return [app/"SpoolPilot-V2.exe"]
+    with tarfile.open(package) as archive:
+        archive.extractall(work,filter="data")
+    return [sys.executable,"-S",app/"server.py"]
+
+
+if __name__=="__main__":
+    checksum,filename = (OUT/"SHA256SUMS.txt").read_text(encoding="ascii").split()
+    package = OUT/filename
+    assert sha256(package.read_bytes()).hexdigest()==checksum
+    with tempfile.TemporaryDirectory(prefix="V2 test ") as temp:
+        work = Path(temp)
+        command = install(package,work)
+        try:
+            exercise(command,work)
+        finally:
+            if os.name=="nt":
+                uninstall = command[0].parent/"unins000.exe"
+                subprocess.run([uninstall,"/VERYSILENT","/NORESTART"],check=True,timeout=90)
+                assert not command[0].exists()
+                assert (work/"test.sqlite").exists()
+    print("Package verified:",filename)
