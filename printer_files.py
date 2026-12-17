@@ -219,6 +219,14 @@ def inspect_job(source,candidates,layers):
                 return {"reason":"weight"}
             single=(sum(g>0 for g in summary["tools"])==1 and not summary["count"])
             result=dict(grams=mass,plate=summary.get("plate"),layers=layers,single=single)
+            if single and "materials" in summary:
+                # Tool numbers belong to the slicer, not to AMS slot numbers.
+                tool=next(i for i,g in enumerate(summary["tools"]) if g>0)
+                names=summary["materials"]
+                if tool>=len(names) or not names[tool]:
+                    result["single"]=False
+                else:
+                    result["material"]=names[tool]
             curve=plate_curve(summary)
             if curve:
                 result["curve"]=curve

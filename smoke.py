@@ -652,7 +652,7 @@ G1 E400"""
           dict(devices=[dict(dev_id="PRIVATE123",name="Testowa")]),
           dict(devices=[dict(dev_id="PRIVATE123")]),dict(uid=99),
           dict(hits=[dict(report,deviceId="OTHER")]*20),dict(hits=[
-              dict(report,status=1,title="Aktywny",weight=62.5,amsDetailMapping=[dict(ams=0,weight=62.5)]),report])]):
+              dict(report,status=4,title="Aktywny",weight=62.5,amsDetailMapping=[dict(ams=0,weight=62.5)]),report])]):
         p.fill("#cloudUser","test@example.invalid")
         p.fill("#cloudPassword","dummy-pass")
         p.click("#cloudLogin")
@@ -1109,7 +1109,18 @@ G1 E400"""
     with closing(server.connect(server.DB)) as db:
         server.change(db,"add",dict(name="Blue Gray",slot="A2",grams=924,tare=180,price=60,color="#333333",material="PLA"))
     record=Recorder(server.DB,"PRIVATE123")
-    record(dict(state="RUNNING",task="801",layer_num=45,total_layer_num=225,name="Płyta",active="A2"))
+    server.recorder=record
+    server.monitor.source="cloud"
+    server.monitor.connection("waiting","PRIVATE123")
+    server.monitor.update({"print":dict(subtask_id="801",layer_num=45,total_layer_num=225,
+                          gcode_state="RUNNING",subtask_name="Płyta",ams=dict(tray_now=1))})
+    record(server.monitor.read(private=True)["values"])
+    server.monitor.track_cloud(lambda ids:dict(grams=195.87,slot="A2",material="PLA"))
+    p.reload()
+    p.click("#stock")
+    p.locator("#readings").filter(has_text="po wydruku około 728,13 g").wait_for()
+    server.monitor.connection("disabled")
+    server.recorder=None
     finished=dict(task(),endTime=datetime.now(timezone.utc).isoformat(),weight=195.87,
                   amsDetailMapping=[dict(ams=1,weight=195.87,filamentType="PLA")])
     p.reload()

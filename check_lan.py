@@ -170,6 +170,32 @@ class TrustAndSave(Transport):
 
 
 class CloudTransport(Transport):
+    def test_cloud_plan_on_mqtt_report(self):
+        from unittest.mock import patch
+        from check_cloud_session import publish,until
+        import bambu,lan
+        from inventory import change
+        db=connect(self.record.path)
+        self.addCleanup(db.close)
+        change(db,"add",dict(name="A2",slot="A2",grams=924,tare=180,price=60,color="#000000",material="PLA"))
+        task=dict(status=4,deviceId="TEST123",id=177,title="Repeated part",weight=195.87,
+                  amsDetailMapping=[dict(ams=1,weight=195.87,filamentType="PLA")])
+        with patch("bambu.exchange",return_value=dict(hits=[dict(task,id=176,weight=67),task])) as exchange:
+            sock,stream=self.accept("expected")
+            self.assertEqual(packet(stream)[0],16)
+            sock.sendall(bytes([32,2,0,0]))
+            kind,body=packet(stream)
+            self.assertEqual(kind,130)
+            sock.sendall(bytes([144,3])+body[:2]+bytes([0]))
+            self.assertEqual(packet(stream)[0],48)
+            publish(sock,dict(gcode_state="RUNNING",layer_num=1,total_layer_num=225,
+                              subtask_id=177,ams=dict(tray_now=1)))
+            until(lambda:self.device.read()["values"].get("cloudPlan",{}).get("grams")==195.87)
+            exchange.assert_called_once_with("global",bambu.TASKS+"?limit=20&offset=0",token="dummy-code")
+            values=lan.local_readings(self.device,self.record)["values"]
+            self.assertEqual(values["forecast"]["after"],728.13)
+            self.assertNotIn("forecast",self.device.read()["values"])
+
     def start_client(self):
         from unittest.mock import patch
         import bambu,lan

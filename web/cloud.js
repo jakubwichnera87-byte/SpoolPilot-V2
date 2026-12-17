@@ -207,7 +207,7 @@ function account(api,reset,preview){
     $('#cloudBack').hidden=offset===0
     message.textContent='Strona '+(page/20+1)+' historii konta · zadania tej drukarki: '+result.tasks.length
     for(const task of result.tasks){
-      const button=node('button',[task.title||'Zadanie '+task.id,task.status===1?'w toku':task.endTime,task.weight==null?'brak masy':task.weight+' g'].join(' · '))
+      const button=node('button',[task.title||'Zadanie '+task.id,task.status!==2?'w toku':task.endTime,task.weight==null?'brak masy':task.weight+' g'].join(' · '))
       button.onclick=async()=>{
         if(panel.disabled||$('#cloudFile').disabled) return
         panel.disabled=true

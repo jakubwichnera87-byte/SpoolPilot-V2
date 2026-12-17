@@ -113,7 +113,7 @@ def files(body):
 
 def readings(path=None):
     import printer_profile
-    return json.dumps(dict(_monitor.read(),captureError=bool(_recorder and _recorder.error),
+    return json.dumps(dict(lan.local_readings(_monitor,_recorder),captureError=bool(_recorder and _recorder.error),
                        saved=bool(path and printer_profile.location(path).is_file()),saveError=getattr(_monitor,"save_error",False)))
 
 

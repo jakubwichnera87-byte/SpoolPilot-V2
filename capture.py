@@ -92,8 +92,12 @@ def keep_plan(db,rid,report,layers):
     valid=(type(grams) in (float,int) and .005<=grams<=100000 and round(grams*100)>0
            and (plate is None or type(plate) is int and 1<=plate<=9999)
            and type(layers) is int and 0<layers<=1000000 and layers==plan.get("layers"))
+    material=plan.get("material")
+    mismatch=bool(material and plan.get("single") and any(polymer(r[0])!=polymer(material)
+        for r in db.execute("""SELECT r.material FROM feed_events e JOIN reels r ON r.id=e.reel_id
+                               WHERE e.run_id=?""",(rid,))))
     if previous:
-        conflict=bool(layers and layers!=previous["layers"]) or (valid and
+        conflict=mismatch or bool(layers and layers!=previous["layers"]) or (valid and
             (round(grams*100)!=previous["mass"] or plate!=previous["plate"]
              or bool(plan.get("single"))!=previous["single_tool"]))
         if (conflict and not previous["conflict"]) or (omitted and not previous["skipped"]):
@@ -101,8 +105,8 @@ def keep_plan(db,rid,report,layers):
                        (omitted,conflict,rid))
             return True
     elif valid:
-        db.execute("INSERT INTO run_plans VALUES(?,?,?,?,?,?,0)",
-                   (rid,round(grams*100),plate,layers,plan.get("single") is True,omitted))
+        db.execute("INSERT INTO run_plans VALUES(?,?,?,?,?,?,?)",
+                   (rid,round(grams*100),plate,layers,plan.get("single") is True,omitted,mismatch))
         return True
     return False
 
@@ -206,7 +210,7 @@ def observe(db,device,report):
             db.execute("""UPDATE runs SET finished=strftime('%Y-%m-%d %H:%M:%f','now'),
                        measurement=(SELECT COALESCE(MAX(id),0) FROM measurements)
                        WHERE id=?""",(row["id"],))
-        changed=keep_plan(db,row['id'],report,layers or row['layers'])
+        changed=False
         if phase in ACTIVE and layer and re.fullmatch(r"[A-D][1-4]|EXT",slot):
             rid,issue=resolve_mount(db,row["id"],slot,report)
             previous=db.execute("""SELECT e.slot,e.reel_id,i.issue FROM feed_events e
@@ -218,6 +222,7 @@ def observe(db,device,report):
                 if issue:
                     db.execute("INSERT INTO feed_issues VALUES(?,?)",(event,issue))
                 changed=True
+        changed=keep_plan(db,row['id'],report,layers or row['layers']) or changed
         values=(row["title"] or title,phase,max(layer,row["layer"]),layers or row["layers"],
                 max(percent,row["percent"]))
         if changed or values!=tuple(row[k] for k in ("title","phase","layer","layers","percent")):
@@ -238,6 +243,32 @@ class Recorder:
         self.error=False
         self.fingerprint=sha256(device.encode()).hexdigest()
         self.last_open=None
+
+    def forecast(self,task,device,plan,readings):
+        """Read-only, local display. Never infer the loaded reel from matching colors."""
+        from inventory import connect
+        slot=plan.get("slot")
+        if not slot or not plan.get("material") or self.error or device!=bytes.fromhex(self.fingerprint):
+            return
+        if slot!=readings.get("active"):
+            return dict(reason="slot")
+        with closing(connect(self.path)) as db:
+            db.execute("BEGIN")
+            row=db.execute("""SELECT u.id,e.reel_id,r.grams,r.material FROM runs u
+                JOIN feed_events e ON e.run_id=u.id JOIN reels r ON r.id=e.reel_id AND r.slot=e.slot
+                WHERE u.identity=? AND e.slot=? AND u.job_id IS NULL AND u.finished IS NULL
+                AND NOT EXISTS(SELECT 1 FROM run_plans WHERE run_id=u.id AND (skipped OR conflict))
+                AND NOT EXISTS(SELECT 1 FROM feed_issues WHERE event=e.id)
+                AND NOT EXISTS(SELECT 1 FROM archive WHERE reel_id=r.id)
+                AND NOT EXISTS(SELECT 1 FROM measurements m WHERE m.reel_id=r.id AND m.created>=u.started)
+                AND (SELECT count(*) FROM feed_events WHERE run_id=u.id)=1""",
+                (identity(self.device,task),slot)).fetchone()
+            if not row or resolve_mount(db,row["id"],slot,readings)!=(row["reel_id"],None):
+                return dict(reason="verify")
+            if polymer(plan["material"])!=polymer(row["material"]):
+                return dict(reason="material")
+            after=round(row["grams"]*100)-round(plan["grams"]*100)
+            return dict(slot=slot,reel=row["reel_id"],before=row["grams"],after=after/100)
 
     def __call__(self,report):
         phase=report.get("state")

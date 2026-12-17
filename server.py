@@ -67,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/sharing":
             return self.reply({"enabled":phone is not None})
         if self.path == "/telemetry":
-            return self.reply(dict(monitor.read(),captureError=bool(recorder and recorder.error),
+            return self.reply(dict(lan.local_readings(monitor,recorder),captureError=bool(recorder and recorder.error),
                                    saved=printer_profile.location(DB).is_file(),saveError=getattr(monitor,"save_error",False)))
         if self.path == "/state":
             with closing(connect(DB)) as db:

@@ -49,6 +49,27 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,so
         ' · '+grams(plan.endGrams)+' g po tej warstwie')
     }
   }
+  const mass=n=>n.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' g'
+  if(v.cloudPlan){
+    const plan=v.cloudPlan
+    const reasons={reading:'Pobieram masę płyty…',weight:'Brak masy płyty w raporcie',missing:'Brak raportu dla tego zadania',
+      unavailable:'Nie udało się odczytać masy z konta',ambiguous:'Niejednoznaczny identyfikator zadania',
+      conflict:'Niezgodne dane materiału lub sumy mas'}
+    line('p','Bambu Cloud · '+(plan.grams?'plan płyty '+mass(plan.grams):reasons[plan.reason]??'Brak planu'))
+    if(plan.skipped) line('p','Pominięto obiekty. Plan całej płyty wymaga korekty.')
+    else if(plan.grams&&!v.forecast) line('p','Sprawdź podział na szpule w Historii.')
+  }
+  if(v.forecast){
+    const f=v.forecast
+    const warnings={slot:'Aktywny podajnik różni się od planu.',material:'Materiał szpuli nie zgadza się z planem.',
+      verify:'Sprawdź przypisanie szpuli, zmiany podajników i ważenia.'}
+    if(f.reason) line('b',warnings[f.reason])
+    else{
+      line('b',f.slot+' · SP-'+f.reel+' · w magazynie '+mass(f.before)+
+        (f.after<0?' · zabraknie około '+mass(-f.after):' · po wydruku około '+mass(f.after)))
+      if(f.after>=0&&f.after<=5) line('p','Zapas do 5 g. Sprawdź szpulę.')
+    }
+  }
   const metrics=[]
   if(v.layer_num!=null) metrics.push('Warstwa '+v.layer_num+' / '+(v.total_layer_num??'—'))
   if(!cooling&&v.state==='RUNNING'&&v.mc_remaining_time!=null){

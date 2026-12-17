@@ -98,9 +98,46 @@ class Monitor:
         self.device = None
         self.open_devices = set()
         self.plan_busy=False
+        self.cloud_busy=False
         self.reset_file()
 
+    def reset_cloud(self):
+        self.cloud_alt=None
+        self.cloud_epoch=object()
+        self.cloud_plan=None
+        self.cloud_attempts=0
+        self.cloud_after=0
+
+    def track_cloud(self,fetch):
+        from cloud import task_digest
+        from threading import Thread
+        with self.lock:
+            if self.source!="cloud" or self.phase not in ("RUNNING","PAUSE"):
+                return
+            ids=frozenset(v for v in (self.job,self.cloud_alt) if task_digest(v))
+            if (not ids or self.cloud_busy or self.clock()<self.cloud_after or self.cloud_attempts>=5
+                    or self.cloud_plan and self.cloud_plan.get("grams")):
+                return
+            epoch=self.cloud_epoch
+            self.cloud_busy=True
+            self.cloud_attempts+=1
+            self.cloud_plan=dict(reason="reading")
+
+        def worker():
+            result=dict(reason="unavailable")
+            try:
+                result=fetch(ids)
+            finally:
+                with self.lock:
+                    self.cloud_busy=False
+                    if epoch is self.cloud_epoch:
+                        self.cloud_plan=result
+                        self.cloud_after=self.clock()+(15,45,90,180,300)[self.cloud_attempts-1]
+
+        Thread(target=worker,daemon=True,name="read-cloud-plan").start()
+
     def reset_file(self):
+        self.reset_cloud()
         self.file_revision=object()
         self.file_key=()
         self.file_info=None
@@ -225,6 +262,8 @@ class Monitor:
             skip=bool(data.get("s_obj") or data.get("skipped_objects"))
             if not patch and self.job and skip:
                 self.skipped=True
+            # A second ID is only a hint for reading a plan. Never start a second
+            # inventory event when an older printer sends both IDs for one job.
             if not patch and "subtask_id" not in data:
                 return False
             task = data.get("subtask_id")
@@ -300,7 +339,7 @@ class Monitor:
                 if state in ("FINISH","FAILED") and self.job and not changed:
                     omitted=self.skipped or skip
                     if self.file_info and self.file_info.get("grams"):
-                        last={k:v for k,v in self.file_info.items() if k in ("plate","grams","layers","single")}
+                        last={k:v for k,v in self.file_info.items() if k in ("plate","grams","layers","single","material")}
                 self.reset_file()
                 self.final_plan=last
                 self.skipped=omitted
@@ -311,6 +350,12 @@ class Monitor:
                         self.file_revision=object()
                         self.file_info=None
                         self.file_next=0
+            if state in ("RUNNING","PAUSE") and "task_id" in data and task==self.job:
+                other=data["task_id"]
+                alternate=str(other) if type(other) in (str,int) and str(other) not in ("0","-1","",task) else None
+                if alternate!=self.cloud_alt:
+                    self.reset_cloud()
+                    self.cloud_alt=alternate
             if self.job and skip:
                 self.skipped=True
             name = data.get("subtask_name")
@@ -335,7 +380,7 @@ class Monitor:
             return {k:v for k,(v,t) in self.values.items()
                     if k in ("state","mc_percent","active") and now-t<30}
 
-    def read(self, private=False):
+    def read(self, private=False, *, projection=None):
         with self.lock:
             now = self.clock()
             age = None if self.last is None else int(now-self.last)
@@ -363,6 +408,16 @@ class Monitor:
                     plan["startGrams"]=curve[layer-1]/100
                     plan["endGrams"]=curve[layer]/100
                 values["platePlan"]=plan
+            if self.source=="cloud" and self.cloud_plan and values.get("state") in ("RUNNING","PAUSE"):
+                values["cloudPlan"]=dict(self.cloud_plan)
+                if self.skipped:
+                    values["cloudPlan"]["skipped"]=True
+            if projection is not None and state=="receiving" and self.job and values.get("state") in ("RUNNING","PAUSE"):
+                proposal=values.get("cloudPlan")
+                if not proposal and "platePlan" in values and self.file_info and self.file_info.get("single"):
+                    proposal=dict(values["platePlan"],slot=values.get("active"),material=self.file_info.get("material"))
+                if proposal and proposal.get("grams") and not self.skipped:
+                    projection.update(task=self.job,device=self.device,plan=proposal,readings=dict(values))
             if private:
                 if self.skipped:
                     values["omitted"]=True
@@ -370,11 +425,15 @@ class Monitor:
                     values["platePlan"]=dict(self.final_plan)
                 elif "platePlan" in values and self.file_info:
                     values["platePlan"]["single"]=self.file_info.get("single",False)
+                    if self.file_info.get("material"):
+                        values["platePlan"]["material"]=self.file_info["material"]
                 values["feed_generation"]=self.feed_generation
                 if self.job:
                     values["task"]=self.job
             else:
                 values.pop("unverified_slots",None)
+                if "cloudPlan" in values:
+                    values["cloudPlan"]={k:v for k,v in values["cloudPlan"].items() if k!="material"}
                 def public(info):
                     result={k:v for k,v in info.items() if k in ("material","color","remain")}
                     # Expose only recognized product lines on the shared channel.

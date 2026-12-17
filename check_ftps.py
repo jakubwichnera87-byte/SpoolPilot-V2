@@ -77,7 +77,7 @@ class Transfer(TestCase):
 
     def test_task_file_in_separate_stream(self):
         from printer_files import locate_job,inspect_job
-        payload=project({"Metadata/plate_2.gcode":"; total layer number: 4\n; filament used [g] = 45.12",
+        payload=project({"Metadata/plate_2.gcode":"; total layer number: 4\n; filament used [g] = 0, 45.12\n; filament_type = PLA;PETG",
                          "Metadata/plate_3.gcode":"; total layer number: 4\n; filament used [g] = 12"})
         with socket.create_server(("127.0.0.1",0)) as server, ThreadPoolExecutor(1) as pool:
             server.settimeout(5)
@@ -86,7 +86,7 @@ class Transfer(TestCase):
             client=PrinterFiles("127.0.0.1","test-code",lan.printer_tls(self.root/"device.pem"),server.getsockname()[1])
             self.addCleanup(client.close)
             choices=locate_job("part","Metadata/plate_2.gcode",2)
-            self.assertEqual(inspect_job(client,choices,4),dict(grams=45.12,plate=2,layers=4,single=True))
+            self.assertEqual(inspect_job(client,choices,4),dict(grams=45.12,plate=2,layers=4,single=True,material="PETG"))
             self.assertIsNone(client.token)
             job.result()
         self.assertEqual(commands[-1],"RETR part.3mf")

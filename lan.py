@@ -84,6 +84,20 @@ def settings(path,db,data):
     return None
 
 
+def local_readings(monitor,recorder):
+    import sqlite3
+    projection={}
+    report=monitor.read(projection=projection)
+    if recorder and projection:
+        try:
+            estimate=recorder.forecast(**projection)
+        except (sqlite3.Error,ValueError,OSError):
+            estimate=dict(reason="verify")
+        if estimate:
+            report["values"]["forecast"]=estimate
+    return report
+
+
 def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=None,
           username="bblp",remember=None):
     from paho.mqtt import client as mqtt
@@ -178,8 +192,10 @@ def session(monitor,path,db,data,listener=None):
         try:
             broker,user,token=bambu.account.broker(data.get("session"),serial)
             recorder=Recorder(path,serial)
+            region=next(key for key,host in bambu.BROKERS.items() if host==broker)
             def consume(values):
                 recorder(values)
+                monitor.track_cloud(lambda ids:bambu.active_plan(region,serial,token,ids))
                 if listener:
                     listener(values)
             shutdown=start(monitor,broker,serial,token,ssl.create_default_context(),

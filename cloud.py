@@ -154,7 +154,7 @@ def check_debits(rows,allocations):
 
 def preview(db,task,monitor=None):
     """Running jobs allow projections only. All commits still require parse()."""
-    if isinstance(task,dict) and type(task.get("status")) is int and task["status"]==1:
+    if isinstance(task,dict) and type(task.get("status")) is int and task["status"] in (1,4):
         from inventory import field
         report=dict(running=True,title=field(task,"title"),rows=materials(task),protected=[])
         if monitor is not None and task_digest(task.get("id")):

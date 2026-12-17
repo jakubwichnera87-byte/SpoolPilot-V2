@@ -17,6 +17,7 @@ TOOL = re.compile(r"T(\d{1,5})(?:\s|;|$)",re.I)
 
 MOTION = re.compile(r"([GM])0*(\d{1,4})(?=[A-Z\s]|$)",re.I)
 AXIS = re.compile(r"E\s*([+-]?(?:\d{1,9}(?:\.\d{0,8})?|\.\d{1,8}))(?=[A-Z\s]|$)",re.I)
+MATERIAL = re.compile(r";\s*filament_type\s*[:=]\s*(.*)",re.I)
 DENSITY = re.compile(r";\s*filament_density\s*=\s*(.+)",re.I)
 
 
@@ -272,6 +273,7 @@ def analyze(stream,target=1):
     changes = []
     motion = Extrusion()
     densities = []
+    materials=None
     count = size = 0
     numbered=False
     pending_boundary=False
@@ -310,7 +312,13 @@ def analyze(stream,target=1):
                 continue
             if len(tag)<40:
                 motion.aux.marker(tag)
-        if match := DENSITY.fullmatch(line):
+        if match := MATERIAL.fullmatch(line):
+            names=[v.strip().strip('"') for v in re.split("[,;]",match[1])]
+            if len(names)>64 or any(len(v)>64 for v in names) or materials is not None and names!=materials:
+                materials=[]
+            else:
+                materials=names
+        elif match := DENSITY.fullmatch(line):
             values=re.split("[,;]",match[1])
             if len(values)<=64 and all(re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,6})?",v.strip()) for v in values):
                 densities=[float(v) for v in values]
@@ -361,7 +369,8 @@ def analyze(stream,target=1):
                 objectWarning=bool(motion.objects.invalid or motion.objects.open or (aux["uncertain"] and motion.objects.entries)),
                 path=dict(drawing.report(),uncertain=motion.invalid),digest=digest.hexdigest(),grams=float(mass) if mass is not None else None,
                 tools=[float(g) for g in per_tool or []],layers=layers,
-                changes=changes,count=count,extrusion=extrusion,densities=densities)
+                changes=changes,count=count,extrusion=extrusion,densities=densities,
+                **({"materials":materials} if materials is not None else {}))
 
 
 def inspect_file(payload, selected=None,target=1):

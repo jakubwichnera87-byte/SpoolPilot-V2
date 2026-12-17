@@ -90,7 +90,7 @@ def project(row,keys):
 def task_list(rows,serial):
     tasks=[]
     for row in rows:
-        if not isinstance(row,dict) or row.get("deviceId")!=serial or type(row.get("status")) is not int or row["status"] not in (1,2):
+        if not isinstance(row,dict) or row.get("deviceId")!=serial or type(row.get("status")) is not int or row["status"] not in (1,2,4):
             continue
         task=project(row,("title","deviceId","status","startTime","endTime","weight","costTime"))
         if type(row.get("id")) not in (str,int):
@@ -104,6 +104,32 @@ def task_list(rows,serial):
         if len(json.dumps(task))<=10000:
             tasks.append(task)
     return tasks
+
+
+def active_plan(region,serial,token,ids):
+    """Fetch strictly matched running tasks. Never select by title or list order."""
+    from cloud import materials
+    try:
+        payload=exchange(region,f"{TASKS}?limit={PAGE}&offset=0",token=token)
+        rows=payload.get("hits")
+        if not isinstance(rows,list):
+            return dict(reason="missing")
+        matches=[row for row in task_list(rows[:PAGE],serial) if row["id"] in ids]
+        if len(matches)!=1 or matches[0]["status"] not in (1,4):
+            return dict(reason="ambiguous" if len(matches)>1 else "missing")
+        row=matches[0]
+        if not row.get("weight"):
+            return dict(reason="weight")
+        try:
+            parts=materials(row)
+        except (ValueError,TypeError):
+            return dict(reason="conflict")
+        plan=dict(grams=sum(p["amount"] for p in parts)/100)
+        if len(parts)==1 and parts[0]["slot"] and parts[0]["material"]:
+            plan.update(slot=parts[0]["slot"],material=parts[0]["material"])
+        return plan
+    except (OSError,ValueError,TypeError,HTTPException,CookieError,RecursionError,OverflowError,CloudError):
+        return dict(reason="unavailable")
 
 
 class Account:
