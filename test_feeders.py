@@ -114,3 +114,39 @@ class Assignments(TestCase):
         self.send(self.tray,dict(self.tray,tag_uid="11111111"))
         with self.assertRaises(ValueError):
             self.preview()
+
+
+class Palette(TestCase):
+    def test_exact_colors_are_specific_to_the_material_line(self):
+        from feeders import palette, shade, variant
+        colors=palette()
+        self.assertEqual(len(colors),len({(r["material"],r["subtype"],r["color"]) for r in colors}))
+        for r in colors:
+            self.assertEqual(shade(r["material"],r["subtype"],r["color"][1:].lower()),(r["label"],True))
+        self.assertEqual(variant("PLA","PLA"," gfa00 "),"Basic")
+        self.assertEqual(variant("PETG","","GFA00"),"")
+        self.assertEqual(shade("PLA","Basic","FEC600"),("Sunflower Yellow",True))
+        self.assertEqual(shade("PLA","Matte","9B9EA0"),("Ash Gray",True))
+        self.assertFalse(shade("PLA","Basic","9B9EA0")[1])
+        self.assertEqual(shade("PLA","Basic","123456"),("Dark Blue",False))
+        self.assertEqual(shade("PETG","HF","000000"),("Black",True))
+        for value in (None,"#ffffff","zzzzzz","aa"):
+            self.assertEqual(shade("PLA","Basic",value),(None,False))
+
+    def test_approximation_never_matches_rfid_by_name(self):
+        from feeders import compatible
+        reel=dict(material="PLA",subtype="Basic",color="#123456")
+        self.assertFalse(compatible(reel,dict(material="PLA",variant="Basic",color="123457")))
+        monitor=Monitor()
+        tray=dict(id=0,tray_type="PLA",tray_info_idx="GFA00",tray_color="123456FF",tag_uid="ABCDEF012")
+        monitor.update(dict(print=dict(ams=dict(ams=[dict(id=0,tray=[tray])]),
+                                       vt_tray=dict(tray,tray_sub_brands="Private lot"))))
+        report=monitor.read()["values"]
+        self.assertNotIn("Private lot",str(report))
+        self.assertNotIn("ABCDEF012",str(report))
+        self.assertEqual(report["slots"]["A1"]["colorName"],"Dark Blue")
+        self.assertFalse(report["slots"]["A1"]["exactColor"])
+        with closing(connect(":memory:")) as db:
+            row=sync(db,monitor)["changes"][0]
+            self.assertIn("≈ Dark Blue",row["name"])
+            self.assertEqual(row["color"],"123456")

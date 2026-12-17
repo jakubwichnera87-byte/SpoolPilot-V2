@@ -42,6 +42,17 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     p.click('#slice > summary')
     p.click('#stock')
     p.click('#add')
+    p.click('#palette summary')
+    p.fill('dialog [name=price]','61.25')
+    p.fill('dialog [name=tare]','165')
+    p.fill('dialog [name=grams]','500')
+    assert p.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")
+    p.locator('#swatches button').filter(has_text='Lemon Yellow').click()
+    for key,value in dict(name="Bambu Lab · Matte · Lemon Yellow",material="PLA",subtype="Matte",
+                          color="#f7d959",tare="165",price="61.25",grams="500").items():
+        assert p.input_value('dialog [name='+key+']')==value,key
+    p.click('#cancel')
+    p.click('#add')
     p.fill('dialog [name=name]','PLA biały')
     p.select_option('dialog [name=slot]','A1')
     p.fill('dialog [name=diameter]','1.75')
@@ -341,6 +352,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),ser
     server.monitor.update(dict(print=dict(ams=dict(ams=[dict(id=0,tray=[tray])],tray_now=1))))
     p.set_viewport_size(dict(width=375,height=812))
     p.reload()
+    p.locator('#readings').filter(has_text='PETG HF · ≈ Light Blue · #AABBCC').wait_for()
     p.click("#rfid summary")
     p.click("#previewTags")
     assert p.input_value("#tagOptions [name=grams]")=="450"

@@ -9,6 +9,7 @@ function line(tag,text){
   const element=document.createElement(tag)
   element.textContent=text
   readings.append(element)
+  return element
 }
 function render({status,age,values:v,captureError}){
   panel.hidden=status==='disabled'
@@ -46,7 +47,15 @@ function render({status,age,values:v,captureError}){
   if(v.external) slots.EXT=v.external
   if(v.active) line('b','Aktywny podajnik · '+v.active)
   for(const [key,slot] of Object.entries(slots)){
-    line('div',key+' · '+slot.material+(slot.remain==null?'':' · '+slot.remain+'%'))
+    const product=[slot.material,slot.variant].filter(Boolean).join(' ')
+    const shade=slot.colorName?(slot.exactColor?'':'≈ ')+slot.colorName:''
+    const row=line('div',[key,product,shade,slot.color?'#'+slot.color:'',slot.remain==null?'':slot.remain+'%'].filter(Boolean).join(' · '))
+    if(slot.color){
+      const chip=document.createElement('span')
+      chip.className='swatch'
+      chip.style.backgroundColor='#'+slot.color
+      row.prepend(chip)
+    }
   }
 }
 async function poll(){

@@ -222,6 +222,12 @@ G12 korzysta z dwóch konfigurowalnych przedziałów niższej stawki. Równe god
 
 Opcja zapamiętania stawek zapisuje je lokalnie w przeglądarce lub WebView. Historia zachowuje użyte stawki, podział czasu i wynik rozliczenia. Import odczytuje pola `energy_kwh` i `duration_seconds`. W przypadku braków podsumowanie oznacza niepełne dane. CSV zawiera czas, energię, rodzaj taryfy, czas w niższej strefie i koszt energii.
 
+## Kolory Bambu Lab
+
+W formularzu dodawania rozwiń „Kolory Bambu Lab”. Osiem próbek obejmuje wybrane kolory PLA Basic, PLA Matte i PETG HF. Wybór ustawia nazwę, materiał, wariant i kolor. Wpisane wcześniej wartości ceny, tary i masy zostają zachowane.
+
+W odczycie AMS i EXT sprawdź wariant oraz kod RGB. Znak ≈ oznacza opis przybliżony wyliczony z barwy, jasności i nasycenia. Dopasowanie do palety wymaga zgodności materiału, wariantu i koloru. Podobieństwo nazw nie wystarcza do powiązania RFID. Na Androidzie widżet AMS pokazuje nazwę koloru aktywnego podajnika po pobraniu odczytu ze zgodnego serwera.
+
 ## Dopasowanie AMS i RFID
 
 Przy aktywnym połączeniu Bambu LAN na komputerze lub Pi otwórz „Dopasuj szpule AMS po RFID” i wybierz „Sprawdź przypisania”. Porównaj propozycję z rzeczywistym położeniem szpuli. Potwierdzenie zmienia lokalne dane. V2 nie steruje podajnikiem.

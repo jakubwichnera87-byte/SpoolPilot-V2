@@ -59,6 +59,13 @@ public class Widgets extends AppWidgetProvider {
                 if(!item.isNull("remain")) text.append(" ").append(item.optInt("remain")).append("%");
             }
         }
+        JSONObject selected=slots==null?null:slots.optJSONObject(active);
+        if(selected!=null && !selected.isNull("colorName")) {
+            text.append("\n").append(active).append(" · ");
+            if(!selected.isNull("variant")) text.append(selected.optString("variant")).append(" · ");
+            if(!selected.optBoolean("exactColor")) text.append("≈ ");
+            text.append(selected.optString("colorName"));
+        }
         return text.toString();
     }
 

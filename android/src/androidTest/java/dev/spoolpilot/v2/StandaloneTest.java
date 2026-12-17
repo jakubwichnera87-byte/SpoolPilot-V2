@@ -48,7 +48,7 @@ public class StandaloneTest {
     @Test public void widgetLayouts() throws Exception {
         org.json.JSONObject report=new org.json.JSONObject("{status:'receiving',time:1700000000000,"+
             "values:{state:'RUNNING',mc_percent:42,active:'B2',nozzle_temper:220,"+
-            "slots:{B2:{material:'PLA',remain:67}}}}");
+            "slots:{B2:{material:'PLA',remain:67,variant:'Matte',colorName:'Ash Gray',exactColor:true}}}}");
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             app.onActivity(activity -> {
                 android.appwidget.AppWidgetManager wm=android.appwidget.AppWidgetManager.getInstance(activity);
@@ -58,7 +58,10 @@ public class StandaloneTest {
                     android.view.View v=Widgets.render(activity,type,report).apply(activity,new android.widget.FrameLayout(activity));
                     String title=((android.widget.TextView)v.findViewById(R.id.headline)).getText().toString();
                     String detail=((android.widget.TextView)v.findViewById(R.id.detail)).getText().toString();
-                    if(type==Widgets.Feeds.class) assertTrue(detail.contains("B2 PLA 67%"));
+                    if(type==Widgets.Feeds.class) {
+                        assertTrue(detail.contains("B2 PLA 67%"));
+                        assertTrue(detail.contains("B2 · Matte · Ash Gray"));
+                    }
                     else assertTrue(title.contains("42%"));
                     assertEquals(type==Widgets.Line.class?8:0,v.findViewById(R.id.detail).getVisibility());
                     if(type==Widgets.Printer.class) assertTrue(detail.contains("220"));
@@ -135,6 +138,17 @@ public class StandaloneTest {
                 "input.files=transfer.files;input.dispatchEvent(new Event('change'))");
             waitUntil(app,"document.querySelector('#legacyReport [data-metric=weigh_dates]')?.textContent==='1'");
             waitUntil(app,"document.querySelector('#legacyReport [data-metric=active]')?.textContent==='1'");
+        }
+    }
+
+    @Test public void materialPalette() throws Exception {
+        try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
+            waitUntil(app,"!!document.querySelector('#swatches button')");
+            evaluate(app,"document.querySelector('#add').click();"+
+                "document.querySelector('#palette').open=true;"+
+                "Array.from(document.querySelectorAll('#swatches button')).find(el=>el.innerText.includes('Bambu Green')).click()");
+            waitUntil(app,"document.querySelector('dialog [name=color]').value==='#00ae42' && "+
+                "document.querySelector('dialog [name=subtype]').value==='Basic'");
         }
     }
 

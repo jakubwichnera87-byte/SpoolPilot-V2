@@ -168,3 +168,8 @@ body:not([data-view=plan]) #split{display:none}
 #combineForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:end}
 #combineForm label,#combineForm select{min-width:0;max-width:100%}
 #combineReport:empty{display:none}
+#swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
+#swatches button{display:grid;grid-template-columns:auto 1fr;align-items:center;text-align:left;gap:4px;padding:10px}
+.swatch{display:inline-block;width:1em;height:1em;vertical-align:-.12em;margin-right:.45em;border-radius:50%;border:1px solid var(--muted)}
+#swatches .swatch{grid-row:span 2;width:24px;height:24px}
+#swatches small{color:var(--muted);letter-spacing:0;font-size:11px}

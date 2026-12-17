@@ -1,5 +1,6 @@
 """Reconcile local reel assignments with a fresh, read-only printer report."""
 from collections import Counter
+from colorsys import rgb_to_hls
 import hashlib
 import hmac
 import json
@@ -36,12 +37,43 @@ def variant(material,description,code):
         name=name[len(material):].strip()
     if name and name.upper()!=material.upper():
         return name[:64]
-    base,line=LINES.get(str(code),("",""))
+    base,line=LINES.get(str(code).strip().upper(),("",""))
     return line if base==material.upper() else ""
 
 
+def palette():
+    return [dict(material=material,subtype=line,color="#"+rgb,label=label,
+                 name=product_name(material,line,rgb))
+            for material,line in LINES.values()
+            for rgb,label in COLORS.get((material,line.upper()),{}).items()]
+
+
+def shade(material,subtype,rgb):
+    """Exact product label or a descriptive approximation, never an identity."""
+    if not isinstance(rgb,str) or not re.fullmatch(r"[a-fA-F0-9]{6}",rgb):
+        return None,False
+    exact=COLORS.get((material.upper(),subtype.upper()),{}).get(rgb.upper())
+    if exact:
+        return exact,True
+    hue,light,saturation=rgb_to_hls(*(channel/255 for channel in bytes.fromhex(rgb)))
+    if light<.035:
+        return "Black",False
+    if light>.965:
+        return "White",False
+    depth="Dark " if light<.32 else "Light " if light>.7 else ""
+    if saturation<.12:
+        return depth+"Gray",False
+    if 15<=hue*360<45 and light<.38:
+        return "Brown",False
+    for limit,name in ((15,"Red"),(45,"Orange"),(70,"Yellow"),(155,"Green"),(195,"Cyan"),
+                       (255,"Blue"),(290,"Purple"),(335,"Pink"),(360,"Red")):
+        if hue*360<limit:
+            return depth+name,False
+
+
 def product_name(material,subtype,rgb):
-    color=COLORS.get((material.upper(),subtype.upper()),{}).get(rgb.upper(),"")
+    label,exact=shade(material,subtype,rgb)
+    color=("≈ "+label if label and not exact else label)
     return " · ".join(part for part in ("Bambu Lab",subtype,color) if part)[:80]
 
 
@@ -78,6 +110,7 @@ def describe(db,values):
         known=tags.get(uid)
         row=dict(slot=slot,material=tray["material"],color=tray.get("color"),
                  current=current["id"] if current else None,action=None)
+        row["colorName"],row["exactColor"]=shade(tray["material"],tray.get("variant",""),row["color"])
         result.append(row)
         if current and current["material"].casefold()!=tray["material"].casefold():
             row["reason"]="Niezgodny materiał w magazynie · "+current["material"]

@@ -385,6 +385,7 @@ async function refresh(){
     if(window.databaseEpoch!==state.epoch) return location.reload()
     ;({reels,jobs} = state)
     dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
+    drawPalette(state.palette)
     listDuplicates()
     supply.draw(state)
     service(state)
@@ -403,6 +404,24 @@ function matchesReel(r,q){
 }
 
 const profileFields=['name','material','subtype','color','tare','diameter','density','flow','pa','nominal','barcode']
+function drawPalette(colors){
+  const grid=$('#swatches')
+  grid.replaceChildren()
+  for(const entry of colors){
+    const button=node('button','')
+    button.type='button'
+    const chip=node('span','')
+    chip.className='swatch'
+    chip.style.backgroundColor=entry.color
+    button.append(chip,node('b',entry.label),node('small',entry.material+' '+entry.subtype+' · '+entry.color))
+    button.onclick=()=>{
+      for(const field of ['material','subtype','color','name']) fields[field].value=entry[field]
+      $('#palette').open=false
+      fields.name.focus()
+    }
+    grid.append(button)
+  }
+}
 function fillProfile(r){
   for(const key of profileFields) fields[key].value=r[key]??''
   fields.price.value=r.price/100
@@ -488,6 +507,8 @@ function openForm(mode,r={},run=null){
   form.reset()
   resetCalibration()
   $('#calibration').open=false
+  $('#palette').hidden=mode!=='add'
+  $('#palette').open=false
   $('#catalogue').hidden=mode!=='add'||!reels.length
   $('#catalogue').open=false
   if(!$('#catalogue').hidden) filterTemplates()
@@ -791,7 +812,8 @@ async function postJSON(path,data){
 }
 function proposal(row){
   const panel=node('form','')
-  panel.append(node('b',[row.slot,row.material,row.color?'#'+row.color:'',row.current?'SP-'+row.current:''].filter(Boolean).join(' · ')))
+  const shade=row.colorName?(row.exactColor?'':'≈ ')+row.colorName:''
+  panel.append(node('b',[row.slot,row.material,shade,row.color?'#'+row.color:'',row.current?'SP-'+row.current:''].filter(Boolean).join(' · ')))
   if(!row.action){
     panel.append(node('p',row.reason))
     return panel

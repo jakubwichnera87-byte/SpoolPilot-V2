@@ -1,5 +1,5 @@
 """One device's most recent measurements, independent of MQTT transport."""
-from feeders import fingerprint, variant
+from feeders import fingerprint, variant, shade, LINES
 from contextlib import contextmanager
 from hashlib import sha256
 import secrets
@@ -206,7 +206,16 @@ class Monitor:
                     values["task"]=self.job
             else:
                 def public(info):
-                    return {k:v for k,v in info.items() if k in ("material","color","remain")}
+                    result={k:v for k,v in info.items() if k in ("material","color","remain")}
+                    # Expose only recognized product lines on the shared channel.
+                    line=next((line for base,line in LINES.values() if
+                               base==info["material"].upper() and line.upper()==info["variant"].upper()),"")
+                    label,exact=shade(info["material"],line,info["color"])
+                    if line:
+                        result["variant"]=line
+                    if label:
+                        result.update(colorName=label,exactColor=exact)
+                    return result
                 if "slots" in values:
                     values["slots"]={s:public(t) for s,t in values["slots"].items()}
                 if values.get("external"):
