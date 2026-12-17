@@ -100,3 +100,32 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None):
         monitor.connection("disabled")
 
     return shutdown
+
+
+def session(monitor,path,db,data):
+    """Start a manually confirmed LAN session from local settings."""
+    from capture import Recorder
+    from printer_files import PrinterFiles
+    import stations
+    host=stations.address(data.get("host"))
+    try:
+        code,serial,pem=(data[k] for k in ("code","serial","pem"))
+        if not re.fullmatch(r"[!-~]{4,64}",code) or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial):
+            raise ValueError()
+        if (len(pem.encode("utf-8"))>12000 or "PRIVATE KEY" in pem
+                or not pem.strip().startswith("-----BEGIN CERTIFICATE-----")
+                or not pem.strip().endswith("-----END CERTIFICATE-----")):
+            raise ValueError()
+        tls=pem_tls(pem.strip())
+    except (ValueError,KeyError,TypeError,AttributeError,OSError) as exc:
+        raise ValueError("Sprawdź numer seryjny, kod i certyfikat PEM.") from exc
+    stations.check_device(db,serial,host)
+    recorder=Recorder(path,serial)
+    files=PrinterFiles(host,code,tls)
+    try:
+        shutdown=start(monitor,host,serial,code,tls,on_report=recorder)
+    except (ImportError,OSError,ValueError,RuntimeError) as exc:
+        files.close()
+        monitor.connection("disabled")
+        raise ValueError("Nie udało się uruchomić MQTT. Sprawdź instalację modułu LAN.") from exc
+    return shutdown,recorder,files

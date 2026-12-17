@@ -54,6 +54,8 @@ def validate(db,a,b):
     if pending:
         raise ValueError(pending)
     ids=(a["id"],b["id"])
+    if a.get("parked") or b.get("parked"):
+        raise ValueError("Przed scaleniem zwolnij podajnik w drugiej drukarce.")
     if a["archived"] or b["archived"]:
         raise ValueError("Najpierw przywróć wpisy z archiwum.")
     if db.execute("SELECT 1 FROM runs WHERE finished IS NULL AND phase!='MIGRATED'").fetchone():

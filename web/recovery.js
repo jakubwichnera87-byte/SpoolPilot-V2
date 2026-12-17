@@ -13,6 +13,7 @@ function summary(d){
     'Masa aktywnych szpul: '+d.grams.toLocaleString('pl-PL')+' g',
     'Ulubione wydruki: '+d.favorites,'Otwarte zakupy: '+d.openOrders,
     'Niezakończone zadania LAN: '+d.unfinished,
+    d.stations?'Profile drukarek · '+d.stations+' (po odtworzeniu uzupełnij adresy i numery seryjne)':'',
     d.defaults?.price!=null?d.defaults.price+' zł/kg':'',
     d.defaults?.rate!=null?d.defaults.rate+' zł/kWh':'',
     d.defaults?.watts!=null?d.defaults.watts+' W':''].filter(Boolean).join(' · ')

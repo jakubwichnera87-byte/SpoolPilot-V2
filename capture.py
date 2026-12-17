@@ -3,6 +3,7 @@ from contextlib import closing
 from hashlib import sha256
 import re
 import sqlite3
+import stations
 
 TABLES=("runs","feed_events")
 SCHEMA="""
@@ -19,6 +20,9 @@ CREATE TABLE IF NOT EXISTS feed_events(
   layer INTEGER NOT NULL, slot TEXT NOT NULL, reel_id INTEGER,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS feed_history ON feed_events(run_id,id);
+CREATE TABLE IF NOT EXISTS feed_issues(
+  event INTEGER PRIMARY KEY REFERENCES feed_events(id) ON DELETE CASCADE,
+  issue TEXT NOT NULL CHECK(issue IN ('ambiguous','rfid','material','color','variant')));
 """
 ACTIVE=("RUNNING","PAUSE")
 FINAL=("FINISH","FAILED")
@@ -26,6 +30,42 @@ FINAL=("FINISH","FAILED")
 
 def identity(device,task):
     return sha256((device+"\0"+task).encode()).hexdigest()
+
+
+def resolve_mount(db,run_id,slot,report):
+    """Keep ambiguous evidence out of all suggested debits, including after a restart."""
+    mounted=db.execute("""SELECT r.id,r.material,r.color,v.subtype,t.digest FROM reels r
+            LEFT JOIN variants v ON v.reel_id=r.id LEFT JOIN reel_tags t ON t.reel_id=r.id
+            WHERE r.slot=?""",(slot,)).fetchone()
+    previous=db.execute("""SELECT i.issue FROM feed_events e LEFT JOIN feed_issues i ON i.event=e.id
+            WHERE e.run_id=? AND e.slot=? ORDER BY e.id DESC LIMIT 1""",(run_id,slot)).fetchone()
+    prior=previous["issue"] if previous else None
+    slots=report.get("slots",{})
+    if slot in report.get("unverified_slots",()) or (slot=="EXT" and report.get("external",1) is None):
+        return None,"ambiguous"
+    tray=report.get("external") if slot=="EXT" else slots.get(slot)
+    if not mounted:
+        return None,prior
+    if tray:
+        uid=tray.get("digest")
+        if uid:
+            if sum(t.get("digest")==uid for t in [*slots.values(),report.get("external") or {}])>1:
+                return None,"ambiguous"
+            if mounted["digest"]!=uid:
+                return None,"rfid"
+        elif prior in ("rfid","ambiguous"):
+            return None,prior
+        if tray["material"].casefold()!=mounted["material"].casefold():
+            return None,"material"
+        if tray.get("variant") and mounted["subtype"] and tray["variant"].casefold()!=mounted["subtype"].casefold():
+            return None,"variant"
+        if tray.get("color") and "#"+tray["color"].upper()!=mounted["color"].upper():
+            return None,"color"
+        if prior=="color" and not tray.get("color") or prior=="variant" and not tray.get("variant"):
+            return None,prior
+    elif prior:
+        return None,prior
+    return mounted["id"],None
 
 
 def observe(db,device,report):
@@ -42,6 +82,7 @@ def observe(db,device,report):
     slot=report.get("active","")
     with db:
         db.execute("BEGIN IMMEDIATE")
+        station=stations.check_device(db,device)
         row=db.execute("SELECT * FROM runs WHERE identity=?",(key,)).fetchone()
         # Legacy Cloud IDs survive migration separately from device-specific IDs.
         # A replay can also match an unfinished run saved by an earlier V2 build.
@@ -56,6 +97,8 @@ def observe(db,device,report):
             db.execute("""INSERT INTO runs(identity,title,phase,layer,layers,percent)
                        VALUES(?,?,?,?,?,?)""",(key,title,phase,layer,layers,percent))
             row=db.execute("SELECT * FROM runs WHERE identity=?",(key,)).fetchone()
+            if station:
+                db.execute("INSERT INTO run_stations VALUES(?,?)",(row["id"],station["label"]))
         if row["finished"] or row["job_id"]:
             return
         if layer and layer<row["layer"] and phase not in FINAL:
@@ -67,13 +110,15 @@ def observe(db,device,report):
                        WHERE id=?""",(row["id"],))
         changed=False
         if phase in ACTIVE and layer and re.fullmatch(r"[A-D][1-4]|EXT",slot):
-            mounted=db.execute("SELECT id FROM reels WHERE slot=?",(slot,)).fetchone()
-            rid=mounted[0] if mounted else None
-            previous=db.execute("""SELECT slot,reel_id FROM feed_events WHERE run_id=?
-                                ORDER BY id DESC LIMIT 1""",(row["id"],)).fetchone()
-            if previous is None or tuple(previous)!=(slot,rid):
-                db.execute("INSERT INTO feed_events(run_id,layer,slot,reel_id) VALUES(?,?,?,?)",
-                           (row["id"],layer,slot,rid))
+            rid,issue=resolve_mount(db,row["id"],slot,report)
+            previous=db.execute("""SELECT e.slot,e.reel_id,i.issue FROM feed_events e
+                                LEFT JOIN feed_issues i ON i.event=e.id WHERE run_id=?
+                                ORDER BY e.id DESC LIMIT 1""",(row["id"],)).fetchone()
+            if previous is None or tuple(previous)!=(slot,rid,issue):
+                event=db.execute("INSERT INTO feed_events(run_id,layer,slot,reel_id) VALUES(?,?,?,?)",
+                                 (row["id"],layer,slot,rid)).lastrowid
+                if issue:
+                    db.execute("INSERT INTO feed_issues VALUES(?,?)",(event,issue))
                 changed=True
         values=(row["title"] or title,phase,max(layer,row["layer"]),layers or row["layers"],
                 max(percent,row["percent"]))
@@ -118,7 +163,7 @@ class Recorder:
                         db.execute("DELETE FROM lan_inflight WHERE device=?",(self.fingerprint,))
                 self.last_open=opened
             self.error=False
-        except (sqlite3.Error,UnicodeError):
+        except (sqlite3.Error,ValueError):
             # Reconcile the marker on the next state, even if an event failed
             # after writing the marker but before the in-memory state changed.
             self.last_open=None
@@ -140,14 +185,21 @@ def protected(db,run_id=None):
 
 def pending(db):
     runs={}
+    labels=dict(db.execute("SELECT run_id,label FROM run_stations"))
     for row in db.execute("""SELECT id,title,phase,layer,layers,percent,started,finished,revision
                             FROM runs WHERE job_id IS NULL AND phase!='MIGRATED' ORDER BY id DESC"""):
         runs[row["id"]]=dict(row,events=[],protected=[])
+        if row["id"] in labels:
+            runs[row["id"]]["printer"]=labels[row["id"]]
     for run_id,ids in protected(db).items():
         runs[run_id]["protected"]=ids
-    for row in db.execute("""SELECT e.run_id,e.layer,e.slot,e.reel_id FROM feed_events e
+    for row in db.execute("""SELECT e.run_id,e.layer,e.slot,e.reel_id,i.issue FROM feed_events e
+                            LEFT JOIN feed_issues i ON i.event=e.id
                             JOIN runs r ON r.id=e.run_id WHERE r.job_id IS NULL AND r.phase!='MIGRATED' ORDER BY e.id"""):
-        runs[row["run_id"]]["events"].append(dict(row))
+        event=dict(row)
+        if not event["issue"]:
+            del event["issue"]
+        runs[row["run_id"]]["events"].append(event)
     return list(runs.values())
 
 

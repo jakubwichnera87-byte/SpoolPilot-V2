@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import secrets
+import stations
 
 _KEY=secrets.token_bytes(32)
 SCHEMA="""
@@ -111,10 +112,12 @@ def estimate(remain,weight):
 
 
 def describe(db,values):
+    machine=stations.current(db)
     trays=values.get("slots",{})
     counts=Counter(t.get("digest") for t in trays.values())
     reels=[dict(r) for r in db.execute("""SELECT r.id,r.slot,r.material,r.color,r.name,r.version,
                v.subtype,t.digest,l.reel_id IS NOT NULL locked,a.reel_id IS NOT NULL archived,
+               EXISTS(SELECT 1 FROM parked_feeds WHERE reel_id=r.id) parked,
                EXISTS(SELECT 1 FROM drying WHERE reel_id=r.id AND status='running') drying
                FROM reels r LEFT JOIN variants v ON v.reel_id=r.id LEFT JOIN reel_tags t ON r.id=t.reel_id
                LEFT JOIN feed_locks l ON r.id=l.reel_id LEFT JOIN archive a ON r.id=a.reel_id
@@ -131,7 +134,11 @@ def describe(db,values):
                  current=current["id"] if current else None,action=None)
         row["colorName"],row["exactColor"]=shade(tray["material"],tray.get("variant",""),row["color"])
         result.append(row)
-        if current and current["material"].casefold()!=tray["material"].casefold():
+        if not stations.allowed(machine,slot):
+            row["reason"]="Podajnik poza zakresem aktywnej drukarki"
+        elif known and known["parked"]:
+            row["reason"]="Szpula przypisana do innej drukarki"
+        elif current and current["material"].casefold()!=tray["material"].casefold():
             row["reason"]="Niezgodny materiał w magazynie · "+current["material"]
         elif current and current["locked"]:
             row["reason"]="Przypisanie zablokowane"

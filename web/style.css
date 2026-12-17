@@ -203,3 +203,11 @@ body:not([data-view=plan]) #split{display:none}
 .shelfLink{display:block;color:var(--teal);max-width:100%;margin:4px 0;padding:7px 0;background:none;border:0;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;text-align:left}
 #shelfFilter{background:var(--tint);color:var(--teal);margin-bottom:14px;max-width:100%;overflow-wrap:anywhere}
 #live #printUnknown{color:#ffdc91;font-weight:600}
+#stationBar{margin-bottom:20px;align-items:end}
+#stationBar label{flex:1;min-width:min(100%,240px);max-width:400px}
+#stationBar span:not(:empty){width:100%;overflow-wrap:anywhere}
+body:not([data-view=stock]):not([data-view=plan]) #stationBar{display:none}
+#stationSettings,#directLAN{padding:18px;border:1px solid var(--line);border-radius:16px;margin-block:16px;overflow-wrap:anywhere}
+.machineFields,#stationList,#printerForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin:12px 0;align-items:end}
+#stationSettings button{margin:4px 4px 4px 0}
+#stationList:empty,#stationSettings p:empty,#directLAN p:empty{display:none}

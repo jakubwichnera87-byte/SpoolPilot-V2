@@ -2,13 +2,14 @@ import maintenance
 import capture
 import cloud
 import feeders
+import stations
 import sqlite3
 import workshop
 from decimal import Decimal, DecimalException
 import re
 
 
-SCHEMA = cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
+SCHEMA = stations.SCHEMA + cloud.SCHEMA + capture.SCHEMA + feeders.SCHEMA + maintenance.SCHEMA + workshop.SCHEMA + """
     CREATE TABLE IF NOT EXISTS cost_defaults(
         id INTEGER PRIMARY KEY CHECK(id=1),
         revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0),
@@ -161,6 +162,7 @@ def _snapshot(db):
 
 
     state["defaults"]=cost_defaults(db)
+    stations.describe(db,state)
     state["palette"]=feeders.palette()
     state["shopping"] = [s for s in state["shopping"] if not s["closed"]]
     workshop.supply_state(db,state)
@@ -545,6 +547,8 @@ def change(db, action, data):
             item = get_reel(db, data)
         if action == "weigh":
             return weigh(db,item,data)
+        if action in ("archive","delete"):
+            stations.check_slot(db,None,item["id"])
         if action in ("archive","delete") and db.execute(
                 "SELECT 1 FROM drying WHERE reel_id=? AND status='running'",(item["id"],)).fetchone():
             raise ValueError("Najpierw zakończ lub anuluj suszenie")
@@ -563,6 +567,8 @@ def change(db, action, data):
             color = field(data, "color")
             if slot and not re.fullmatch(r"[A-D][1-4]|EXT", slot):
                 raise ValueError("Nieznany slot")
+            if slot:
+                stations.check_slot(db,slot,item["id"] if action=="edit" else None)
             if not re.fullmatch(r"#[a-fA-F0-9]{6}", color):
                 raise ValueError("Nieprawidłowy kolor")
             fields = (field(data, "name"), field(data, "material"), color,

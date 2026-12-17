@@ -58,17 +58,20 @@ def feeds(report):
                 if temp is not None or humidity is not None:
                     units_info[chr(65+bank)]=dict(temp=temp,humidity=humidity)
                 for entry in unit["tray"]:
-                    info = tray(entry)
-                    if info and bank is not None:
-                        pos = numeric(entry.get("id"),high=3)
-                        if pos is not None:
-                            name=chr(65+bank)+str(pos+1)
-                            if name in slots:
-                                ambiguous.add(name)
+                    if not isinstance(entry,dict):
+                        continue
+                    pos = numeric(entry.get("id"),high=3)
+                    if pos is not None:
+                        name=chr(65+bank)+str(pos+1)
+                        info=tray(entry)
+                        if name in slots or info is None:
+                            ambiguous.add(name)
+                        else:
                             slots[name] = info
             for name in ambiguous:
                 slots.pop(name)
             result["units"]=units_info
+            result["unverified_slots"]=sorted(ambiguous)
             result["slots"] = slots
     external = tray(report.get("vt_tray"))
     if "vt_tray" in report:
@@ -250,6 +253,7 @@ class Monitor:
                 if self.job:
                     values["task"]=self.job
             else:
+                values.pop("unverified_slots",None)
                 def public(info):
                     result={k:v for k,v in info.items() if k in ("material","color","remain")}
                     # Expose only recognized product lines on the shared channel.

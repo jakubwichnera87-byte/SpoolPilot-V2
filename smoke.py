@@ -52,7 +52,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     assert 'Koniec ok.' not in p.locator('#readings').inner_text()
     server.monitor.connection('offline')
     p.reload()
-    p.get_by_text('Brak połączenia',exact=False).wait_for()
+    p.locator('#link').filter(has_text='Brak połączenia').wait_for()
     assert not p.locator('#readings').inner_text()
     p.locator('#printUnknown').wait_for()
     server.monitor.connection('disabled')
@@ -135,7 +135,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.fill('#gross','792')
     p.fill('dialog [name=tare]','184')
     assert p.input_value('dialog [name=grams]')=='608'
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.locator('#items article').wait_for()
     p.click('#labels summary')
     image = p.locator('#sample svg').screenshot()
@@ -177,13 +177,13 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.uncheck('#archived')
     p.get_by_text('Rozlicz wydruk').click()
     p.fill('dialog [name=title]','Model')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.locator('#items').get_by_text('483 g',exact=True).wait_for()
     p.reload()
     p.locator('#items').get_by_text('483 g',exact=True).wait_for()
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
     p.click('#log')
-    p.get_by_text('Model', exact=True).wait_for()
+    p.locator('#jobs').get_by_text('Model', exact=True).wait_for()
     with p.expect_download() as download:
         p.click('#csv')
     assert '10,00' in download.value.path().read_text(encoding='utf-8-sig')
@@ -191,7 +191,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.click('#add')
     p.fill('dialog [name=name]','Czarny')
     p.fill('dialog [name=grams]','608')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.locator('article').filter(has_text='Czarny').get_by_text('Rozlicz wydruk').click()
     p.fill('dialog [name=title]','Dwie szpule')
     p.select_option('dialog [name=tariff]','G12')
@@ -208,18 +208,18 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.fill('dialog [name=grams]','30')
     p.click('#extras summary')
     p.fill('#amounts input','15')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.get_by_text('578 g',exact=True).wait_for()
     p.locator('article').filter(has_text='Czarny').get_by_text('Edytuj').click()
     p.fill('#gross','570')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.get_by_text('570 g',exact=True).wait_for()
     p.click('#log')
     p.locator('#jobs').get_by_text('200 Wh',exact=False).wait_for()
     p.locator('article').filter(has_text='Dwie szpule').get_by_text('Skoryguj zużycie').click()
     p.fill('#amounts [data-id="2"]','32')
     p.fill('#amounts [data-id="1"]','12')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.get_by_text('44 g',exact=False).wait_for()
     p.reload()
     p.get_by_text('570 g',exact=True).wait_for()
@@ -229,7 +229,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.fill('dialog [name=printer]','P1S')
     p.fill('dialog [name=note]','Uchwyt na ścianę')
     p.check('dialog [name=favorite]')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.get_by_text('Uchwyt na ścianę',exact=True).wait_for()
     p.check('#star')
     p.fill('#query','ŚCIANĘ')
@@ -447,7 +447,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     imported.get_by_text("Szacunek 450 Wh",exact=False).wait_for()
     p.get_by_text("Skoryguj zużycie").click()
     p.locator("#amounts input").fill("24")
-    p.click("form .accent")
+    p.click("#saveEntry")
     p.locator("#jobs").get_by_text("24 g",exact=False).first.wait_for()
     p.click("#stock")
     p.locator("#items").get_by_text("730 g",exact=True).wait_for()
@@ -468,7 +468,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.locator("#items").get_by_text("SP-2 · A2 · RFID").wait_for()
     p.locator("#items article").filter(has_text="SP-2").get_by_text("Edytuj").click()
     p.check("dialog [name=locked]")
-    p.click("form .accent")
+    p.click("#saveEntry")
     p.locator("#items").get_by_text("SP-2 · A2 · Blokada · RFID").wait_for()
     p.click("#previewTags")
     p.get_by_text("Przypisanie zablokowane").wait_for()
@@ -479,7 +479,7 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
     p.fill("dialog [name=subtype]","HF")
     p.select_option("dialog [name=slot]","A3")
     p.locator("dialog [name=color]").evaluate("el=>el.value='#aabbcc'")
-    p.click("form .accent")
+    p.click("#saveEntry")
     p.locator("#items").get_by_text("SP-3 · A3",exact=True).wait_for()
     p.click("#plan")
     p.fill("#need","500")
@@ -539,7 +539,7 @@ G1 E400"""
     assert p.input_value("#amounts input[data-id='3']")=="20.4"
     assert p.is_checked("dialog [name=failed]")
     p.select_option("dialog [name=tariff]","flat")
-    p.click("form .accent")
+    p.click("#saveEntry")
     p.locator("dialog[open]").wait_for(state="hidden")
     p.reload()
     p.locator("#items").get_by_text("438.3 g",exact=True).wait_for()
@@ -580,7 +580,7 @@ G1 E400"""
     p.click("#updateRun")
     p.click("#reviewUsage")
     assert p.input_value("dialog [name=grams]")=="25"
-    p.click("form .accent")
+    p.click("#saveEntry")
     p.locator("#runPanel").wait_for(state="hidden")
     p.reload()
     for grams in ("413.3 g","954.6 g"):
@@ -638,7 +638,7 @@ G1 E400"""
     assert p.input_value("dialog [name=minutes]")=="60"
     assert p.input_value("dialog [name=grams]")=="30"
     assert p.input_value("#amounts input[data-id='3']")=="15"
-    p.click("form .accent")
+    p.click("#saveEntry")
     p.locator("#jobs").get_by_text("Test Cloud",exact=True).wait_for()
     p.set_input_files("#cloudFile",data)
     p.locator("#cloudStatus").filter(has_text="już w historii").wait_for()
@@ -815,7 +815,7 @@ G1 E400"""
         page.fill('dialog [name='+field+']',value)
     def submit_text(page,field):
         with page.expect_request(lambda r:r.url.endswith('/edit')) as req:
-            page.click('form .accent')
+            page.click('#saveEntry')
         assert set(req.value.post_data_json['patch'])=={field}
         page.wait_for_selector('dialog[open]',state='hidden')
     p.reload()
@@ -828,7 +828,7 @@ G1 E400"""
     peer.reload()
     edit(peer,'memo','Pierwsza')
     submit_text(peer,'memo')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.locator('#conflictValues').filter(has_text='Pierwsza').wait_for()
     assert 'Druga' in p.inner_text('#conflictValues')
     edit(peer,'memo','Nowsza')
@@ -836,14 +836,14 @@ G1 E400"""
     p.click('#useMine')
     assert p.input_value('dialog [name=memo]')=='Druga'
     assert 'Sprawdź formularz' in p.inner_text('#warning')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.locator('#conflictValues').filter(has_text='Nowsza').wait_for()
     p.click('#useServer')
     assert p.input_value('dialog [name=memo]')=='Nowsza'
     p.fill('dialog [name=memo]','Ostateczna')
     edit(peer,'memo','Konflikt')
     submit_text(peer,'memo')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.locator('#conflictValues').filter(has_text='Konflikt').wait_for()
     p.click('#useMine')
     submit_text(p,'memo')
@@ -853,16 +853,16 @@ G1 E400"""
     edit(p,'price','87.75')
     p.fill('dialog [name=diameter]','1.75')
     peer.fill('dialog [name=density]','1.24')
-    peer.click('form .accent')
+    peer.click('#saveEntry')
     peer.wait_for_selector('dialog[open]',state='hidden')
-    p.click('form .accent')
+    p.click('#saveEntry')
     p.locator('#conflictValues').filter(has_text='61.4').wait_for()
     p.click('#useMine')
     assert p.input_value('dialog [name=density]')=='1.24'
     assert p.input_value('dialog [name=diameter]')=='1.75'
     assert p.input_value('dialog [name=price]')=='87.75'
     with p.expect_request(lambda r:r.url.endswith('/edit')) as req:
-        p.click('form .accent')
+        p.click('#saveEntry')
     assert set(req.value.post_data_json['patch'])=={'price','diameter'}
     p.wait_for_selector('dialog[open]',state='hidden')
     peer.reload()
@@ -906,5 +906,25 @@ G1 E400"""
     assert p.is_hidden('#shelfFilter')
     assert p.inner_text('#weight')=='100 g'
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    server.monitor.connection("disabled")
+    p.click("#settings")
+    p.click("#stationSettings summary")
+    for n in (1,2):
+        p.click("#newStation")
+        form=p.locator("#stationForm")
+        for key,value in dict(label=f"Stół {n}",model="A1",host=f"192.168.3.{n}",serial=f"TEST00{n}").items():
+            form.locator(f"[name={key}]").fill(value)
+        form.locator("[name=feeder]").select_option(label="AMS Lite")
+        with p.expect_navigation():
+            form.locator(".accent").click()
+        p.locator("#stationList").get_by_text(f"Stół {n} · A1").wait_for()
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    p.click("#stock")
+    p.once("dialog",lambda d:d.accept())
+    with p.expect_navigation():
+        p.select_option("#chooseStation","2")
+    p.locator("#stationBar").wait_for()
+    assert p.input_value("#chooseStation")=="2"
+    assert p.input_value("#printerForm [name=serial]")=="TEST002"
     assert not errors, errors
     browser.close()

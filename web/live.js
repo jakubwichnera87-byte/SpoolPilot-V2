@@ -68,60 +68,72 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time}){
     }
   }
 }
+const mobile=window.SpoolPilotMobile
+const form=document.querySelector('#printerForm'), stop=document.querySelector('#stopLAN')
+const message=document.querySelector('#lanMessage'), submit=form.querySelector('button')
+document.querySelector('#directLAN').hidden=false
+const toggle=document.querySelector('#toggleLAN')
+if(mobile){
+  toggle.onclick=()=>mobile.background(!mobile.monitoring())
+  document.querySelector('#sessionNote').append(' Android może przerwać pracę w tle.')
+}
+let timer,request=0
 async function poll(){
-  // Slow down only after an explicit disabled status. A failed initial
-  // request must recover even while the panel is still hidden.
+  clearTimeout(timer)
+  const ticket=++request
   let delay=3000
   try{
-    const response=await fetch('/telemetry',{signal:AbortSignal.timeout(4000)})
-    if(!response.ok) throw Error()
-    const report=await response.json()
-    render(report)
-    if(report.status==='disabled') delay=15000
-  }catch{
-    if(!panel.hidden) render({status:'offline'})
-  }finally{
-    setTimeout(poll,delay)
-  }
-}
-const mobile=window.SpoolPilotMobile
-if(!mobile) poll()
-else{
-  const form=document.querySelector('#printerForm'), stop=document.querySelector('#stopLAN')
-  const message=document.querySelector('#lanMessage'), submit=form.querySelector('button')
-  document.querySelector('#directLAN').hidden=false
-  const toggle=document.querySelector('#toggleLAN')
-  toggle.onclick=()=>mobile.background(!mobile.monitoring())
-  function update(){
-    const report=JSON.parse(mobile.readings())
+    let report
+    if(mobile) report=JSON.parse(mobile.readings())
+    else{
+      const response=await fetch('/telemetry',{signal:AbortSignal.timeout(4000)})
+      if(!response.ok) throw Error()
+      report=await response.json()
+    }
+    if(ticket!==request) return
     render(report)
     form.hidden=report.status!=='disabled'
     stop.hidden=!form.hidden
-    document.querySelector('#lanBackground').hidden=stop.hidden
-    toggle.textContent=mobile.monitoring()?'Wyłącz monitorowanie w tle':'Monitoruj w tle'
+    document.querySelector('#lanBackground').hidden=!mobile||stop.hidden
+    if(mobile) toggle.textContent=mobile.monitoring()?'Wyłącz monitorowanie w tle':'Monitoruj w tle'
     if(form.hidden) message.textContent=link.textContent
+    if(!mobile&&!form.hidden) delay=15000
+  }catch{
+    if(ticket===request&&!panel.hidden) render({status:'offline'})
+  }finally{
+    if(ticket===request) timer=setTimeout(poll,delay)
   }
-  window.printerResult=error=>{
-    stop.disabled=submit.disabled=false
-    message.textContent=error
-    update()
-  }
-  form.onsubmit=async e=>{
-    e.preventDefault()
-    if(submit.disabled) return
-    submit.disabled=true
-    const data=Object.fromEntries(new FormData(form))
-    form.elements.code.value=''
-    try{
-      if(!data.pem.size||data.pem.size>12000) throw Error()
-      data.pem=await data.pem.text()
-      mobile.printer(JSON.stringify(data))
-    }catch{window.printerResult('Wybierz certyfikat drukarki PEM do 12 kB.')}
-  }
-  stop.onclick=()=>{
-    stop.disabled=true
-    mobile.printer('')
-  }
-  update()
-  setInterval(update,3000)
 }
+window.printerResult=error=>{
+  stop.disabled=submit.disabled=false
+  message.textContent=error
+  poll()
+}
+async function connect(data){
+  stop.disabled=submit.disabled=true
+  if(mobile){
+    mobile.printer(data?JSON.stringify({...data,epoch:window.databaseEpoch??''}):'')
+    return
+  }
+  try{
+    const reply=await fetch('/lan',{method:'POST',headers:{'Content-Type':'application/json',
+      'X-Database':window.databaseEpoch??''},body:JSON.stringify(data??{stop:true})})
+    const result=await reply.json()
+    window.printerResult(result.error??'')
+  }catch{window.printerResult('Nie udało się potwierdzić stanu połączenia LAN.')}
+}
+form.onsubmit=async e=>{
+  e.preventDefault()
+  if(submit.disabled) return
+  submit.disabled=true
+  const data=Object.fromEntries(new FormData(form))
+  form.elements.code.value=''
+  form.elements.pem.value=''
+  try{
+    if(!data.pem.size||data.pem.size>12000) throw Error()
+    data.pem=await data.pem.text()
+    await connect(data)
+  }catch{window.printerResult('Wybierz certyfikat drukarki PEM do 12 kB.')}
+}
+stop.onclick=()=>connect(null)
+poll()

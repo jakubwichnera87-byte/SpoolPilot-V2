@@ -250,7 +250,7 @@ public class StandaloneTest {
             waitUntil(app,"!!document.querySelector('#add')?.onclick");
             evaluate(app,"document.querySelector('#add').click();"+
                 "document.querySelector('dialog [name=name]').value='Android test';"+
-                "document.querySelector('form .accent').click()");
+                "document.querySelector('#saveEntry').click()");
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('Android test')");
             evaluate(app,"document.querySelector('#items .shelfLink').click()");
             waitUntil(app,"!document.querySelector('#shelfFilter').hidden");
@@ -258,7 +258,7 @@ public class StandaloneTest {
                 "document.querySelector('#items [data-action=record-job]').click()");
             waitUntil(app,"document.querySelector('dialog[open] [name=title]')?.disabled===false");
             evaluate(app,"document.querySelector('dialog [name=title]').value='Pierwszy wydruk';"+
-                "document.querySelector('form .accent').click()");
+                "document.querySelector('#saveEntry').click()");
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
             app.recreate();
             waitUntil(app,"document.querySelector('#items')?.innerText.includes('875 g')");
@@ -290,7 +290,7 @@ public class StandaloneTest {
             waitUntil(app,"window.databaseEpoch?.length===32 && document.querySelector('#items')?.innerText.includes('875 g')");
             evaluate(app,"document.querySelector('#add').click();"+
                 "document.querySelector('dialog [name=name]').value='Duplicate';"+
-                "document.querySelector('form .accent').click()");
+                "document.querySelector('#saveEntry').click()");
             waitUntil(app,"document.querySelector('#combine')?.hidden===false");
             evaluate(app,"document.querySelector('#combine').open=true;"+
                 "document.querySelector('#keepReel').value='1';"+

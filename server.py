@@ -9,6 +9,8 @@ import cloud
 import bambu
 import printer_files
 import feeders
+import stations
+import lan
 from capture import Recorder
 from pathlib import Path
 from telemetry import Monitor
@@ -16,6 +18,7 @@ from slices import LIMIT, inspect_file
 from inventory import connect, change, snapshot
 
 files_source=None
+shutdown=None
 admin_lock = Lock()
 monitor = Monitor()
 recorder = None
@@ -23,6 +26,7 @@ phone = None
 ROOT = Path(__file__).parent / "web"
 DB = os.getenv("SPOOL_DB", str(Path.home() / ".spoolpilot-v2.sqlite"))
 FILES = {"/path.js": ("path.js","text/javascript"),
+         "/stations.js": ("stations.js","text/javascript"),
          "/repair.js": ("repair.js","text/javascript"),
          "/cloud.js": ("cloud.js","text/javascript"),
          "/recovery.js": ("recovery.js","text/javascript"),
@@ -100,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def execute_action(self,db,body,restore):
+        global shutdown,recorder,files_source
         if restore or self.path in ("/backup","/combine-preview","/combine-apply","/repair-preview","/repair-apply","/replace"):
             rotate=phone is not None and self.path=="/replace"
             with phone.access.lock if rotate else nullcontext():
@@ -111,6 +116,19 @@ class Handler(BaseHTTPRequestHandler):
         data=json.loads(body)
         if not isinstance(data,dict):
             raise ValueError("Niepoprawne dane")
+        if self.path=="/station":
+            return stations.configure(db,data,monitor)
+        if self.path=="/lan":
+            if data.get("stop") is True:
+                if shutdown:
+                    shutdown()
+                    files_source.close()
+                    shutdown=recorder=files_source=None
+            elif shutdown or monitor.read()["status"]!="disabled":
+                raise ValueError("Najpierw rozłącz bieżącą sesję.")
+            else:
+                shutdown,recorder,files_source=lan.session(monitor,DB,db,data)
+            return {"ok":True}
         if phone and self.path == "/invite":
             return {"link":phone.access.invite(data.get("writable"),data.get("weighing"),data.get("telemetry"),data.get("notes"))}
         if phone and self.path == "/revoke":
@@ -152,6 +170,11 @@ if __name__ == "__main__":
         if os.getenv("SPOOL_HOST"):
             from lan import start, printer_tls
             from getpass import getpass
+            try:
+                with closing(connect(DB)) as db:
+                    stations.check_device(db,os.environ.get("SPOOL_SERIAL"),os.environ["SPOOL_HOST"])
+            except ValueError as error:
+                parser.error(str(error))
             recorder = Recorder(DB,os.environ["SPOOL_SERIAL"])
             if args.desktop:
                 line=sys.stdin.buffer.readline(131)

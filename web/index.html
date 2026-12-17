@@ -19,6 +19,11 @@
 <script type="module" src="/pairing.js"></script>
 <script type="module" src="/recovery.js"></script>
 <main>
+<div id="stationBar" class="line" hidden>
+<label>Aktywna drukarka<select id="chooseStation"></select></label>
+<button id="manageStations">Profile drukarek</button>
+<span role="status" id="switchMessage"></span>
+</div>
 <section id="live" hidden>
 <div class="line"><b>Drukarka LAN</b><span role="status" id="link"></span></div>
 <p id="printUnknown" role="status" hidden>Brak potwierdzenia zakończenia druku. Połącz ponownie tę samą drukarkę i sprawdź jej stan przed odtworzeniem kopii.</p>
@@ -216,9 +221,32 @@
 <p role="status" id="costStatus"></p>
 </form>
 </details>
+<details id="stationSettings">
+<summary>Profile drukarek i podajniki</summary>
+<p>Każda drukarka ma własne przypisania szpul. Zakończ druk i rozłącz LAN przed zmianą profilu.</p>
+<div id="stationList"></div>
+<button id="newStation">Dodaj drukarkę</button>
+<form id="stationForm" hidden autocomplete="off">
+<h2 id="stationTitle"></h2>
+<div class="machineFields">
+<label>Nazwa drukarki<input name="label" required maxlength="48" placeholder="Warsztat"></label>
+<label>Model drukarki<input name="model" required maxlength="48" placeholder="P1S"></label>
+<label>System podawania<select name="feeder"><option>AMS</option><option>AMS Lite</option><option value="EXT">Tylko zewnętrzna szpula</option></select></label>
+<label>Liczba modułów AMS<input name="units" required type="number" min="1" max="4" value="1"></label>
+<label>Adres IPv4 w sieci lokalnej<input name="host" required maxlength="15" inputmode="decimal"></label>
+<label>Numer seryjny<input name="serial" required maxlength="40" autocapitalize="off" spellcheck="false"></label>
+</div>
+<p>Adres i numer seryjny pozostają w lokalnej bazie SQLite. Kopia JSON zachowuje nazwy i przypisania podajników.</p>
+<label id="adoptFeeds" hidden><input type="checkbox" name="adopt"> Potwierdzam przypisanie obecnych podajników do tej drukarki.</label>
+<button class="accent">Zapisz profil</button>
+<button type="button" id="cancelStation">Anuluj</button>
+</form>
+<p id="stationMessage" role="status"></p>
+</details>
 <details id="directLAN" hidden>
-<summary>Bambu LAN na telefonie</summary>
-<p>Odczyt i zapis przebiegu w magazynie telefonu. Połączenie trwa do rozłączenia lub zakończenia procesu aplikacji. Android może przerwać pracę w tle.</p>
+<summary>Połączenie Bambu LAN</summary>
+<p id="sessionNote">Połączenie trwa do rozłączenia lub zakończenia procesu aplikacji. Kod i certyfikat wprowadź przy każdym połączeniu. Sprawdź odcisk certyfikatu drukarki w zaufanej sieci.</p>
+<p id="sessionStation"></p>
 <form id="printerForm" autocomplete="off">
 <label>Adres IPv4 drukarki<input name="host" required maxlength="15" inputmode="decimal"></label>
 <label>Numer seryjny<input name="serial" required maxlength="40" autocapitalize="off" spellcheck="false"></label>
@@ -381,7 +409,7 @@
 <button type="button" id="useServer">Wczytaj wersję serwera i odrzuć szkic</button>
 <button type="button" id="useMine">Zachowaj moje zmiany</button>
 </section>
-<div class="line"><button class="accent">Zapisz</button><button type="button" id="remove">Usuń szpulę</button></div>
+<div class="line"><button id="saveEntry" class="accent">Zapisz</button><button type="button" id="remove">Usuń szpulę</button></div>
 </form></dialog>
 <dialog id="scale" aria-labelledby="scaleTitle"><form>
 <div class="line"><h2 id="scaleTitle">Ważenie seryjne</h2><button type="button" id="stopScale">Zakończ</button></div>

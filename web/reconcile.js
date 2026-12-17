@@ -37,7 +37,7 @@ export function reconcile(openDraft,refresh){
     picker.replaceChildren(new Option('Bez powiązania',''))
     for(const run of runs){
       const ended=run.phase==='FINISH'?'Ukończono':run.phase==='FAILED'?'Przerwano':'W toku'
-      picker.add(new Option('#'+run.id+' · '+(run.title||'LAN')+' · '+ended,run.id))
+      picker.add(new Option(['#'+run.id,run.printer,run.title||'LAN',ended].filter(Boolean).join(' · '),run.id))
     }
     if(selected&&runs.some(r=>r.id===Number(selected))){
       picker.value=selected
@@ -77,10 +77,13 @@ export function reconcile(openDraft,refresh){
       if(!source?.extrusion.length) $('#progressPct').value=linked.percent
     }else $('#stopAt').value=layers||1
     log.append(node('b',linked.started+' UTC · '+linked.percent+'% · warstwa '+linked.layer+'/'+(linked.layers||'—')))
+    const reason={ambiguous:'niejednoznaczny odczyt',rfid:'inny identyfikator RFID',
+      material:'inny materiał',color:'inny kolor',variant:'inna odmiana filamentu'}
     const starts=new Map()
     for(const event of linked.events){
       const {slot,layer,reel_id:id}=event
-      log.append(node('div','Warstwa '+layer+' · '+slot+' · '+(id?'SP-'+id:'Brak przypisania')))
+      const message=id?'SP-'+id:(reason[event.issue]||'brak przypisania')+' · wybierz szpulę ręcznie'
+      log.append(node('div','Warstwa '+layer+' · '+slot+' · '+message))
       starts.set(layer,id)
     }
     const protectedReels=linked.protected.filter(id=>linked.events.some(e=>e.reel_id===id))

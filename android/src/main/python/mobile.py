@@ -2,12 +2,10 @@
 from contextlib import closing
 import json
 import sqlite3
-import ipaddress
-import re
+import stations
 import feeders
 import lan
 import printer_files
-from capture import Recorder
 from telemetry import Monitor
 from threading import Lock
 import recovery
@@ -21,7 +19,6 @@ from inventory import connect, change, snapshot
 _local_lock=Lock()
 
 
-_printer_lock=Lock()
 _monitor=Monitor()
 _files=None
 _disconnect=None
@@ -31,7 +28,7 @@ _recorder=None
 def printer(path, body):
     """One local session per Android process. Never persist LAN credentials."""
     global _disconnect, _recorder, _files
-    with _printer_lock:
+    with _local_lock:
         if not body:
             if _disconnect:
                 _disconnect()
@@ -45,21 +42,14 @@ def printer(path, body):
             if len(body)>16384:
                 raise ValueError()
             data=json.loads(body)
-            addr=ipaddress.IPv4Address(str(data["host"]))
-            if not any(addr in ipaddress.IPv4Network(net) for net in
-                       ("192.168.0.0/16","10.0.0.0/8","172.16.0.0/12","127.0.0.0/8")):
-                raise ValueError()
-            code,serial,pem=(data[k] for k in ("code","serial","pem"))
-            if not re.fullmatch(r"[!-~]{4,64}",code) or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial):
-                raise ValueError()
-            tls=lan.pem_tls(pem.strip())
-            record=Recorder(path,serial)
-            _disconnect=lan.start(_monitor,str(addr),serial,code,tls,on_report=record)
-            _recorder=record
-            _files=printer_files.PrinterFiles(str(addr),code,tls)
+            with closing(connect(path)) as db:
+                if not isinstance(data,dict) or data.get("epoch","")!=recovery.epoch(db):
+                    return "Odśwież ustawienia drukarki."
+                _disconnect,_recorder,_files=lan.session(_monitor,path,db,data)
             return ""
-        except (ValueError,TypeError,KeyError,AttributeError,OSError,RecursionError):
-            return "Sprawdź lokalny adres IPv4, numer seryjny, kod i certyfikat PEM."
+        except (ValueError,TypeError,KeyError,AttributeError,OSError,RecursionError,sqlite3.Error):
+            return "Sprawdź aktywny profil, lokalny adres IPv4, numer seryjny, kod i certyfikat PEM."
+
 
 
 def files(body):
@@ -102,6 +92,8 @@ def request(path, action, body, epoch="",ticket=None):
                 if not isinstance(data,dict):
                     raise ValueError("Niepoprawne dane")
                 return json.dumps(feeders.sync(db,_monitor,data if action=="/ams-apply" else None))
+            if action=="/station":
+                return json.dumps(stations.configure(db,json.loads(body),_monitor))
             if action=="/cloud-preview":
                 return json.dumps(cloud.preview(db,json.loads(body)))
             if action[1:] not in (ACTIONS | maintenance.ACTIONS) and action not in ("/cost-defaults","/add","/edit","/archive","/restore","/delete",

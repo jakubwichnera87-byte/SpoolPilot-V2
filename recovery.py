@@ -13,6 +13,7 @@ import feeders
 import capture
 import cloud
 import repair
+import stations
 
 from inventory import connect, cost_defaults
 
@@ -34,6 +35,7 @@ GENERATIONS = (
     ("dry_intervals",),
     ("cost_defaults",),
     ("weigh_guards",),
+    (*stations.TABLES,"feed_issues"),
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]
@@ -145,6 +147,7 @@ def populate(db, data):
         raise ValueError("Nieprawidłowa liczba wkładów")
     for row in db.execute("SELECT imported FROM weigh_guards"):
         cloud.instant(row[0])
+    stations.validate(db)
     if db.execute("PRAGMA foreign_key_check").fetchone() or db.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
         raise ValueError("Błąd spójności danych")
 
@@ -153,7 +156,9 @@ def summary(db):
     active,grams=db.execute("""SELECT count(*),coalesce(sum(round(grams*100)),0)
                                FROM reels WHERE id NOT IN (SELECT reel_id FROM archive)""").fetchone()
     costs=cost_defaults(db)
-    return dict(**(dict(defaults=costs) if costs["revision"] else {}),active=active,grams=round(grams/100,2),
+    profiles=db.execute("SELECT count(*) FROM stations").fetchone()[0]
+    return dict(**(dict(stations=profiles) if profiles else {}),
+                **(dict(defaults=costs) if costs["revision"] else {}),active=active,grams=round(grams/100,2),
                 favorites=db.execute("SELECT count(*) FROM annotations WHERE favorite=1").fetchone()[0],
                 openOrders=db.execute("SELECT count(*) FROM shopping WHERE closed=0").fetchone()[0],
                 unfinished=db.execute("SELECT count(*) FROM runs WHERE finished IS NULL AND phase!='MIGRATED'").fetchone()[0])
@@ -166,13 +171,17 @@ def obstacle(db):
         return "Zakończ aktywne suszenie przed zastąpieniem danych."
 
 
+def rotate_epoch(db):
+    db.execute("CREATE TABLE IF NOT EXISTS restore_epoch(token TEXT NOT NULL)")
+    db.execute("DELETE FROM restore_epoch")
+    db.execute("INSERT INTO restore_epoch VALUES(lower(hex(randomblob(16))))")
+
+
 def replace_contents(db,data):
     for table in reversed(TABLES):
         db.execute(f"DELETE FROM {table}")
     populate(db,data)
-    db.execute("CREATE TABLE IF NOT EXISTS restore_epoch(token TEXT NOT NULL)")
-    db.execute("DELETE FROM restore_epoch")
-    db.execute("INSERT INTO restore_epoch VALUES(lower(hex(randomblob(16))))")
+    rotate_epoch(db)
     if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='share_identity'").fetchone():
         db.execute("UPDATE share_identity SET uuid=lower(hex(randomblob(16)))")
         db.execute("DELETE FROM mobile_operations")
@@ -195,6 +204,8 @@ def recover(db, document, apply=False,monitor=None,ticket=None,replacement=None)
             target=fingerprint(db)
             current=summary(db)
             pending=capture.unconfirmed(db)
+            if (details.get("stations") or current.get("stations")) and monitor and monitor.read()["status"]!="disabled":
+                pending="Rozłącz drukarkę przed odtworzeniem profili."
             if pending and apply:
                 raise ValueError(pending)
             reason=obstacle(db)
@@ -212,6 +223,8 @@ def recover(db, document, apply=False,monitor=None,ticket=None,replacement=None)
                 if not ready:
                     raise ValueError("Odtwarzanie wymaga nowej, pustej bazy V2")
                 populate(db,data)
+                if details.get("stations"):
+                    rotate_epoch(db)
             if apply and fingerprint(db)!=source:
                 raise ValueError("Zapisane dane różnią się od sprawdzonej kopii. Wycofano zmiany.")
             # If telemetry changed during validation or insertion, roll back.

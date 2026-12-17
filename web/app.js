@@ -3,6 +3,7 @@ import {reconcile} from './reconcile.js'
 import {maintenance} from "./maintenance.js"
 import {workshop} from './workshop.js'
 import {labels} from './labels.js'
+import {stations} from './stations.js'
 import {stockWarning,calibrateCore,repeatBatch,estimate,gramsPerMeter,plan,refill} from './planner.mjs'
 import {analyze, dateRange, cost, timestamp, exportCSV, lowMinutes} from './analysis.mjs'
 const mobile=window.SpoolPilotMobile
@@ -30,6 +31,8 @@ function node(tag, value) {
 
 const supply=workshop(api,refresh)
 const service=maintenance(api,refresh)
+const showStations=stations(api,fields.slot)
+let activeStation
 function draft(usage,partial,note,name,run){
   const [first,...others]=usage
   openForm('job',reels.find(r=>r.id===first.id),run)
@@ -41,7 +44,7 @@ function draft(usage,partial,note,name,run){
   }else if(run){
     current.run=run.id
     current.runRevision=run.revision
-    fields.printer.value='LAN'
+    fields.printer.value=run.printer||'LAN'
   }
   fields.grams.value=first.grams
   fields.failed.checked=partial
@@ -181,7 +184,8 @@ function draw() {
     const actions=node('div','')
     actions.className='actions'
     actions.append(job,edit)
-    card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')+(r.locked?' · Blokada':'')+(r.tagged?' · RFID':'')+(r.refill?' · Wkład':'')),
+    const mounted=r.parked?r.parked.label+' · '+r.parked.slot:r.slot||'Poza AMS'
+    card.append(dot,node('small','SP-'+r.id+' · '+mounted+(r.locked||r.parked?.locked?' · Blokada':'')+(r.tagged?' · RFID':'')+(r.refill?' · Wkład':'')),
       node('h2',line+' · '+r.name),shelfButton(r.shelf),
       node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,copiesText,actions)
     const toggle=node('button',r.archived?'Przywróć':'Archiwizuj')
@@ -460,6 +464,7 @@ async function refresh(){
     window.databaseEpoch??=state.epoch
     if(window.databaseEpoch!==state.epoch) return location.reload()
     ;({reels,jobs} = state)
+    activeStation=showStations(state)
     dryingIds=new Set(state.drying.filter(d=>d.status==='running').map(d=>d.reel_id))
     showDefaults(state.defaults)
     drawPalette(state.palette)
@@ -477,7 +482,7 @@ async function refresh(){
 }
 function matchesReel(r,q){
   if(/^sp-\d+$/.test(q)) return q==='sp-'+r.id
-  return [r.name,r.material,r.subtype,r.shelf,r.slot,r.color,r.colorTerms,r.barcode,'SP-'+r.id].join(' ').toLowerCase().includes(q)
+  return [r.name,r.material,r.subtype,r.shelf,r.slot,r.parked?.label,r.parked?.slot,r.color,r.colorTerms,r.barcode,'SP-'+r.id].join(' ').toLowerCase().includes(q)
 }
 
 const profileFields=['name','material','subtype','color','tare','diameter','density','flow','pa','nominal','barcode']
@@ -619,6 +624,7 @@ function openForm(mode,r={},run=null){
   action=mode
   current={id:r.id,version:r.version,request_id:crypto.randomUUID()}
   const job=mode==='job', correction=mode==='correct'
+  if(job) fields.printer.value=activeStation?.label??''
   const editing=mode==='annotate'
   $('#annotations').hidden=$('#annotations').disabled=!(job||editing)
   if(editing){
@@ -670,6 +676,8 @@ function openForm(mode,r={},run=null){
     for(const key of ['shelf','slot','grams','memo']) fields[key].value=r[key]??''
   }
   fields.locked.checked=Boolean(r.locked)
+  fields.slot.disabled=Boolean(r.parked)
+  if(r.parked) $('#warning').textContent='Szpula w drukarce '+r.parked.label+' · '+r.parked.slot+'. Zmień profil, aby zwolnić podajnik.'
   fields.forgetTag.parentNode.hidden=!r.tagged
   fields.slot.onchange()
   if(correction) $('dialog h2').textContent='Korekta · '+r.title

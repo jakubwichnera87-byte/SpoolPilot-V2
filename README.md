@@ -234,7 +234,11 @@ python3 server.py --snapshot "SpoolPilot-kopia.sqlite"
 
 W instalacji Windows uruchom `SpoolPilot-V2.exe --snapshot "SpoolPilot-kopia.sqlite"` z katalogu programu i wskaż zapisywalny katalog docelowy. Polecenie nie uruchamia serwera. Kopia SQLite obejmuje zatwierdzone dane, w tym zapisane w WAL. Program weryfikuje integralność bazy i odwołania między tabelami, a po zapisaniu wypisuje SHA-256. Istniejący plik nie zostanie zastąpiony. Na Linuksie zapisz na systemie plików obsługującym dowiązania twarde, np. ext4, a następnie skopiuj plik na nośnik. To prywatna, niezaszyfrowana kopia, obejmująca również identyfikator bazy i rejestr operacji synchronizacji. Przed sprawdzeniem kopii wykonaj jej duplikat, ustaw `SPOOL_DB` na duplikat i uruchom osobną instancję bez drukarki i udostępniania telefonu. Formularz w aplikacji przyjmuje wyłącznie JSON.
 
-Format SpoolPilot-V2/13 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia nie zawiera konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
+W ustawieniach dodasz profile drukarek. Każdy zachowuje własne przypisania i blokady podajników. Przed przełączeniem drukarki rozłącz sesję LAN i poczekaj na potwierdzenie zakończenia druku. Jeśli w trakcie awarii zmienił się adres IP, możesz zaktualizować adres tej samej drukarki. Po przywróceniu kopii wpisz ponownie adres i numer seryjny w profilu.
+
+Przy podawaniu z suszarki przez AMS ustaw materiał w drukarce i przypisz do używanego wejścia szpulę z suszarki. Przy rozliczaniu sprawdź każdy odcinek. Sprzeczny odczyt materiału, koloru, odmiany lub identyfikatora RFID wymaga ręcznego wskazania szpuli.
+
+Format SpoolPilot-V2/14 obejmuje lokalną bazę użytkową, łącznie z numeracją szpul, korektami, wpisami zakupowymi i odebranymi dostawami. Limit pliku to 16 MiB. Kopia przechowuje nazwy profili i przypisania podajników. Nie zawiera adresów ani numerów seryjnych z konfiguracji LAN, kluczy TLS, sesji ani zdalnej kopii podręcznej i kolejki telefonu. Dane są niezaszyfrowane, w tym notatki użytkownika. Przechowuj je prywatnie. Import wcześniejszego formatu 20.0.3 opisano osobno.
 
 ## Ważenie seryjne
 
