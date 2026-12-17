@@ -80,11 +80,13 @@ public class Widgets extends AppWidgetProvider {
         String detail=report==null?"Włącz udostępnianie stanu drukarki na serwerze.":"Sprawdź połączenie z serwerem i drukarką.";
         int percent=ok?v.optInt("mc_percent",-1):-1;
         if(ok) {
+            boolean cooling="RUNNING".equals(v.optString("state")) && v.optBoolean("cooling");
+            if(cooling) percent=-1;
             String active=v.optString("active","");
-            title=ams?"AMS · "+(active.isEmpty()?"Podajniki":active):phase(v.optString("state"))+
+            title=ams?"AMS · "+(active.isEmpty()?"Podajniki":active):cooling?"Chłodzenie":phase(v.optString("state"))+
                     (percent<0?"":" · "+percent+"%");
             detail="Warstwa "+v.optString("layer_num","—")+"/"+v.optString("total_layer_num","—");
-            if("RUNNING".equals(v.optString("state")) && !v.isNull("mc_remaining_time")) {
+            if(!cooling && "RUNNING".equals(v.optString("state")) && !v.isNull("mc_remaining_time")) {
                 int minutes=v.optInt("mc_remaining_time");
                 detail+=" · "+(minutes==0?"<1":minutes)+" min";
                 long eta=report.optLong("etaMs",0);

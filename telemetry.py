@@ -208,6 +208,14 @@ class Monitor:
                 value = numeric(data.get(key),-50,600,False)
                 if value is not None:
                     patch[key] = value
+            settings = ("nozzle_target_temper","bed_target_temper")
+            for key in settings:
+                if key in data:
+                    goal = numeric(data[key],high=600,integer=False)
+                    if goal is None:
+                        self.values.pop(key,None)
+                    else:
+                        patch[key] = goal
             progress = ("mc_percent","layer_num","total_layer_num")
             for key in (*progress,"mc_remaining_time"):
                 value = numeric(data.get(key),high=100 if key=="mc_percent" else 1000000)
@@ -224,6 +232,9 @@ class Monitor:
             else:
                 task = str(task).strip()
             changed = "subtask_id" in data and self.job and task!=self.job
+            if changed or (task and not self.job) or patch.get("state") in ("PREPARE","IDLE","FINISH","FAILED"):
+                for key in settings:
+                    self.values.pop(key,None)
             if changed or (task and not self.job):
                 self.reset_file()
             if not patch:
@@ -244,6 +255,8 @@ class Monitor:
                 (state in ("PREPARE","RUNNING") and self.phase in ("IDLE","FAILED","FINISH")) or
                 (state=="PREPARE" and self.phase!="PREPARE")):
                 self.reset_file()
+                for key in settings:
+                    self.values.pop(key,None)
                 self.values.pop("name",None)
                 self.values.pop("active",None)
                 self.values.pop("mc_remaining_time",None)
@@ -319,7 +332,14 @@ class Monitor:
             if state=="receiving" and age>=30:
                 state = "stale"
             values = {k:v for k,(v,t) in self.values.items() if now-t<30}
-            if values.get("state")!="RUNNING":
+            # Interpret only current sensor samples. Keep the raw state for the ledger,
+            # restore interlock and notifications until a terminal report arrives.
+            targets = [values.pop(k,None) for k in ("bed_target_temper","nozzle_target_temper")]
+            if (values.get("state")=="RUNNING" and targets==[0,0]
+                    and values.get("layer_num",0)>0 and values["layer_num"]==values.get("total_layer_num")
+                    and 0<values.get("nozzle_temper",0)<160 and values.get("bed_temper",0)>0):
+                values["cooling"]=True
+            if values.get("state")!="RUNNING" or values.get("cooling"):
                 values.pop("mc_remaining_time",None)
             if (self.file_info and values.get("state") in ("RUNNING","PAUSE")
                     and self.file_key and values.get("total_layer_num")==self.file_key[-1]):

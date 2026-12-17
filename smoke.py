@@ -52,6 +52,11 @@ with TemporaryDirectory() as tmp, server.ThreadingHTTPServer(('127.0.0.1',0),Sta
         server.monitor.file_info=dict(plate=3,grams=44.25,layers=37,curve=(0,148,620)+tuple(620+i*108 for i in range(1,35))+(4425,))
     p.get_by_text('Plan całej płyty nr 3 · 44,25 g · FTPS').wait_for()
     p.get_by_text('1,48 g na początku warstwy 2 · 6,20 g po tej warstwie',exact=False).wait_for()
+    server.monitor.update({"print":dict(layer_num=37,mc_percent=95,mc_remaining_time=6,
+                                        nozzle_temper=87,bed_temper=52,bed_target_temper=0,nozzle_target_temper=0)})
+    p.locator("#readings h2").filter(has_text="Chłodzenie").wait_for()
+    summary=p.locator("#readings").inner_text()
+    assert "Drukarka podaje 95%" in summary and "87 °C" in summary and "Pozostało" not in summary
     server.monitor.update({"print":{"gcode_state":"PAUSE"}})
     p.reload()
     p.get_by_text('Pauza',exact=True).wait_for()

@@ -22,8 +22,11 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time}){
   document.querySelector('#rfid').hidden=!show
   if(!show) document.querySelector('#tagOptions').replaceChildren()
   if(status!=='receiving') return
-  line('h2',[phases[v.state]??v.state,v.name].filter(Boolean).join(' · '))
-  if(v.mc_percent!=null){
+  const cooling=v.state==='RUNNING'&&v.cooling
+  line('h2',[cooling?'Chłodzenie':phases[v.state]??v.state,v.name].filter(Boolean).join(' · '))
+  if(cooling){
+    line('p','Grzałki wyłączone. Czekam na wynik wydruku.'+(v.mc_percent==null?'':' Drukarka podaje '+v.mc_percent+'%.'))
+  }else if(v.mc_percent!=null){
     const progress=document.createElement('progress')
     progress.max=100
     progress.value=v.mc_percent
@@ -46,7 +49,7 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time}){
   }
   const metrics=[]
   if(v.layer_num!=null) metrics.push('Warstwa '+v.layer_num+' / '+(v.total_layer_num??'—'))
-  if(v.state==='RUNNING'&&v.mc_remaining_time!=null){
+  if(!cooling&&v.state==='RUNNING'&&v.mc_remaining_time!=null){
     metrics.push(v.mc_remaining_time===0?'Pozostało mniej niż minutę':'Pozostało '+v.mc_remaining_time+' min')
     if(etaMs>time){
       const end=new Date(etaMs)

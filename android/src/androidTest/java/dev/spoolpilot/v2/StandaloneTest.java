@@ -136,8 +136,13 @@ public class StandaloneTest {
         org.json.JSONObject report=new org.json.JSONObject("{status:'receiving',time:1700000000000,"+
             "etaMs:1700000900000,values:{state:'RUNNING',mc_remaining_time:15,mc_percent:42,active:'B2',nozzle_temper:220,"+
             "slots:{B2:{material:'PLA',remain:67,variant:'Matte',colorName:'Ash Gray',exactColor:true}}}}");
+        org.json.JSONObject cooling=new org.json.JSONObject("{status:'receiving',values:{state:'RUNNING',cooling:true,mc_percent:95,mc_remaining_time:6}}");
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             app.onActivity(activity -> {
+                android.view.View cold=Widgets.render(activity,Widgets.Printer.class,cooling).apply(activity,new android.widget.FrameLayout(activity));
+                assertEquals("Chłodzenie",((android.widget.TextView)cold.findViewById(R.id.headline)).getText().toString());
+                assertFalse(((android.widget.TextView)cold.findViewById(R.id.detail)).getText().toString().contains("6 min"));
+                assertEquals(8,cold.findViewById(R.id.progress).getVisibility());
                 android.appwidget.AppWidgetManager wm=android.appwidget.AppWidgetManager.getInstance(activity);
                 for(Class<?> type:new Class<?>[]{Widgets.Printer.class,Widgets.Compact.class,Widgets.Line.class,Widgets.Feeds.class}) {
                     android.content.ComponentName name=new android.content.ComponentName(activity,type);

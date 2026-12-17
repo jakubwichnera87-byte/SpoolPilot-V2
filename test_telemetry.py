@@ -23,6 +23,26 @@ class Reports(TestCase):
         self.now = 51
         self.assertEqual(self.monitor.read()["status"],"stale")
 
+    def test_heater_targets_expire_and_cannot_complete_or_follow_a_job(self):
+        frame=dict(subtask_id="first",gcode_state="RUNNING",layer_num=18,total_layer_num=18,
+                   nozzle_temper=95,bed_temper=40,mc_remaining_time=8)
+        self.assertNotIn("cooling",self.send(**frame))
+        self.assertNotIn("cooling",self.send(nozzle_target_temper=0))
+        snapshot=self.send(bed_target_temper="0")
+        self.assertTrue(snapshot["cooling"])
+        self.assertNotIn("mc_remaining_time",snapshot)
+        self.assertIsNone(self.monitor.read()["etaMs"])
+        self.assertEqual(self.monitor.read(private=True)["values"]["state"],"RUNNING")
+        self.assertNotIn("cooling",self.send(nozzle_target_temper=200))
+        self.assertTrue(self.send(nozzle_target_temper=0)["cooling"])
+        self.assertNotIn("cooling",self.send(bed_target_temper=False))
+        self.assertTrue(self.send(bed_target_temper=0)["cooling"])
+        self.now=31
+        self.assertNotIn("cooling",self.send(**frame))
+        self.assertTrue(self.send(bed_target_temper=0,nozzle_target_temper=0)["cooling"])
+        self.assertNotIn("cooling",self.send(**dict(frame,subtask_id="second")))
+        self.assertNotIn("cooling",self.send(gcode_state="FINISH",bed_target_temper=0,nozzle_target_temper=0))
+
     def test_invalid_is_not_a_measurement(self):
         self.send(mc_percent=False,bed_temper="NaN",ams={},nozzle_temper=None)
         self.assertIsNone(self.monitor.read()["age"])
