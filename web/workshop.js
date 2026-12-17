@@ -40,6 +40,7 @@ export function workshop(api,refresh){
       submit.disabled=true
       try{
         const data={...Object.fromEntries(new FormData(panel)),request_id:token,id:item.id,version:item.version}
+        if(action==='reserve') Object.assign(data,{scope:item.scope,material:item.material})
         const result=await api('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
         if(!result.ok) throw Error((await result.json()).error)
         await refresh()
@@ -56,14 +57,16 @@ export function workshop(api,refresh){
     const menu=element('details')
     menu.append(element('summary','Zakupy i suszenie'))
     const order=operation(menu,'order',reel,'Dodaj do zakupów')
-    input(order,'Masa opakowania netto (g)','grams',1000,10000000,0.01,0.01)
-    input(order,'Liczba opakowań','quantity',1,1000,1)
-    const refill=element('label')
-    const check=element('input')
-    check.name='refill'
-    check.type='checkbox'
-    refill.append(check,' Wkład bez szpuli')
-    order.append(refill)
+    input(order,'Masa opakowania netto (g)','grams',reel.nominal||1000,10000000,0.01,0.01)
+    const total=input(order,'Liczba opakowań','quantity',1,1000,1)
+    const inserts=input(order,'W tym wkłady bez szpuli','refills',reel.refill?1:0,1)
+    total.oninput=()=>{inserts.max=total.value||1000}
+    const label=element('label','Notatka do zakupu')
+    const note=element('input')
+    note.name='note'
+    note.maxLength=500
+    label.append(note)
+    order.append(label)
     if(!reel.archived){
       menu.append(element('p','Sprawdź zalecenia producenta. Minutnik nie steruje suszarką.'))
       const dry=operation(menu,'dry',reel,'Uruchom minutnik')
@@ -73,7 +76,7 @@ export function workshop(api,refresh){
     card.append(menu)
   }
 
-  function draw({reels,shopping,drying}){
+  function draw({reels,shopping,drying,reserves}){
     const orders=$('#orders'),sessions=$('#sessions')
     orders.replaceChildren()
     sessions.replaceChildren()
@@ -82,15 +85,32 @@ export function workshop(api,refresh){
     if(!shopping.length) orders.append(element('p','Dodaj pozycję z karty szpuli.'))
     for(const o of shopping){
       const row=element('article')
-      row.append(element('b',o.name+' · '+o.material),
-        element('p',(o.refill?'Wkład':'Szpula')+' · do odbioru '+o.quantity+' szt.'))
+      const full=o.quantity-o.refills
+      const count=full&&o.refills?'Szpule: '+full+' · Wkłady: '+o.refills:
+        (o.refills?'Wkład':'Szpula')+' · do odbioru '+o.quantity+' szt.'
+      row.append(element('b',o.name+' · '+o.material),element('p',count))
+      if(o.grams) row.append(element('p',o.grams+' g / szt.'))
+      if(o.note) row.append(element('p',o.note))
       const details=element('details')
       details.append(element('summary','Odbierz dostawę'))
       const receive=operation(details,'receive',o,'Dodaj odebrane do magazynu')
-      input(receive,'Odebrano (szt.)','quantity',1,Math.min(o.quantity,100),1)
+      const amount=input(receive,'Odebrano (szt.)','quantity',1,Math.min(o.quantity,100),1)
+      const refills=input(receive,'W tym odebrane wkłady','refills',full?0:1,1)
       input(receive,'Masa netto sztuki (g)','grams',o.grams??'',10000000,0.01,0.01)
-      input(receive,'Tara po założeniu (g)','tare',o.refill?'':o.tare,10000000,0,0.01)
-      input(receive,'Cena za kg (zł)','price',o.price/100,100000,0,0.01)
+      const tare=input(receive,'Tara pełnej szpuli (g)','tare',o.tare??'',10000000,0,0.01)
+      const core=input(receive,'Tara rdzenia wkładu (g)','refill_tare','',10000000,0,0.01)
+      function updateDelivery(){
+        const total=amount.valueAsNumber||0
+        refills.min=Math.max(0,total-full)
+        refills.max=Math.min(total,o.refills)
+        refills.readOnly=refills.min===refills.max
+        if(refills.readOnly) refills.value=refills.min
+        tare.disabled=tare.parentNode.hidden=total===refills.valueAsNumber
+        core.disabled=core.parentNode.hidden=!refills.valueAsNumber
+      }
+      amount.oninput=refills.oninput=updateDelivery
+      updateDelivery()
+      input(receive,'Cena za kg (zł)','price',o.price==null?'':o.price/100,100000,0,0.01)
       const location=element('label','Lokalizacja')
       const field=element('input')
       field.name='shelf'
@@ -117,16 +137,35 @@ export function workshop(api,refresh){
     }
     countdown()
     const totals=new Map()
-    for(const reel of reels.filter(x=>!x.archived)){
+    const stock=reels.filter(r=>!r.archived)
+    for(const reel of stock){
       const key=reel.material.toUpperCase()
-      totals.set(key,(totals.get(key)??0)+reel.grams)
+      totals.set(key,(totals.get(key)??0)+Math.round(reel.grams*100))
     }
-    function threshold(){
-      const low=[...totals].filter(([,grams])=>grams<$('#threshold').valueAsNumber)
-      $('#low').textContent=low.length?low.map(([key,g])=>key+' · '+Number(g.toFixed(2))+' g').join(' / '):'Brak materiałów poniżej progu.'
+    const settings=$('#reserves')
+    settings.replaceChildren()
+    function edit(scope,material,label,fallback){
+      const saved=reserves.find(r=>r.scope===scope&&r.material===material)
+      const row=operation(settings,'reserve',saved??{scope,material,version:0},'Zapisz próg')
+      const field=input(row,label,'grams',saved?.grams??fallback,10000000,0,0.01)
+      row.dataset.scope=scope
+      row.dataset.material=material
+      return field
     }
-    $('#threshold').oninput=threshold
-    threshold()
+    const common=edit('default','','Domyślny próg materiału (g)',250)
+    common.id='threshold'
+    const single=edit('reel','','Próg pojedynczej szpuli (g)',0)
+    const low=[]
+    for(const saved of reserves){
+      if(saved.scope==='material'&&!totals.has(saved.material)) totals.set(saved.material,0)
+    }
+    for(const [key,amount] of totals){
+      const field=edit('material',key,key+' · dostępne '+amount/100+' g · próg (g)',common.value)
+      if(amount<Math.round(field.valueAsNumber*100)) low.push(key+' · '+amount/100+' g')
+    }
+    $('#low').textContent=low.length?'Niski zapas: '+low.join(' / '):'Brak materiałów poniżej progu.'
+    const short=stock.filter(r=>Math.round(r.grams*100)<Math.round(single.valueAsNumber*100))
+    $('#lowReels').textContent=short.length?'Niski stan szpul: '+short.map(r=>'SP-'+r.id+' · '+r.grams+' g').join(' / '):''
   }
   return {tools,draw}
 }

@@ -145,7 +145,7 @@ function draw() {
     const actions=node('div','')
     actions.className='actions'
     actions.append(job,edit)
-    card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')+(r.locked?' · Blokada':'')+(r.tagged?' · RFID':'')),
+    card.append(dot,node('small','SP-'+r.id+' · '+(r.slot||'Poza AMS')+(r.locked?' · Blokada':'')+(r.tagged?' · RFID':'')+(r.refill?' · Wkład':'')),
       node('h2',line+' · '+r.name),node('p',r.shelf||'Bez lokalizacji'),
       node('strong',r.grams+' g'),node('small',factor?' ≈ '+(r.grams/factor).toFixed(1)+' m':''),choice,copiesText,actions)
     const toggle=node('button',r.archived?'Przywróć':'Archiwizuj')

@@ -2,6 +2,7 @@
 import argparse
 import cloud
 import maintenance
+import workshop
 from feeders import fingerprint
 from collections import Counter
 from contextlib import closing
@@ -13,7 +14,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from inventory import material_cost, annotate, change, connect, mass, number
+from inventory import field, material_cost, annotate, change, connect, mass, number
 
 
 def rows(data, key):
@@ -101,12 +102,12 @@ def import_usage(db, job_id, job, parts, originals, reel_ids, labels, report):
 
 
 def build(db, data):
-    if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data):
-        raise ValueError("Brak sekcji spools lub prints")
-    report = dict(single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
+    if not isinstance(data, dict) or not ("spools" in data or "prints" in data or "maintenance_items" in data or "maintenance_logs" in data or "shopping_items" in data):
+        raise ValueError("Brak sekcji szpul, historii, zakupów lub serwisu")
+    report = dict(refills=0,reserves=0,skipped_settings=0,single_spool=0,summary_only=0,readonly_jobs=0,editable_jobs=0,history_only_lines=0,
                   derived_mass=0,drying=0,shopping=0,skipped_supply=0,active=0, archived=0, prints=0, slots=0, missing_price=0,
                   missing_cost=0, undated=0, missing_links=0, unknown_color=0,
-                  unsupported_sections=len(set(data)-{"spools","archived_spools","prints",
+                  unsupported_sections=len(set(data)-{"spools","archived_spools","prints","settings",
                       "maintenance_items","maintenance_logs","slots","printers_list","shopping_items","drying_logs","app_name","version","exported_at"}))
     slots = {}
     locked=set()
@@ -177,7 +178,28 @@ def build(db, data):
                   linked_tags=0,skipped_tags=0)
     report.update(weigh_dates=0,invalid_weigh_dates=0,cloud_ids=0,invalid_cloud_ids=0)
     with db:
+        settings=data.get("settings",{})
+        if not isinstance(settings,dict):
+            settings={}
+            report["skipped_settings"]+=1
+        report["skipped_settings"]+=len(set(settings)-{"material_reserves_g","low_spool_threshold_g"})
+        reserves=settings.get("material_reserves_g",{})
+        if not isinstance(reserves,dict):
+            report["skipped_settings"]+=1
+            reserves={}
+        limits=[("material",name,grams) for name,grams in reserves.items()]
+        if "low_spool_threshold_g" in settings:
+            limits.append(("reel","",settings["low_spool_threshold_g"]))
+        for scope,name,grams in limits:
+            try:
+                workshop.save_reserve(db,dict(scope=scope,material=name,grams=grams,version=0))
+                report["reserves"]+=1
+            except ValueError:
+                report["skipped_settings"]+=1
         for key,r in originals.items():
+            if r.get("is_refill") in (True,1):
+                db.execute("INSERT INTO refill_reels VALUES(?)",(reel_ids[key],))
+                report["refills"]+=1
             value=r.get("last_weighed_at")
             if value in ("",None):
                 continue
@@ -211,13 +233,32 @@ def build(db, data):
             report["drying"] += 1
         for order in rows(data,"shopping_items"):
             source = reel_ids.get(order.get("source_spool_id"))
-            if not source:
+            if not source and (order.get("source_spool_id") is not None or not order.get("material")):
                 report["skipped_supply"] += 1
                 continue
             qty = number(order,"qty",1,1,1000)
-            db.execute("""INSERT INTO shopping(source,name,material,color,price,tare,grams,quantity,refill)
-                       SELECT id,name,material,color,price,tare,NULL,?,? FROM reels WHERE id=?""",
-                       (qty,int(order.get("refill") is True),source))
+            if "refill_qty" in order:
+                refills=number(order,"refill_qty",1,0,qty)
+            elif "spool_qty" in order:
+                refills=qty-number(order,"spool_qty",1,0,qty)
+            else:
+                refills=qty if order.get("refill") is True else 0
+            if "spool_qty" in order and number(order,"spool_qty",1,0,qty)+refills!=qty:
+                raise ValueError("Liczba opakowań nie odpowiada sumie szpul i wkładów.")
+            grams=mass(order,"label_weight",1) if order.get("label_weight") is not None else None
+            if source:
+                item=db.execute("SELECT name,material,color,price,tare FROM reels WHERE id=?",(source,)).fetchone()
+            else:
+                material=field(order,"material")
+                name=field(order,"color_name",False) or material
+                color=field(order,"rgba",False).lstrip("#")
+                if not re.fullmatch(r"[a-fA-F0-9]{6}([a-fA-F0-9]{2})?",color):
+                    color="808080"
+                    report["unknown_color"]+=1
+                item=(name,material,"#"+color[:6],None,None)
+            added=db.execute("""INSERT INTO shopping(source,name,material,color,price,tare,grams,quantity,refill)
+                              VALUES(?,?,?,?,?,?,?,?,?)""",(source,*item,grams,qty,refills==qty))
+            workshop.order_details(db,added.lastrowid,qty,refills,field(order,"note",False,500))
             report["shopping"] += 1
         for job in rows(data,"prints"):
             key = identity(job.get("id"))

@@ -121,6 +121,7 @@ def _snapshot(db):
 
     state["palette"]=feeders.palette()
     state["shopping"] = [s for s in state["shopping"] if not s["closed"]]
+    workshop.supply_state(db,state)
     archived = {r[0] for r in db.execute("SELECT reel_id FROM archive")}
     profiles = {r["reel_id"]:r for r in db.execute("SELECT * FROM profiles")}
     details = {r["reel_id"]:r for r in db.execute("SELECT * FROM material_details")}

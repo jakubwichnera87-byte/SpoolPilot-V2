@@ -8,6 +8,7 @@ import hmac
 import secrets
 import sqlite3
 import maintenance
+import workshop
 import feeders
 import capture
 import cloud
@@ -29,6 +30,7 @@ GENERATIONS = (
     ("variants",),
     capture.TABLES,
     cloud.TABLES,
+    workshop.TABLES,
 )
 FORMATS = tuple(f"SpoolPilot-V2/{n+1}" for n in range(len(GENERATIONS)))
 FORMAT = FORMATS[-1]
@@ -135,6 +137,9 @@ def populate(db, data):
         db.execute("DELETE FROM sqlite_sequence WHERE name=?",(table,))
         if saved:
             db.execute("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)",(table,saved))
+    if db.execute("""SELECT 1 FROM order_details d JOIN shopping s ON s.id=d.order_id
+                     WHERE d.refills>s.quantity OR typeof(d.refills)!='integer'""").fetchone():
+        raise ValueError("Nieprawidłowa liczba wkładów")
     if db.execute("PRAGMA foreign_key_check").fetchone() or db.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
         raise ValueError("Błąd spójności danych")
 
@@ -220,8 +225,8 @@ def preview_legacy(db, body,monitor=None):
         data=json.loads(body.lstrip("\ufeff"),parse_float=Decimal)
         with closing(connect(":memory:")) as staged:
             report=build(staged,data)
-            if not (report["active"] or report["archived"] or report["prints"] or report["service_tasks"] or report["service_logs"]):
-                raise ValueError("Brak szpul, wydruków i danych serwisowych.")
+            if not (report["active"] or report["archived"] or report["prints"] or report["service_tasks"] or report["service_logs"] or report["shopping"]):
+                raise ValueError("Brak szpul, wydruków, zakupów i danych serwisowych.")
             document=export(staged)
         preview=recover(db,document,monitor=monitor)
         ready=preview["empty"] and not preview.get("blocked")

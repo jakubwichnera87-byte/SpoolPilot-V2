@@ -86,6 +86,8 @@ def transfer(db,a,b,memo):
         if not a["legacyWeighed"] or instant(b["legacyWeighed"],True)>instant(a["legacyWeighed"],True):
             db.execute("INSERT OR REPLACE INTO legacy_weighings VALUES(?,?)",(pair[0],b["legacyWeighed"]))
     store_details(db,pair[0],dict(memo=memo,barcode=a["barcode"] or b["barcode"]))
+    if b["refill"]:
+        db.execute("INSERT OR IGNORE INTO refill_reels VALUES(?)",pair[:1])
     db.execute("DELETE FROM reels WHERE id=?",pair[1:])
     db.execute("UPDATE reels SET slot=?,shelf=? WHERE id=?",
                (a["slot"] or b["slot"],a["shelf"] or b["shelf"],pair[0]))

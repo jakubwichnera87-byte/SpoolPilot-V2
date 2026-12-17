@@ -173,3 +173,8 @@ body:not([data-view=plan]) #split{display:none}
 .swatch{display:inline-block;width:1em;height:1em;vertical-align:-.12em;margin-right:.45em;border-radius:50%;border:1px solid var(--muted)}
 #swatches .swatch{grid-row:span 2;width:24px;height:24px}
 #swatches small{color:var(--muted);letter-spacing:0;font-size:11px}
+#reserves form{display:grid;grid-template-columns:1fr auto;align-items:end;column-gap:8px}
+#reserves form>div{min-width:0}
+#reserves form p{grid-column:1/-1}
+#reserves form p:empty,#lowReels:empty{display:none}
+#orders article,#reserves label{overflow-wrap:anywhere}

@@ -133,11 +133,16 @@ public class StandaloneTest {
                 "document.querySelector('#legacy').open=true;"+
                 "const input=document.querySelector('#legacyFile');"+
                 "const transfer=new DataTransfer();"+
-                "const data={spools:[{id:12,material:'PLA',label_weight:750,weight_used:20,last_weighed_at:'2025-03-30 11:10:00'}]};"+
+                "const data={spools:[{id:12,material:'PLA',is_refill:true,label_weight:750,weight_used:20,last_weighed_at:'2025-03-30 11:10:00'}],"+
+                "settings:{material_reserves_g:{PLA:300,PETG:0}},"+
+                "shopping_items:[{source_spool_id:12,qty:5,spool_qty:2,refill_qty:3,label_weight:1000}]};"+
                 "transfer.items.add(new File([JSON.stringify(data)],'test.json',{type:'application/json'}));"+
                 "input.files=transfer.files;input.dispatchEvent(new Event('change'))");
             waitUntil(app,"document.querySelector('#legacyReport [data-metric=weigh_dates]')?.textContent==='1'");
             waitUntil(app,"document.querySelector('#legacyReport [data-metric=active]')?.textContent==='1'");
+            waitUntil(app,"document.querySelector('#legacyReport [data-metric=refills]')?.textContent==='1'");
+            waitUntil(app,"document.querySelector('#legacyReport [data-metric=reserves]')?.textContent==='2'");
+            waitUntil(app,"document.querySelector('#legacyReport [data-metric=shopping]')?.textContent==='1'");
         }
     }
 
