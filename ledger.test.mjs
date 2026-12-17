@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {allocate,adjusted,densityRatio,fraction} from './web/ledger.mjs'
+import {forecast,allocate,adjusted,densityRatio,fraction} from './web/ledger.mjs'
 const plate={tools:[100],layers:4,extrusion:[[0,1,100],[0,2,200],[0,3,300],[0,4,400]]}
 const segments=[1,2,3].map(start=>({start,tool:0,reel:{id:start},changes:0}))
 const opts={stop:4,include:true,progress:0,waste:2,startup:1.5,loss:0}
@@ -37,4 +37,14 @@ test('per-tool normalization, round once and charge each change to its assigned 
   assert.equal(result.rows[0].tool,1)
   assert.equal(result.rows[0].purge,.3)
   assert.equal(result.usage.reduce((n,u)=>n+Math.round(u.grams*100),0),2205)
+})
+test('live projection bounds current layer without changing inventory',()=>{
+  const reels=[{id:1,grams:15},{id:2,grams:100}]
+  const rows=segments.map((s,i)=>({...s,reel:reels[i%2]}))
+  assert.deepEqual(forecast(plate,rows,opts,2),[
+    {id:1,stock:15,min:3.3,max:3.3,end:-68.1},
+    {id:2,stock:100,min:79.6,max:100,end:79.6}
+  ])
+  assert.equal(reels[0].grams,15)
+  assert.throws(()=>forecast(plate,rows,opts,0))
 })

@@ -79,3 +79,19 @@ export function allocate({tools,layers,extrusion=[],densities=[]},segments,optio
   const usage=[...totals].filter(([,n])=>n>0).map(([id,n])=>({id,grams:n/100}))
   return {rows:result,usage,total:allocated/100}
 }
+
+// Current layer may be only partly extruded. Bound remaining stock by
+// allocating both ends of that layer against the same recorded reel changes.
+export function forecast(data,segments,options,layer){
+  const at=(stop,include)=>allocate(data,segments,{...options,stop,include,progress:0})
+  const complete=at(data.layers,true)
+  const before=at(layer,false), after=at(layer,true)
+  function left(reel,plan){
+    const used=plan.usage.find(item=>item.id===reel.id)?.grams??0
+    return rounded(reel.grams-used)
+  }
+  return complete.usage.map(({id})=>{
+    const {reel}=segments.find(s=>s.reel?.id===id)
+    return {id,stock:reel.grams,min:left(reel,after),max:left(reel,before),end:left(reel,complete)}
+  })
+}

@@ -1,4 +1,4 @@
-import {allocate} from './ledger.mjs'
+import {allocate,forecast} from './ledger.mjs'
 const $=s=>document.querySelector(s)
 function node(tag,text=''){
   const el=document.createElement(tag)
@@ -18,7 +18,7 @@ function input(title,type,value,max){
   label.append(field)
   return label
 }
-export function reconcile(openDraft){
+export function reconcile(openDraft,refresh){
   const panel=$('#split'), rows=$('#segments'), result=$('#estimateResult'), review=$('#reviewUsage')
   let reels=[],source=null,runs=[],linked=null
   const picker=$('#runChoice'),log=$('#runLog')
@@ -40,7 +40,20 @@ export function reconcile(openDraft){
     }
     if(selected&&runs.some(r=>r.id===Number(selected))){
       picker.value=selected
-      if(linked?.revision!==runs.find(r=>r.id===Number(selected)).revision) chooseRun()
+      const latest=runs.find(r=>r.id===Number(selected))
+      if(linked?.revision!==latest.revision||JSON.stringify(linked.protected)!==JSON.stringify(latest.protected)){
+        const keepRows=linked&&JSON.stringify(linked.events)===JSON.stringify(latest.events)
+        const existing=keepRows?[...rows.children]:null
+        const layers=val('#layerTotal')
+        chooseRun()
+        if(existing){
+          rows.replaceChildren(...existing)
+          if(!latest.layers&&!source?.layers&&layers>0){
+            $('#layerTotal').value=layers
+            if(latest.phase!=='FAILED') $('#stopAt').value=layers
+          }
+        }
+      }
     }else if(linked){
       reset(null)
       $('#fullMass').value=''
@@ -83,6 +96,7 @@ export function reconcile(openDraft){
     calculate()
   }
   picker.onchange=chooseRun
+  $('#updateRun').onclick=refresh
   function selectReels(select){
     const value=select.value
     select.replaceChildren(new Option('Wybierz szpulę',''))
@@ -141,7 +155,8 @@ export function reconcile(openDraft){
     result.replaceChildren()
     if(!panel.open) return
     try{
-      if(linked&&!linked.finished) throw Error('Oczekiwanie na zakończenie zadania LAN. Odśwież planer po wydruku.')
+      const running=linked&&!linked.finished
+      if(running) result.append(node('p','Prognoza według ostatniego raportu. Odśwież dane po zmianie warstwy lub podajnika. Zapis dostępny po zakończeniu.'))
       if(linked?.layers&&source?.layers&&linked.layers!==source.layers)
         throw Error('Inna liczba warstw w raporcie i pliku. Sprawdź płytę.')
       if(linked?.phase==='FAILED'&&!linked.layer&&!linked.percent&&val('#stopAt')===1&&!val('#progressPct'))
@@ -156,6 +171,18 @@ export function reconcile(openDraft){
       const options={stop:val('#stopAt'),include:$('#includeStop').checked,
         waste:val('#allowance'),startup:val('#startup'),loss:val('#purge'),
         progress:source?.extrusion.length?0:val('#progressPct')}
+      if(running){
+        if(!linked.layer) throw Error('Brak odczytu warstwy.')
+        if(linked.layers&&linked.layers!==data.layers) throw Error('Sprawdź liczbę warstw w raporcie.')
+        const stock=forecast(data,segments,options,linked.layer)
+        result.append(node('b','Warstwa '+linked.layer+' · '+(source?.extrusion.length?'według ekstruzji':'szacunek liniowy')))
+        for(const row of stock){
+          const range=row.min===row.max?fmt(row.min):fmt(row.min)+'–'+fmt(row.max)
+          result.append(node('p','SP-'+row.id+' · magazyn '+fmt(row.stock)+' g · na tej warstwie '+range+' g · '+
+            (row.end<0?'do końca zabraknie '+fmt(-row.end):'po zakończeniu '+fmt(row.end))+' g'))
+        }
+        return
+      }
       const plan=allocate(data,segments,options)
       if(options.progress===0&&(options.stop<data.layers||!options.include)){
         const other=allocate(data,segments,{...options,include:!options.include})

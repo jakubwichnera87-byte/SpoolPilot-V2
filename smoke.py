@@ -381,13 +381,22 @@ G1 E400"""
     record=Recorder(server.DB, "sim-1")
     record(dict(state="RUNNING", task="job-1",name="Druk LAN",layer_num=1,total_layer_num=4,active="A2"))
     record(dict(state="RUNNING", task="job-1",layer_num=3,active="A3"))
-    record(dict(state="FINISH",task="job-1",layer_num=4,total_layer_num=4,mc_percent=100))
     p.reload()
     p.click("#log")
     p.click("#reviewRuns")
     p.select_option("#runChoice","1")
     assert p.locator("#segments select").evaluate_all("els=>els.map(e=>e.value)")==["2","3"]
     p.fill("#fullMass","50")
+    p.locator("#estimateResult").filter(has_text="967,1–979,6 g").wait_for()
+    assert p.is_disabled("#reviewUsage")
+    p.locator("#segments .changes").nth(1).fill("2")
+    record(dict(state="RUNNING", task="job-1",layer_num=4,active="A3"))
+    p.click("#updateRun")
+    p.locator("#estimateResult").filter(has_text="Warstwa 4").wait_for()
+    assert p.locator("#segments .changes").nth(1).input_value()=="2"
+    p.locator("#segments .changes").nth(1).fill("0")
+    record(dict(state="FINISH",task="job-1",layer_num=4,total_layer_num=4,mc_percent=100))
+    p.click("#updateRun")
     p.click("#reviewUsage")
     assert p.input_value("dialog [name=grams]")=="25"
     p.click("form .accent")

@@ -40,7 +40,7 @@ const splitPrint=reconcile((usage,partial,note,name,run)=>{
   fields.title.value=name?.slice(0,80)??''
   $('#extras').open=others.length>0
   for(const entry of others) $('#amounts input[data-id="'+entry.id+'"]').value=entry.grams
-})
+},refresh)
 const selectedReels=new Set()
 function options(){
   return {need:$('#need').valueAsNumber, unit:$('#unit').value,
