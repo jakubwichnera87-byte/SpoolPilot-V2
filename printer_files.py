@@ -169,3 +169,57 @@ def request(source,body):
     except ValueError as error:
         result=dict(error=str(error))
     return json.dumps(result,separators=(",",":"))
+
+
+def locate_job(name, file, plate):
+    """Use a printer-supplied location, or derive the two exact archive names in its cache."""
+    import re
+    if not isinstance(file,str) or not isinstance(name,str):
+        return ()
+    if type(plate) is not int or not 1<=plate<=9999:
+        plate=None
+    part=re.fullmatch(r"(?:/?(?:data/)?Metadata/)?plate_([0-9]{1,4})\.gcode",file,re.I)
+    if part:
+        if plate and plate!=int(part[1]):
+            return ()
+        plate=int(part[1])
+    elif file:
+        parent,_,leaf=file.rpartition("/")
+        folder=(parent or "/") if "/" in file else "/cache"
+        if folder not in FOLDERS or not valid(leaf):
+            return ()
+        return ((folder,leaf,plate),)
+    if not name or not name.strip() or len(name)>240 or name!=name.strip():
+        return ()
+    names=(name,) if valid(name) else (name+".3mf",name+".gcode.3mf")
+    return tuple(("/cache",leaf,plate) for leaf in names if valid(leaf))
+
+
+def inspect_job(source,candidates,layers):
+    """Isolate automatic reads from the file kept open by the interactive planner."""
+    probe=PrinterFiles(source.host,source.code,source.tls,source.port,source.directory)
+    try:
+        for folder,name,plate in candidates:
+            try:
+                summary=probe.perform(dict(action="open",folder=folder,name=name))
+            except error_perm as exc:
+                if str(exc).startswith("550"):
+                    continue
+                raise
+            if "plates" in summary:
+                if plate not in summary["plates"]:
+                    return {"reason":"plate"}
+                summary=probe.perform(dict(action="inspect",token=summary["token"],plate=plate))
+            if plate and summary.get("plate") and summary["plate"]!=plate:
+                return {"reason":"plate"}
+            if summary.get("layers")!=layers:
+                return {"reason":"layers"}
+            mass=summary.get("grams")
+            if not mass or not 0<mass<=100000:
+                return {"reason":"weight"}
+            return dict(grams=mass,plate=summary.get("plate"),layers=layers)
+        return {"reason":"missing"}
+    except (OSError,Error,EOFError,ValueError,RecursionError,OverflowError):
+        return {"reason":"transfer"}
+    finally:
+        probe.close()

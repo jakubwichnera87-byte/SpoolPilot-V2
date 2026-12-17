@@ -96,6 +96,50 @@ class Monitor:
         # terminal print report. Never send these session identities to clients.
         self.device = None
         self.open_devices = set()
+        self.plan_busy=False
+        self.reset_file()
+
+    def reset_file(self):
+        self.file_revision=object()
+        self.file_key=()
+        self.file_info=None
+        self.file_next=0
+        self.file_labels={}
+
+    def track_file(self,source):
+        from printer_files import inspect_job,locate_job
+        from threading import Thread
+        with self.lock:
+            if not self.job or self.phase not in ("RUNNING","PAUSE"):
+                return
+            layers=self.values.get("total_layer_num",(0,))[0]
+            labels=self.file_labels
+            paths=locate_job(labels.get("subtask_name",""),labels.get("gcode_file",""),labels.get("plate_idx"))
+            key=(self.job,paths,layers)
+            if self.file_key!=key:
+                self.file_key=key
+                self.file_revision=object()
+                self.file_info=None
+                self.file_next=0
+            if (self.plan_busy or not paths or not layers or self.clock()<self.file_next
+                    or (self.file_info and self.file_info.get("grams"))):
+                return
+            revision=self.file_revision
+            self.plan_busy=True
+            self.file_info={"reason":"reading"}
+
+        def worker():
+            result={"reason":"transfer"}
+            try:
+                result=inspect_job(source,paths,layers)
+            finally:
+                with self.lock:
+                    self.plan_busy=False
+                    if revision is self.file_revision:
+                        self.file_info=result
+                        self.file_next=self.clock()+90
+
+        Thread(target=worker,daemon=True,name="read-plate-plan").start()
 
     @contextmanager
     def restore_window(self,document,expected=None,apply=False):
@@ -141,6 +185,7 @@ class Monitor:
                 self.stamp = 0
                 self.eta = None
                 self.values.clear()
+                self.reset_file()
 
     def update(self, message):
         data = message.get("print") if isinstance(message,dict) else None
@@ -174,6 +219,8 @@ class Monitor:
             else:
                 task = str(task).strip()
             changed = "subtask_id" in data and self.job and task!=self.job
+            if changed or (task and not self.job):
+                self.reset_file()
             if not patch:
                 # Identity changes invalidate the old job even before the
                 # first reading arrives. Never synthesize a fresh measurement.
@@ -191,6 +238,7 @@ class Monitor:
             if (changed or
                 (state in ("PREPARE","RUNNING") and self.phase in ("IDLE","FAILED","FINISH")) or
                 (state=="PREPARE" and self.phase!="PREPARE")):
+                self.reset_file()
                 self.values.pop("name",None)
                 self.values.pop("active",None)
                 self.values.pop("mc_remaining_time",None)
@@ -226,6 +274,15 @@ class Monitor:
                 patch.pop("mc_remaining_time",None)
             elif "mc_remaining_time" in patch:
                 self.eta=self.stamp+patch["mc_remaining_time"]*60000
+            if state not in ("RUNNING","PAUSE","PREPARE"):
+                self.reset_file()
+            elif self.job:
+                for field in ("subtask_name","gcode_file","plate_idx"):
+                    if field in data and self.file_labels.get(field)!=data[field]:
+                        self.file_labels[field]=data[field]
+                        self.file_revision=object()
+                        self.file_info=None
+                        self.file_next=0
             name = data.get("subtask_name")
             if state!="IDLE" and isinstance(name,str) and name.strip():
                 patch["name"] = name[:160]
@@ -248,6 +305,9 @@ class Monitor:
             values = {k:v for k,(v,t) in self.values.items() if now-t<30}
             if values.get("state")!="RUNNING":
                 values.pop("mc_remaining_time",None)
+            if (self.file_info and values.get("state") in ("RUNNING","PAUSE")
+                    and self.file_key and values.get("total_layer_num")==self.file_key[-1]):
+                values["platePlan"]=dict(self.file_info)
             if private:
                 values["feed_generation"]=self.feed_generation
                 if self.job:

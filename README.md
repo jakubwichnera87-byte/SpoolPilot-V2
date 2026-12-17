@@ -126,6 +126,14 @@ W Historii wybierz zadania LAN do sprawdzenia. Otwórz wydruk w planerze, podaj 
 
 Do testu lokalnego użyj `python3 check_lan.py -v` z zainstalowanymi OpenSSL oraz zależnościami LAN. Test używa tymczasowych certyfikatów i symulowanego brokera na localhost. Zgodność z rzeczywistymi certyfikatami i firmware wymaga weryfikacji sprzętowej.
 
+## Automatyczny odczyt planu płyty
+
+Gdy drukarka podaje identyfikator zadania i liczbę warstw, monitor LAN szuka pociętego pliku wskazanego przez urządzenie. Jeżeli raport wymienia tylko płytę wewnątrz projektu, monitor sprawdza nazwy odpowiadające tytułowi w katalogu `/cache`. Przy braku danych ponawia próbę po 90 sekundach po kolejnym raporcie. Operacja odbywa się w tle. Osobna kopia jest zamykana po analizie, więc ręcznie otwarty plik pozostaje dostępny.
+
+W widoku drukarki zobaczysz masę całej płyty po sprawdzeniu liczby warstw i numeru płyty w projekcie wielopłytowym. Masa jest prognozą z pliku. Nie wywołuje odliczenia. Po zmianie zadania wyniki poprzedniego odczytu wygasają. Brak identyfikatora, niepełny raport, inna liczba warstw lub brak dostępu do pliku mogą uniemożliwić odczyt.
+
+Przy pracy z Raspberry Pi włącz udostępnianie stanu drukarki podczas parowania telefonu. Android może wtedy wyświetlić plan odebrany z Pi, także po wyłączeniu PC. Bez tej zgody dane o wydruku pozostają lokalne. Widżet nie otrzymuje ścieżki pliku, tytułu ani identyfikatora zadania.
+
 ## Pliki drukarki przez FTPS
 
 Skonfiguruj Bambu LAN na komputerze, Pi lub w samodzielnej aplikacji Android. W planerze rozwiń „Sprawdź G-code lub 3MF”, następnie „Pobierz z drukarki przez FTPS”. Wybierz katalog główny, `/cache` lub `/model`. Kliknij „Pokaż pliki”, wybierz nazwę i kliknij „Pobierz i sprawdź”. Przy kilku płytach wybierz właściwą. Dostępność katalogów i plików zależy od firmware i miejsca przechowywania wydruku.

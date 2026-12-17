@@ -188,7 +188,7 @@ if __name__ == "__main__":
             files_source=printer_files.PrinterFiles(os.environ["SPOOL_HOST"],code,tls)
             shutdown = start(monitor, os.environ["SPOOL_HOST"], os.environ["SPOOL_SERIAL"],
                              code, tls,port=int(os.getenv("SPOOL_MQTT_PORT","8883")),
-                             on_report=recorder)
+                             on_report=recorder,files=files_source)
             del code
         try:
             if args.share:

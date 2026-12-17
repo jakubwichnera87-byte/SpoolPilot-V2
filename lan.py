@@ -37,7 +37,7 @@ def pem_tls(pem):
     return context
 
 
-def start(monitor, host, serial, code, cert, port=8883, on_report=None):
+def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=None):
     from paho.mqtt import client as mqtt
     if not host or not re.fullmatch(r"[a-zA-Z0-9]{5,40}",serial) or not code:
         raise ValueError("Sprawdź adres, numer seryjny i kod LAN")
@@ -69,8 +69,11 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None):
         if msg.topic != topic or msg.retain or len(msg.payload)>1048576:
             return
         try:
-            if monitor.update(json.loads(msg.payload)) and on_report:
-                on_report(monitor.read(private=True)["values"])
+            if monitor.update(json.loads(msg.payload)):
+                if on_report:
+                    on_report(monitor.read(private=True)["values"])
+                if files:
+                    monitor.track_file(files)
         except (ValueError,RecursionError):
             return
 
@@ -123,7 +126,7 @@ def session(monitor,path,db,data):
     recorder=Recorder(path,serial)
     files=PrinterFiles(host,code,tls)
     try:
-        shutdown=start(monitor,host,serial,code,tls,on_report=recorder)
+        shutdown=start(monitor,host,serial,code,tls,on_report=recorder,files=files)
     except (ImportError,OSError,ValueError,RuntimeError) as exc:
         files.close()
         monitor.connection("disabled")

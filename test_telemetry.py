@@ -136,3 +136,53 @@ class Reports(TestCase):
         self.assertFalse(self.monitor.read()["unconfirmedPrint"])
         self.monitor.connection("disabled")
         self.assertFalse(self.monitor.needs_full_report())
+
+    def test_plan_is_scoped_to_job_and_plate(self):
+        from threading import Event
+        from time import sleep
+        ready,release=Event(),Event()
+        def slow(*args):
+            ready.set()
+            release.wait(3)
+            return dict(grams=30,plate=2,layers=4)
+        self.send(gcode_state='RUNNING',subtask_id='private',total_layer_num=4,
+                  gcode_file='/cache/hidden.3mf',plate_idx=2)
+        with patch("printer_files.inspect_job",side_effect=slow) as read:
+            self.monitor.track_file(object())
+            self.assertTrue(ready.wait(3))
+            self.monitor.track_file(object())
+            self.assertEqual(read.call_count,1)
+            self.assertEqual(self.monitor.read()["values"]["platePlan"],dict(reason='reading'))
+            self.assertNotIn("private",str(self.monitor.read()))
+            self.assertNotIn("hidden",str(self.monitor.read()))
+            self.send(subtask_id='other')
+            release.set()
+            for _ in range(100):
+                if not self.monitor.plan_busy:
+                    break
+                sleep(.01)
+            self.assertFalse(self.monitor.plan_busy)
+            self.assertNotIn('platePlan',self.send(gcode_state='RUNNING',total_layer_num=4))
+
+    def test_plan_retry_and_pause(self):
+        from time import sleep
+        def tick():
+            self.monitor.track_file(object())
+            for _ in range(100):
+                if not self.monitor.plan_busy:
+                    break
+                sleep(.01)
+            return self.monitor.read()["values"].get("platePlan")
+        self.send(gcode_state="RUNNING",subtask_id=1,total_layer_num=23,gcode_file="test.3mf")
+        with patch("printer_files.inspect_job",side_effect=[dict(reason="missing"),dict(grams=16.4,layers=23)]) as read:
+            self.assertEqual(tick(),dict(reason="missing"))
+            self.now=65
+            self.send(gcode_state="RUNNING",total_layer_num=23)
+            self.assertEqual(tick(),dict(reason="missing"))
+            self.now=92
+            self.send(gcode_state="PAUSE",total_layer_num=23)
+            self.assertEqual(tick()["grams"],16.4)
+            self.send(gcode_state="RUNNING",layer_num=2)
+            self.assertEqual(tick()["grams"],16.4)
+            self.assertEqual(read.call_count,2)
+            self.assertNotIn("platePlan",self.send(gcode_state="FINISH"))

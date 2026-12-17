@@ -75,6 +75,25 @@ class Transfer(TestCase):
             server.result()
             return result
 
+    def test_task_file_in_separate_stream(self):
+        from printer_files import locate_job,inspect_job
+        payload=project({"Metadata/plate_2.gcode":"; total layer number: 4\n; filament used [g] = 45.12",
+                         "Metadata/plate_3.gcode":"; total layer number: 4\n; filament used [g] = 12"})
+        with socket.create_server(("127.0.0.1",0)) as server, ThreadPoolExecutor(1) as pool:
+            server.settimeout(5)
+            commands=[]
+            job=pool.submit(serve,server,self.cert[0],self.cert[0],payload,len(payload),commands)
+            client=PrinterFiles("127.0.0.1","test-code",lan.printer_tls(self.root/"device.pem"),server.getsockname()[1])
+            self.addCleanup(client.close)
+            choices=locate_job("part","Metadata/plate_2.gcode",2)
+            self.assertEqual(inspect_job(client,choices,4),dict(grams=45.12,plate=2,layers=4))
+            self.assertIsNone(client.token)
+            job.result()
+        self.assertEqual(commands[-1],"RETR part.3mf")
+        self.assertFalse(locate_job("part","/tmp/part.3mf",2))
+        self.assertFalse(locate_job("part","Metadata/plate_2.gcode",1))
+        self.assertFalse(locate_job("../part","",1))
+
     def test_listing(self):
         result=self.transfer(b"file.txt\r\n/cache/part.3mf\r\n../bad.gcode\r\nA B.GCODE\r\n","list")
         self.assertEqual(result,dict(files=["A B.GCODE","part.3mf"]))

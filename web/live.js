@@ -31,6 +31,13 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time}){
     readings.append(progress)
     line('b',v.mc_percent+'%')
   }
+  if(v.platePlan){
+    const plan=v.platePlan
+    const issue={reading:'Pobieram plan z drukarki…',plate:'Sprawdź numer płyty',layers:'Brak zgodnej liczby warstw',
+      missing:'Brak pliku w drukarce',transfer:'Nie udało się pobrać planu',weight:'Brak masy w pliku'}
+    line('p',plan.grams?'Plan całej płyty'+(plan.plate?' nr '+plan.plate:'')+' · '+plan.grams.toLocaleString('pl-PL',{minimumFractionDigits:2})+' g · FTPS':
+      'FTPS · '+(issue[plan.reason]??'Brak planu'))
+  }
   const metrics=[]
   if(v.layer_num!=null) metrics.push('Warstwa '+v.layer_num+' / '+(v.total_layer_num??'—'))
   if(v.state==='RUNNING'&&v.mc_remaining_time!=null){

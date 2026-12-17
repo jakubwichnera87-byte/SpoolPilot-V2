@@ -93,6 +93,9 @@ public class Widgets extends AppWidgetProvider {
             }
             if(printer) detail+="\nDysza "+v.optString("nozzle_temper","—")+" °C · Stół "+
                     v.optString("bed_temper","—")+" °C"+(active.isEmpty()?"":" · "+active);
+            JSONObject plan=v.optJSONObject("platePlan");
+            if(printer && plan!=null && plan.optDouble("grams",0)>0)
+                detail+=String.format(Locale.getDefault(),"\nPlan płyty · %.2f g",plan.optDouble("grams"));
             if(ams) detail=feeds(v);
         }
         if(report!=null && report.optBoolean("lan")) {

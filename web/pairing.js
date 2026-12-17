@@ -52,7 +52,7 @@ if(mobile){
       [data.writable?'Edycja lokalizacji':'',data.weighing?'Ważenie':'',data.notes?'Notatki':''].filter(Boolean).join(' + ')||'Tylko odczyt','W kolejce: '+pending]
     if(data.printer){
       const p=data.printer
-      const info=p.status==='receiving'?[p.values.state,p.values.mc_percent==null?'':p.values.mc_percent+'%',p.values.active].filter(Boolean).join(' · '):'brak aktualnych odczytów'
+      const info=p.status==='receiving'?[p.values.state,p.values.mc_percent==null?'':p.values.mc_percent+'%',p.values.active,p.values.platePlan?.grams?'Płyta · '+p.values.platePlan.grams.toLocaleString('pl-PL')+' g':''].filter(Boolean).join(' · '):'brak aktualnych odczytów'
       parts.push('Drukarka · '+info+' · '+new Date(p.time).toLocaleString('pl-PL'))
     }
     if(data.error) parts.unshift(data.error)
