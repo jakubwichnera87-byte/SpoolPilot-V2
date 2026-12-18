@@ -23,6 +23,39 @@ class Announced(TestCase):
             sleep(.01)
         self.fail("Background read did not end")
 
+    def test_project_title_encoding_and_string_plate(self):
+        from printer_files import locate_job
+        self.assertEqual(locate_job("Uchwyt / lewy: A","/data/Metadata/plate_2.gcode","2"),
+                         (("/cache","Uchwyt 2f lewy3a A.3mf",2),("/cache","Uchwyt 2f lewy3a A.gcode.3mf",2)))
+        self.assertEqual(locate_job("A","/sdcard/cache/part.3mf","2"),(("/cache","part.3mf",2),))
+        for name in ("../model","file/../test","/tmp/a","file\\..\\x","part\r\nNOOP"):
+            self.assertFalse(locate_job(name,"","2"))
+        for plate in ("1","0",False,"-1","2.0"):
+            self.assertFalse(locate_job("part","Metadata/plate_2.gcode",plate))
+        self.assertFalse(locate_job("part","Metadata/plate_0.gcode",None))
+        self.assertFalse(locate_job("part","/sdcard/../part.3mf","2"))
+
+    def test_disputed_plate_without_studio_echo_invalidates_automatic_selection(self):
+        self.view.update(dict(print=dict(self.report,plate_idx="1")))
+        with patch("printer_files.inspect_job") as read:
+            self.assertEqual(self.get(),dict(reason="plate"))
+            read.assert_not_called()
+        self.view.update(dict(print=dict(self.report,gcode_state="FINISH")))
+        self.assertEqual(self.view.read(private=True)["values"]["platePlan"],dict(reason="plate"))
+
+    def test_unsupported_size_checks_directory_for_ambiguity(self):
+        from printer_files import PrinterFiles,MultipleArchives
+        with patch("printer_files.Implicit") as client:
+            ftp=client.return_value
+            ftp.size.side_effect=error_perm("502 No SIZE")
+            def listing(command,out,limit):
+                self.assertEqual(command,"NLST")
+                out.write(b'part.3mf\r\n/cache/part.gcode.3mf\r\n')
+            ftp.receive.side_effect=listing
+            with self.assertRaises(MultipleArchives):
+                PrinterFiles("127.0.0.1","test",None).remote("/cache","part.3mf",("part.gcode.3mf",))
+            self.assertEqual(ftp.receive.call_count,1)
+
     def test_only_local_exact_job_and_safe_names(self):
         self.assertEqual(announced_file(self.echo),("1234",("/cache","part 2.3mf",2),"b"*32))
         for url in ("file://other/cache/a.3mf","file:///cache/%2e%2e/a.3mf","https://example.invalid/a.3mf",

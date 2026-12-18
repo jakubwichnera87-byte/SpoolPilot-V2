@@ -170,6 +170,10 @@ class Monitor:
             paths=locate_job(labels.get("subtask_name",""),labels.get("gcode_file",""),labels.get("plate_idx"))
             digest=None
             blocked=self.transfer_denial
+            if (not paths and labels.get("plate_idx") is not None
+                    and locate_job("plate",labels.get("gcode_file",""),None)
+                    and not locate_job("plate",labels.get("gcode_file",""),labels["plate_idx"])):
+                blocked="plate"
             if self.archive_hint:
                 task,path,checksum,expires=self.archive_hint
                 if task==self.job:
@@ -381,7 +385,7 @@ class Monitor:
                 omitted=False
                 if state in ("FINISH","FAILED") and self.job and not changed:
                     omitted=self.skipped or skip
-                    if self.file_info and self.file_info.get("reason") in ("identity","plate","layers"):
+                    if self.file_info and self.file_info.get("reason") in ("identity","plate","layers","ambiguous"):
                         last={"reason":self.file_info["reason"]}
                     if self.file_info and self.file_info.get("grams"):
                         last={k:v for k,v in self.file_info.items() if k in ("plate","grams","layers","single","material")}

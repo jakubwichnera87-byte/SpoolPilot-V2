@@ -13,7 +13,7 @@ from printer_files import PrinterFiles, request, valid
 from test_slices import project
 
 
-def serve(listener,control,data,content,size,commands,reverse=None):
+def serve(listener,control,data,content,size,commands,reverse=None,duplicate=False):
     with listener.accept()[0] as raw:
         raw.settimeout(6)
         try:
@@ -43,6 +43,7 @@ def serve(listener,control,data,content,size,commands,reverse=None):
             response={"USER bblp":"331 Password","PASS test-code":"230 Logged in",
                       "PBSZ 0":"200 Buffer","PROT P":"200 Private","CWD /cache":"250 Ready",
                       "PASV":f"227 Entering Passive Mode (192,0,2,1,{port//256},{port%256})",
+                      "SIZE part.gcode.3mf":f"213 {size}" if duplicate else "550 Missing",
                       "TYPE I":"200 Binary","TYPE A":"200 ASCII","SIZE part.3mf":f"213 {size}"}
             sock.sendall((response[command]+"\r\n").encode())
 
@@ -93,6 +94,18 @@ class Transfer(TestCase):
         self.assertFalse(locate_job("part","/tmp/part.3mf",2))
         self.assertFalse(locate_job("part","Metadata/plate_2.gcode",1))
         self.assertFalse(locate_job("../part","",1))
+
+    def test_two_cache_entries_never_select_an_arbitrary_plate(self):
+        from printer_files import locate_job,inspect_job
+        with socket.create_server(("127.0.0.1",0)) as server, ThreadPoolExecutor(1) as pool:
+            server.settimeout(5)
+            commands=[]
+            job=pool.submit(serve,server,self.cert[0],self.cert[0],b"",400,commands,duplicate=True)
+            client=PrinterFiles("127.0.0.1","test-code",lan.printer_tls(self.root/"device.pem"),server.getsockname()[1])
+            self.addCleanup(client.close)
+            self.assertEqual(inspect_job(client,locate_job("part","Metadata/plate_2.gcode","2"),4),dict(reason="ambiguous"))
+            job.result()
+            self.assertFalse(any(c.startswith("RETR ") for c in commands))
 
     def test_wrong_archive_checksum(self):
         from printer_files import inspect_job

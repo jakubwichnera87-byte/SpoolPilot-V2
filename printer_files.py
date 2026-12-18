@@ -15,6 +15,10 @@ from slices import LIMIT, inspect_stream, plate_curve
 FOLDERS=("/", "/cache", "/model")
 
 
+class MultipleArchives(ValueError):
+    pass
+
+
 def valid(name):
     return (isinstance(name,str) and 0<len(name)<=255 and name.isprintable()
             and name==name.strip() and not name.startswith((".", "-"))
@@ -100,19 +104,21 @@ class PrinterFiles:
             self.clear()
             self.code=None
 
-    def remote(self,folder,name=None):
-        if folder not in FOLDERS or name is not None and not valid(name):
+    def remote(self,folder,name=None,alternatives=()):
+        if folder not in FOLDERS or name is not None and not valid(name) or not all(map(valid,alternatives)):
             raise ValueError("Sprawdź katalog i nazwę G-code lub 3MF.")
         with closing(Implicit(context=self.tls,timeout=12)) as ftp:
             ftp.open(self.host,self.port,self.code)
             ftp.cwd(folder)
-            if name is None:
+            def files():
                 listing=BytesIO()
                 ftp.voidcmd("TYPE A")
                 ftp.receive("NLST",listing,512*1024)
                 names={line.removeprefix(folder.rstrip("/")+"/").removeprefix("./")
                        for line in listing.getvalue().decode("utf-8").splitlines()}
-                return dict(files=sorted(filter(valid,names),key=str.casefold))
+                return sorted(filter(valid,names),key=str.casefold)
+            if name is None:
+                return dict(files=files())
             ftp.voidcmd("TYPE I")
             try:
                 size=ftp.size(name)
@@ -120,6 +126,30 @@ class PrinterFiles:
                 if str(error)[:3] not in ("500","502","504"):
                     raise
                 size=None
+            if alternatives:
+                # Some printers keep the previous slice under the other extension.
+                # Require one exact candidate. The explicit project_file path is exempt.
+                need_listing=size is None
+                for other in alternatives:
+                    if need_listing:
+                        break
+                    try:
+                        need_listing=ftp.size(other) is None
+                    except error_perm as error:
+                        if str(error).startswith("550"):
+                            continue
+                        if str(error)[:3] not in ("500","502","504"):
+                            raise
+                        need_listing=True
+                    if not need_listing:
+                        raise MultipleArchives
+                if need_listing:
+                    existing={n.casefold() for n in files()}
+                    if name.casefold() not in existing:
+                        raise error_perm("550 Missing archive")
+                    if any(n.casefold() in existing for n in alternatives):
+                        raise MultipleArchives
+                    ftp.voidcmd("TYPE I")
             if size is not None and not 0<size<=LIMIT:
                 raise ValueError("Pusty plik lub przekroczono 64 MiB.")
             self.clear()
@@ -187,14 +217,18 @@ def locate_job(name, file, plate):
     import re
     if not isinstance(file,str) or not isinstance(name,str):
         return ()
-    if type(plate) is not int or not 1<=plate<=9999:
-        plate=None
+    if isinstance(plate,str) and re.fullmatch("[1-9][0-9]{0,3}",plate):
+        plate=int(plate)
+    if plate is not None and (type(plate) is not int or not 1<=plate<=9999):
+        return ()
     part=re.fullmatch(r"(?:/?(?:data/)?Metadata/)?plate_([0-9]{1,4})\.gcode",file,re.I)
     if part:
-        if plate and plate!=int(part[1]):
+        if not int(part[1]) or plate and plate!=int(part[1]):
             return ()
         plate=int(part[1])
     elif file:
+        if file.startswith("/sdcard/"):
+            file=file.removeprefix("/sdcard")
         parent,_,leaf=file.rpartition("/")
         folder=(parent or "/") if "/" in file else "/cache"
         if folder not in FOLDERS or not valid(leaf):
@@ -202,6 +236,11 @@ def locate_job(name, file, plate):
         return ((folder,leaf,plate),)
     if not name or not name.strip() or len(name)>240 or name!=name.strip():
         return ()
+    # Only a project title is encoded. Never reinterpret an arbitrary file path.
+    if name.startswith(("/","\\")) or any(seg in (".","..") for seg in name.replace("\\","/").split("/")):
+        return ()
+    reserved='/\\:*?"<>|'
+    name="".join(format(ord(c),"02x") if c in reserved else c for c in name)
     names=(name,) if valid(name) else (name+".3mf",name+".gcode.3mf")
     return tuple(("/cache",leaf,plate) for leaf in names if valid(leaf))
 
@@ -247,7 +286,8 @@ def inspect_job(source,candidates,layers,digest=None):
     try:
         for folder,name,plate in candidates:
             try:
-                summary=probe.perform(dict(action="open",folder=folder,name=name))
+                other=tuple(leaf for directory,leaf,_ in candidates if directory==folder and leaf!=name)
+                summary=probe.remote(folder,name,other)
             except error_perm as exc:
                 if str(exc).startswith("550"):
                     continue
@@ -287,6 +327,8 @@ def inspect_job(source,candidates,layers,digest=None):
                 result["curve"]=curve
             return result
         return {"reason":"missing"}
+    except MultipleArchives:
+        return {"reason":"ambiguous"}
     except LoginDenied:
         return {"reason":"login"}
     except ssl.SSLCertVerificationError:

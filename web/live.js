@@ -41,6 +41,7 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,so
     const issue={reading:'Pobieram plan z drukarki…',plate:'Sprawdź numer płyty',layers:'Brak zgodnej liczby warstw',
       login:'Drukarka odrzuciła logowanie. Sprawdź kod LAN i połącz ponownie.',
       access:'Brak dostępu do pliku po zalogowaniu.',certificate:'Sprawdź certyfikat drukarki i połącz ponownie.',
+      ambiguous:'Dwa pliki pasują do tego zadania. Wybierz właściwy plik w planerze.',
       identity:'Suma kontrolna pliku różni się od zapowiedzi z Bambu Studio.',missing:'Brak pliku w drukarce',transfer:'Nie udało się pobrać planu',weight:'Brak masy w pliku'}
     line('p',plan.grams?'Plan całej płyty'+(plan.plate?' nr '+plan.plate:'')+' · '+plan.grams.toLocaleString('pl-PL',{minimumFractionDigits:2})+' g · FTPS':
       'FTPS · '+(issue[plan.reason]??'Brak planu'))
