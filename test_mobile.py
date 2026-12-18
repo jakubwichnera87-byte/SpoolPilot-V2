@@ -24,11 +24,40 @@ class MobileStore(TestCase):
         Recorder(self.path,"dev")(sample)
         Recorder(self.path,"dev")(dict(sample,layer_num=129,slots={"A2":dict(material="PETG HF",color="000000")}))
         Recorder(self.path,"dev")(dict(sample,layer_num=225,state="FINISH"))
-        printer=dict(values=dict(forecast=dict(slot="A2")),feedCheck=dict(material="PLA",color="000000"))
+        printer=dict(values=dict(forecast=dict(slot="A2",before=924,after=728.13)),feedCheck=dict(material="PLA",color="000000"))
         with closing(connect(self.path)) as db:
             self.assertFalse(compatible_feed(db,1,printer,b"test","sample"))
             printer["feedCheck"]["material"]="PETG"
             self.assertTrue(compatible_feed(db,1,printer,b"test","sample"))
+
+    def test_independent_plan_can_veto_stale_pc_estimate_after_reopening(self):
+        from contextlib import closing
+        from android.src.main.python.phone import compatible_feed
+        from capture import Recorder
+        from inventory import connect
+        printer=dict(values=dict(forecast=dict(slot="A2",before=924,after=728.13),total_layer_num=225,
+                                 platePlan=dict(plate=2)),feedCheck=dict(material="PLA"))
+        plan=dict(slot="A2",material="PLA",grams=195.87)
+        plate=dict(grams=195.87,layers=225,single=True,plate=2)
+        for key,(evidence,ok) in enumerate([
+            (dict(cloudPlan=plan),True),
+            (dict(cloudPlan=dict(plan,grams=67)),False),
+            (dict(cloudPlan=dict(plan,material="PETG")),False),
+            (dict(cloudPlan=dict(plan,slot="A3")),False),
+            (dict(cloudPlan=dict(plan,slotGrams={"A2":160,"A3":35.87})),False),
+            (dict(cloudPlan=dict(reason="conflict")),False),
+            (dict(platePlan=plate),True),
+            (dict(platePlan=dict(plate,plate=1)),False),
+            (dict(platePlan=dict(plate,grams=67)),False),
+            (dict(platePlan=dict(plate,single=False)),False),
+            (dict(total_layer_num=110),False),
+        ],1):
+            with self.subTest(evidence=evidence):
+                sample=dict(task=str(key),state="RUNNING",layer_num=1,total_layer_num=225,active="A2")
+                Recorder(self.path,"dev")(dict(sample,**evidence))
+                Recorder(self.path,"dev")(dict(task=str(key),state="FINISH"))
+                with closing(connect(self.path)) as db:
+                    self.assertEqual(compatible_feed(db,key,printer,b"test","sample"),ok)
 
     def test_ftps_approval_on_the_phone(self):
         from capture import Recorder

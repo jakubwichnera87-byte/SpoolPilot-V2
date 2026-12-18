@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS local_trays(
   run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
   slot TEXT NOT NULL, material TEXT, color TEXT, tag TEXT, conflict INTEGER NOT NULL,
   PRIMARY KEY(run_id,slot));
+-- Independent plan seen on the handset, used only to veto stale PC forecasts.
+CREATE TABLE IF NOT EXISTS local_cloud_checks(
+  run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+  mass INTEGER, slot TEXT, material TEXT, conflict INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS lan_approval(
   run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
   reel INTEGER NOT NULL, version INTEGER NOT NULL, mass INTEGER NOT NULL);
@@ -89,6 +93,18 @@ def resolve_mount(db,run_id,slot,report):
     return mounted["id"],None
 
 
+def merge_evidence(old,fields,invalid):
+    """Keep first known values, fill missing fields and latch any disagreement."""
+    if old:
+        if old["conflict"]:
+            return
+        invalid=invalid or any(a and b and a!=b for a,b in zip(old,fields))
+        fields=tuple(a or b for a,b in zip(old,fields))
+        if not invalid and fields==tuple(old)[:-1]:
+            return
+    return (*fields,invalid)
+
+
 def remember_tray(db,rid,slot,report):
     """Preserve evidence of a swap even if no local reel is assigned to this feeder."""
     tray=report.get("external") if slot=="EXT" else report.get("slots",{}).get(slot)
@@ -100,14 +116,29 @@ def remember_tray(db,rid,slot,report):
             (tray.get("color") or "").upper() or None,tray.get("digest"))
     old=db.execute("SELECT material,color,tag,conflict FROM local_trays WHERE run_id=? AND slot=?",
                    (rid,slot)).fetchone()
-    if old:
-        if old["conflict"]:
-            return
-        uncertain=uncertain or any(a and b and a!=b for a,b in zip(old,fields))
-        fields=tuple(a or b for a,b in zip(old,fields))
-        if not uncertain and fields==tuple(old)[:3]:
-            return
-    db.execute("INSERT OR REPLACE INTO local_trays VALUES(?,?,?,?,?,?)",(rid,slot,*fields,uncertain))
+    if update:=merge_evidence(old,fields,uncertain):
+        db.execute("INSERT OR REPLACE INTO local_trays VALUES(?,?,?,?,?,?)",(rid,slot,*update))
+
+
+def cloud_evidence(plan):
+    if not plan:
+        return
+    invalid=plan.get("reason") in ("ambiguous","conflict") or bool(plan.get("slotGrams"))
+    grams=plan.get("grams")
+    mass=round(grams*100) if type(grams) in (float,int) and 0<grams<=10000000 else None
+    if not mass and not invalid:
+        return
+    fields=mass,plan.get("slot"),polymer(plan["material"]) if plan.get("material") else None
+    return (*fields,invalid)
+
+
+def remember_cloud(db,rid,plan):
+    evidence=cloud_evidence(plan)
+    if not evidence:
+        return
+    old=db.execute("SELECT mass,slot,material,conflict FROM local_cloud_checks WHERE run_id=?",(rid,)).fetchone()
+    if update:=merge_evidence(old,evidence[:-1],evidence[-1]):
+        db.execute("INSERT OR REPLACE INTO local_cloud_checks VALUES(?,?,?,?,?)",(rid,*update))
 
 
 def keep_plan(db,rid,report,layers):
@@ -254,6 +285,7 @@ def observe(db,device,report):
                 if issue:
                     db.execute("INSERT INTO feed_issues VALUES(?,?)",(event,issue))
                 changed=True
+        remember_cloud(db,row['id'],report.get('cloudPlan'))
         changed=keep_plan(db,row['id'],report,layers or row['layers']) or changed
         values=(row["title"] or title,phase,max(layer,row["layer"]),layers or row["layers"],
                 max(percent,row["percent"]))

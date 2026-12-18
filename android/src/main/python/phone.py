@@ -97,6 +97,16 @@ def pending_view(state):
             yield dict(entry,outcome=state.get("outcomes",{}).get(key))
 
 
+def matching_plan(printer,cloud):
+    if not cloud:
+        return True
+    estimate=printer["values"]["forecast"]
+    planned=round(estimate["before"]*100)-round(estimate["after"]*100)
+    mass,source,plastic,conflict=cloud
+    return (not conflict and mass==planned and (not source or source==estimate["slot"])
+            and (not plastic or plastic==printer.get("feedCheck",{}).get("material")))
+
+
 def compatible_feed(db,rid,printer,key,digest):
     """Check all observed material and slot changes, including while the PC was off."""
     slot=printer["values"]["forecast"]["slot"]
@@ -105,12 +115,26 @@ def compatible_feed(db,rid,printer,key,digest):
     if len(events)!=1 or tuple(events[0])!=(slot,None) or db.execute("""SELECT 1 FROM run_plans WHERE run_id=? AND (skipped OR conflict)
                                       UNION ALL SELECT 1 FROM local_skips WHERE run_id=?""",(rid,rid)).fetchone():
         return False
+    check=printer.get("feedCheck",{})
+    estimate=printer["values"]["forecast"]
+    planned=round(estimate["before"]*100)-round(estimate["after"]*100)
+    pc_layers=printer["values"].get("total_layer_num")
+    local_layers=db.execute("SELECT layers FROM runs WHERE id=?",(rid,)).fetchone()[0]
+    if pc_layers and local_layers and pc_layers!=local_layers:
+        return False
+    archive=db.execute("SELECT mass,single_tool,plate FROM run_plans WHERE run_id=?",(rid,)).fetchone()
+    if archive:
+        plate=printer["values"].get("platePlan",{}).get("plate")
+        if not archive[1] or archive[0]!=planned or (plate and archive[2] and plate!=archive[2]):
+            return False
+    cloud=db.execute("SELECT mass,slot,material,conflict FROM local_cloud_checks WHERE run_id=?",(rid,)).fetchone()
+    if not matching_plan(printer,cloud):
+        return False
     row=db.execute("SELECT material,color,tag,conflict FROM local_trays WHERE run_id=? AND slot=?",
                    (rid,slot)).fetchone()
     if not row:
         return True
     material,color,tag,conflict=row
-    check=printer.get("feedCheck",{})
     if conflict or material and material!=check.get("material") or color and color!=check.get("color"):
         return False
     if tag and check.get("tag"):
@@ -219,14 +243,15 @@ def _matches(printer,key,expected):
             and hmac.compare_digest(printer["match"],hmac.new(key,expected.encode(),hashlib.sha256).hexdigest()))
 
 
-def saved_plan(directory,expected,slot):
+def saved_plan(directory,expected,slot,cloud=None):
     """Match the cached task locally, without reading pairing credentials into the UI."""
     path=Path(directory)/"phone-session"
     try:
         state=json.loads(path.read_bytes())
         key=LINK.fullmatch(state["session"])[4].encode()
         printer=state["printer"]
-        if not _matches(printer,key,expected):
+        from capture import cloud_evidence
+        if not _matches(printer,key,expected) or not matching_plan(printer,cloud_evidence(cloud)):
             return
         stamp=printer.get("receivedMs",state["receivedMs"])
         if not 0<=clock_ms()-stamp<=7*86400000:

@@ -64,6 +64,11 @@ class ReadOnly(TestCase):
                     client._background_lock.release()
                     self.assertEqual(json.loads(mobile.readings())["values"]["pairedPlan"],dict(slot="A2",after=728.13))
                     self.assertIsNone(client.saved_plan(root,identity("DEVICE123","11223344"),"A3"))
+                    monitor.source="cloud"
+                    monitor.cloud_plan=dict(slot="A2",grams=67,material="PLA")
+                    self.assertNotIn("pairedPlan",json.loads(mobile.readings())["values"])
+                    monitor.cloud_plan=None
+                    monitor.source="lan"
                 cached=json.loads((root/"phone-session").read_text())
                 self.assertEqual(cached["printer"]["values"]["forecast"]["after"],728.13)
                 self.assertEqual(cached["reels"],original["reels"])

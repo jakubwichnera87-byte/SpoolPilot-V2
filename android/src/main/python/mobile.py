@@ -147,7 +147,7 @@ def live_report(background=False):
             elif not sample["values"].get("omitted"):
                 if background:
                     phone.request_plan(folder,expected)
-                elif cached:=phone.saved_plan(folder,expected,values.get("active")):
+                elif cached:=phone.saved_plan(folder,expected,values.get("active"),sample["values"].get("cloudPlan")):
                     values["pairedPlan"]=cached
     return report
 

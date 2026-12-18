@@ -109,6 +109,7 @@ class Monitor:
         self.cloud_alt=None
         self.cloud_epoch=object()
         self.cloud_plan=None
+        self.final_cloud=None
         self.cloud_attempts=0
         self.cloud_after=0
 
@@ -386,15 +387,18 @@ class Monitor:
                     self.archive_hint=None
                 # FINISH may arrive immediately after a background FTPS read.
                 last=None
+                cloud=None
                 omitted=False
                 if state in ("FINISH","FAILED") and self.job and not changed:
                     omitted=self.skipped or skip
+                    cloud=self.cloud_plan if self.source=="cloud" else None
                     if self.file_info and self.file_info.get("reason") in ("identity","plate","layers","ambiguous"):
                         last={"reason":self.file_info["reason"]}
                     if self.file_info and self.file_info.get("grams"):
                         last={k:v for k,v in self.file_info.items() if k in ("plate","grams","layers","single","material")}
                 self.reset_file()
                 self.final_plan=last
+                self.final_cloud=cloud
                 self.skipped=omitted
             elif self.job:
                 for field in ("subtask_name","gcode_file","plate_idx"):
@@ -474,6 +478,8 @@ class Monitor:
             if private:
                 if self.skipped:
                     values["omitted"]=True
+                if self.final_cloud and values.get("state") in ("FINISH","FAILED"):
+                    values["cloudPlan"]=dict(self.final_cloud)
                 if self.final_plan and values.get("state") in ("FINISH","FAILED"):
                     values["platePlan"]=dict(self.final_plan)
                 elif "platePlan" in values and self.file_info:

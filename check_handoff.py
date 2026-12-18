@@ -25,7 +25,7 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
     handset=root/"inventory.sqlite"
     serial="A1TEST1"
     task=str(48201+index)
-    modes=("finish","failed","skip","switch","reconnect","finish","material","empty","rfid","color","other_tag","trusted_tag")
+    modes=("finish","failed","skip","switch","reconnect","finish","material","empty","rfid","color","other_tag","trusted_tag","mass","late_plan")
     mode=modes[index%len(modes)]
     real_start=monotonic()
     elapsed=0
@@ -79,6 +79,11 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
                 trays[tray].pop("tag_uid",None)
             else:
                 trays[tray]["tag_uid"]="10203040"
+        if mode=="mass" and layer==129:
+            monitor.cloud_plan=dict(slot="A2",grams=67,material="PLA")
+            seen_change=True
+        if mode=="late_plan" and state=="FINISH":
+            monitor.cloud_plan=dict(slot="A2",grams=195.87,material="PETG")
         assert monitor.update(dict(print=data))
         values=monitor.read(private=True)["values"]
         recorder(values)
@@ -198,7 +203,7 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
 
 if __name__=="__main__":
     args=ArgumentParser()
-    args.add_argument("--prints",type=int,default=12)
+    args.add_argument("--prints",type=int,default=14)
     args.add_argument("--seconds",type=float,default=0,help="duration per completed print, zero runs accelerated")
     args.add_argument("--virtual",action="store_true",help="advance the telemetry clock by up to 15s per sample without sleeping")
     args.add_argument("--trace",type=Path,help="create a new CSV with synthetic telemetry and phone estimates")
