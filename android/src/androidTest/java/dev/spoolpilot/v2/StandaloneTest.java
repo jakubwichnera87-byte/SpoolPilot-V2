@@ -51,7 +51,8 @@ public class StandaloneTest {
 
     @Test public void directPrinter() throws Exception {
         String cert=androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pem");
-        org.junit.Assume.assumeNotNull(cert);
+        String pc=androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("planLink");
+        org.junit.Assume.assumeNotNull(cert,pc);
         if(android.os.Build.VERSION.SDK_INT>=33) {
             android.app.Instrumentation inst=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
             inst.getUiAutomation().grantRuntimePermission(inst.getTargetContext().getPackageName(),
@@ -59,6 +60,13 @@ public class StandaloneTest {
         }
         try(ActivityScenario<MainActivity> app=ActivityScenario.launch(MainActivity.class)) {
             waitUntil(app,"!!document.querySelector('#printerForm')?.onsubmit && !!document.querySelector('#settings').onclick");
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#pairing').open=true");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
+            evaluate(app,"document.querySelector('#secret').value="+org.json.JSONObject.quote(pc)+
+                    ";document.querySelector('#join').click()");
+            waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('Blue Gray')");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('728,13 g')");
+            evaluate(app,"document.querySelector('#pairing').open=false");
             byte[] raw=android.util.Base64.decode(cert,android.util.Base64.DEFAULT);
             byte[] der=java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(
                 new java.io.ByteArrayInputStream(raw)).getEncoded();
@@ -109,14 +117,21 @@ public class StandaloneTest {
             android.app.NotificationManager alerts=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
                     .getTargetContext().getSystemService(android.app.NotificationManager.class);
             assertEquals("true",evaluate(app,"document.querySelector('#outcomes').checked"));
+            String expected=String.format(java.util.Locale.getDefault(),"Wydruk zakończony · A2 ok. %.2f g wg planu PC",728.13);
             boolean delivered=false;
             for(int i=0;i<80&&!delivered;i++) {
                 delivered=java.util.Arrays.stream(alerts.getActiveNotifications()).anyMatch(item ->
                     "printer_results".equals(item.getNotification().getChannelId()) &&
-                    "Wydruk zakończony".equals(item.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT)));
+                    expected.equals(item.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT)));
                 if(!delivered) Thread.sleep(200);
             }
-            assertTrue("Missing print result notification",delivered);
+            assertTrue("Missing print result notification with A2 estimate",delivered);
+            evaluate(app,"document.querySelector('#settings').click();document.querySelector('#pairing').open=true");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Telefon potwierdził koniec')");
+            waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('Po wydruku około 728,13 g')");
+            waitUntil(app,"document.querySelector('#remoteItems').innerText.includes('ostatni stan serwera 924 g')");
+            evaluate(app,"document.querySelector('#forget').click()");
+            waitUntil(app,"document.querySelector('#pairStatus').innerText.includes('Brak sparowanego')");
             evaluate(app,"document.querySelector('#outcomes').click();document.querySelector('#settings').click();document.querySelector('#stopLAN').click()");
             waitUntil(app,"!SpoolPilotMobile.monitoring()");
             waitUntil(app,"document.querySelector('#stopLAN').hidden && document.querySelector('#live').hidden");

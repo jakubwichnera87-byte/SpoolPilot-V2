@@ -109,6 +109,15 @@ if(mobile){
     for(const reel of data.reels){
       const row=document.createElement('div')
       row.textContent=['SP-'+reel.id,reel.material,reel.name,reel.grams+' g',reel.shelf,reel.slot].filter(Boolean).join(' · ')
+      const plan=data.printer?.values?.forecast
+      if(data.cached&&data.printer?.phoneResult==='finished'&&plan?.reel===reel.id&&Number.isFinite(plan.after)){
+        const amount=Math.abs(plan.after).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})
+        row.textContent=['SP-'+reel.id,reel.material,reel.name,plan.slot,reel.shelf].filter(Boolean).join(' · ')
+        const estimate=document.createElement('strong')
+        estimate.textContent=plan.after<0?'Planowany niedobór '+amount+' g':'Po wydruku około '+amount+' g'
+        row.append(document.createElement('br'),estimate,document.createElement('br'),
+          'Według planu PC · ostatni stan serwera '+reel.grams.toLocaleString('pl-PL')+' g')
+      }
       const pendingHere=queue.filter(x=>x.id===reel.id)
       const measurement=pendingHere.find(x=>x.gross!=null)
       const canAddText=!measurement||(reel.scaleToken&&measurement.scaleToken)

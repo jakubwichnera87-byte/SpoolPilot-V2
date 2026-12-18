@@ -27,8 +27,7 @@ def until(predicate):
         sleep(.005)
 
 
-def publish(peer,report,retained=False):
-    topic=b"device/TEST123/report"
+def publish(peer,report,retained=False,topic=b"device/TEST123/report"):
     body=len(topic).to_bytes(2,"big")+topic+json.dumps({"print":report}).encode()
     size=len(body)
     header=bytearray([49 if retained else 48])
