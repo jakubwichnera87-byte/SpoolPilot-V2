@@ -77,3 +77,9 @@ Uruchom `python check_handoff.py --virtual --trace frames.csv` w katalogu projek
 W pliku CSV kolumna `pc_online` pokazuje dostępność komputera. `paired_after_g` zawiera prognozę pozostałej masy po zakończeniu, gdy telefon ma wiarygodne przypisanie. Puste pole oznacza brak prognozy. W scenariuszu `material` jeden raport na warstwie 129 zawiera PETG. Od tej chwili prognoza ma pozostać pusta mimo późniejszych odczytów PLA. W wierszach chłodzenia `cooling` ma wartość 1. Końcowe powiadomienie jest sprawdzane oddzielnie po trzech komunikatach końcowych i przejściu do stanu bezczynności. Raporty CI są syntetyczne i nie zawierają danych konta ani identyfikatorów urządzeń.
 
 Test `python check_plate_session.py` sprawdza także pojedynczy komunikat o pominięciu obiektu tuż przed rozłączeniem. Po wznowieniu wcześniejsza zgoda na automatyczne odjęcie całej masy powinna być wycofana.
+
+### Dwie czarne szpule i odwrócona kolejność w Cloud
+
+Uruchom `python check_ams_lite.py` dla dwóch szybkich prób lub `python check_ams_lite.py --cycles 12 --interval 15.5` dla długiej serii. W tym osobnym przykładzie testowym A2 zawiera czarne PLA, A3 czarne PETG. Każda z 225 warstw jest zgłaszana dwukrotnie. Obserwator ponownie otwiera bazę na warstwach 4, 113 i 224. Wydruk zaczyna od A2, na warstwie 80 przechodzi na A3 i na warstwie 145 wraca do A2. Symulowane wskaźniki 0 i 100 z AMS Lite nie sterują gramaturą.
+
+Raport Cloud podaje najpierw A3. Test celowo zamienia ilości między materiałami i wymaga odrzucenia takiego zapisu. Następnie zatwierdza poprawne rozliczenie, próbuje je powtórzyć, odtwarza kopię w oddzielnej bazie i sprawdza obie masy oraz historię. W pierwszej próbie osobny plan wielomateriałowy dzieli 195,87 g na 150,15 g PLA i 45,72 g PETG. To inny scenariusz niż próba z całą płytą na A2.

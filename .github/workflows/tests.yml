@@ -33,6 +33,7 @@ jobs:
       - run: python check_inventory_roundtrip.py
       - run: python check_mixed_imports.py
       - run: python check_continuity.py
+      - run: python check_ams_lite.py
       - run: python -m pip install -r requirements-lan.txt
       - run: python check_pairing.py -v
         if: runner.os == 'Linux'
