@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from contextlib import closing
 from hashlib import md5
+import csv
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,14 +20,17 @@ from telemetry import Monitor
 from test_slices import project
 
 
-def simulate(root,index,seconds):
+def simulate(root,index,seconds,*,virtual=False,trace=None):
     workstation=root/"pc.sqlite"
     handset=root/"inventory.sqlite"
     serial="A1TEST1"
     task=str(48201+index)
     modes=("finish","failed","skip","switch","reconnect","finish","material","empty","rfid","color","other_tag","trusted_tag")
     mode=modes[index%len(modes)]
-    start=monotonic()
+    real_start=monotonic()
+    elapsed=0
+    now=(lambda:elapsed) if virtual else monotonic
+    start=now()
     with closing(connect(workstation)) as db:
         change(db,"add",dict(name="Blue Gray",material="PLA",slot="A2",price=60,tare=180,
                              grams=924,color="#334455"))
@@ -34,10 +38,10 @@ def simulate(root,index,seconds):
         if tagged:
             with db:
                 db.execute("INSERT INTO reel_tags VALUES(1,?)",(fingerprint("40506070"),))
-    desktop=Monitor()
+    desktop=Monitor(now)
     desktop.connection("waiting",serial)
     pc=Recorder(workstation,serial)
-    monitor=Monitor()
+    monitor=Monitor(now)
     monitor.source="cloud"
     monitor.connection("waiting",serial)
     recorder=Recorder(handset,serial)
@@ -46,16 +50,17 @@ def simulate(root,index,seconds):
     plate=project({"Metadata/plate_1.gcode":"; total layer number: 225\n; filament used [g] = 67",
                    "Metadata/plate_2.gcode":"; total layer number: 225\n; filament used [g] = 0,195.87\n; filament_type = PETG;PLA"})
     reports=0
+    seen_change=False
 
     def send(state,layer,percent,pc_on=False,**extra):
-        nonlocal reports
+        nonlocal reports,seen_change
         reports+=1
         tray=2 if mode=="switch" and layer>=129 else 1
         trays=[dict(id=str(i)) for i in range(4)]
         trays[tray].update(tray_type="PLA",tray_color="334455FF",remain=100)
         if tagged:
-            trays[tray]["tag_uid"]="10203040" if mode=="rfid" and layer==129 else "40506070"
-        if layer==129:
+            trays[tray]["tag_uid"]="10203040" if mode=="rfid" and layer==129 and not seen_change else "40506070"
+        if layer==129 and not seen_change:
             if mode=="material":
                 trays[tray]["tray_type"]="PETG"
             if mode=="empty":
@@ -82,14 +87,35 @@ def simulate(root,index,seconds):
         if state=="RUNNING":
             assert values["layer_num"]==layer
             assert values["active"]==("A3" if tray==2 else "A2")
+        if layer==129 and mode in ("rfid","empty","color","material","switch","other_tag"):
+            seen_change=True
+        if extra.get("s_obj"):
+            seen_change=True
+        shown=None
+        if state in ("RUNNING","PAUSE"):
+            assert not alerts.pending[0]
+            if reports>2 and (virtual or trace):
+                shown=json.loads(mobile.readings())["values"].get("pairedPlan")
+                if seen_change:
+                    assert not shown,(mode,reports,layer,shown)
+                else:
+                    assert shown==dict(slot="A2",after=728.13),(mode,reports,layer,shown)
+        if trace:
+            trace.writerow((index+1,mode,reports,round(now()-start,3),int(pc_on),layer,percent,state,
+                            values.get("active"),trays[tray].get("tray_type"),int(seen_change),
+                            int(bool(values.get("cooling"))),shown["after"] if shown else ""))
         return values
 
     def tick(layer,percent,deadline,**info):
+        nonlocal elapsed
         while seconds:
-            gap=deadline-monotonic()
+            gap=deadline-now()
             if gap<=0:
                 return
-            sleep(min(15,gap))
+            if virtual:
+                elapsed=min(deadline,elapsed+15)
+            else:
+                sleep(min(15,gap))
             send("RUNNING",layer,percent,**info)
 
     with patch.object(mobile,"_monitor",monitor),patch.object(mobile,"_recorder",recorder),patch.object(mobile,"_outcomes",alerts):
@@ -167,20 +193,35 @@ def simulate(root,index,seconds):
                     assert ledger["reels"][0]["grams"]==924
                 else:
                     assert ledger["runs"][0]["phase"]==phase
-        print(f"{mode}: {result}, {reports} reports, one notification, no duplicated debit, {monotonic()-start:.1f}s",flush=True)
+        print(f"{mode}: {result}, {reports} reports, one notification, no duplicated debit, {now()-start:.1f}s scenario in {monotonic()-real_start:.1f}s",flush=True)
 
 
 if __name__=="__main__":
     args=ArgumentParser()
     args.add_argument("--prints",type=int,default=12)
     args.add_argument("--seconds",type=float,default=0,help="duration per completed print, zero runs accelerated")
+    args.add_argument("--virtual",action="store_true",help="advance the telemetry clock by up to 15s per sample without sleeping")
+    args.add_argument("--trace",type=Path,help="create a new CSV with synthetic telemetry and phone estimates")
     settings=args.parse_args()
+    if settings.virtual and not settings.seconds:
+        settings.seconds=9300
     if not 1<=settings.prints<=72 or not 0<=settings.seconds<=14400:
         args.error("Check number of prints and duration")
     Transfer.setUpClass()
+    output=None
     try:
+        writer=None
+        if settings.trace:
+            output=settings.trace.open("x",encoding="utf-8",newline="")
+            writer=csv.writer(output)
+            writer.writerow(("print","scenario","frame","time_s","pc_online","layer","percent","state","slot",
+                             "material","review","cooling","paired_after_g"))
         for index in range(settings.prints):
             with TemporaryDirectory() as folder:
-                simulate(Path(folder),index,settings.seconds)
+                simulate(Path(folder),index,settings.seconds,virtual=settings.virtual,trace=writer)
+                if output:
+                    output.flush()
     finally:
+        if output:
+            output.close()
         Transfer.doClassCleanups()

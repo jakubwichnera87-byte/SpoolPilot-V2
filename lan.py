@@ -149,7 +149,7 @@ def start(monitor, host, serial, code, cert, port=8883, on_report=None, files=No
                 return
             if monitor.update(envelope):
                 if on_report:
-                    on_report(monitor.read(private=True)["values"])
+                    on_report(monitor.read(private=True,capture=True)["values"])
                 if files:
                     monitor.track_file(files)
         except (ValueError,RecursionError):

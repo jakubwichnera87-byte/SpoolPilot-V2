@@ -224,6 +224,19 @@ class Reports(TestCase):
             self.assertEqual(read.call_count,2)
             self.assertNotIn("platePlan",self.send(gcode_state="FINISH"))
 
+    def test_isolated_skip_delta_does_not_extend_life_of_metrics(self):
+        self.send(gcode_state="PAUSE",subtask_id="182",layer_num=12)
+        self.now=19
+        self.assertTrue(self.monitor.update(dict(print=dict(skipped_objects=[3],subtask_id="182"))))
+        snapshot=self.monitor.read(private=True,capture=True)
+        self.assertEqual(snapshot["age"],19)
+        self.assertTrue(snapshot["values"]["omitted"])
+        self.now=32
+        self.assertEqual(self.monitor.read(private=True,capture=True)["values"],dict(task="182",omitted=True))
+        self.assertEqual(self.monitor.read(private=True)["values"],{})
+        self.send(gcode_state="RUNNING",subtask_id="183")
+        self.assertNotIn("omitted",self.monitor.read(private=True,capture=True)["values"])
+
     def test_curve_stays_private_and_skip_disables_estimate(self):
         self.send(gcode_state="RUNNING",subtask_id="77",total_layer_num=2)
         self.monitor.file_key=("77",(),2)

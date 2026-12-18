@@ -305,8 +305,12 @@ class Monitor:
                 if value is not None:
                     patch[key] = value
             skip=bool(data.get("s_obj") or data.get("skipped_objects"))
-            if not patch and self.job and skip:
+            if (not patch and skip and self.job and self.phase in ("RUNNING","PAUSE")
+                    and str(data.get("subtask_id",self.job)).strip()==self.job):
+                # A skip delta can be the last packet before a disconnect.
+                # Persist it without extending the lifetime of any sensor.
                 self.skipped=True
+                return True
             # A second ID is only a hint for reading a plan. Never start a second
             # inventory event when an older printer sends both IDs for one job.
             if not patch and "subtask_id" not in data:
@@ -429,7 +433,7 @@ class Monitor:
             return {k:v for k,(v,t) in self.values.items()
                     if k in ("state","mc_percent","active") and now-t<30}
 
-    def read(self, private=False, *, projection=None):
+    def read(self, private=False, *, projection=None,capture=False):
         with self.lock:
             now = self.clock()
             age = None if self.last is None else int(now-self.last)
@@ -501,5 +505,10 @@ class Monitor:
             unknown = bool(self.open_devices - {self.device}) or (
                 self.device in self.open_devices and (state!="receiving" or "state" not in values))
             eta=self.eta if state=="receiving" and "mc_remaining_time" in values else None
+            if state!="receiving":
+                values={}
+            if (private and capture and self.job and self.skipped and self.phase in ("RUNNING","PAUSE")
+                    and "state" not in values):
+                values=dict(task=self.job,omitted=True)
             return dict(status=state,source=self.source,age=age,time=self.stamp,etaMs=eta,unconfirmedPrint=unknown,
-                        values=values if state=="receiving" else {})
+                        values=values)

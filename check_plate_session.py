@@ -79,7 +79,11 @@ def exercise(path,cycles,interval):
                     plan=transfer(view,payload)
                     assert plan==dict(grams=amount/100,plate=2,layers=30)
                 if mode==1 and layer==21:
-                    emit("RUNNING",layer,s_obj=[1])
+                    assert view.update({"print":{"command":"push_status","s_obj":[1]}})
+                    record(view.read(private=True,capture=True)["values"])
+                    assert not record.error
+                    view.connection("offline")
+                    view,record=session()
                 if mode==2 and layer==20:
                     other=project({"Metadata/plate_2.gcode":plate.replace(f"{amount/100:.2f}","24.07")})
                     assert transfer(view,other)["grams"]==24.07

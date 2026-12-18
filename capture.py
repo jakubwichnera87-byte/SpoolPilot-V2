@@ -308,6 +308,24 @@ class Recorder:
 
     def __call__(self,report):
         phase=report.get("state")
+        if phase is None and report.get("omitted") and report.get("task"):
+            # An isolated event must not reopen a print or clear the restore guard.
+            from inventory import connect
+            try:
+                with closing(connect(self.path)) as db, db:
+                    db.execute("BEGIN IMMEDIATE")
+                    run=db.execute("""SELECT id FROM runs WHERE identity=? AND phase IN ('RUNNING','PAUSE')
+                                 AND finished IS NULL AND job_id IS NULL""",
+                                   (identity(self.device,report["task"]),)).fetchone()
+                    if run:
+                        key=run["id"]
+                        if db.execute("INSERT OR IGNORE INTO local_skips VALUES(?)",(key,)).rowcount:
+                            db.execute("UPDATE run_plans SET skipped=1 WHERE run_id=?",(key,))
+                            db.execute("DELETE FROM lan_approval WHERE run_id=?",(key,))
+                            db.execute("UPDATE runs SET revision=revision+1 WHERE id=?",(key,))
+            except (sqlite3.Error,ValueError):
+                self.error=True
+            return
         if phase not in ACTIVE+FINAL+("PREPARE","IDLE"):
             return
         opened=phase in ACTIVE+("PREPARE",)

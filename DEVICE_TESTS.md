@@ -69,3 +69,11 @@ W `python check_pairing.py` lokalny serwer TLS przekazuje prognozę A2 wyłączn
 ### Cały cykl z wyłączeniem komputera
 
 `python check_handoff.py` wykonuje dwanaście przyspieszonych prób. PC odczytuje przez lokalny serwer FTPS drugą płytę z pliku 3MF. Pierwsza waży 67 g, a druga 195,87 g. Telefon jest sparowany przed pojawieniem się planu. Usługa monitorowania pobiera prognozę przez TLS. Przy warstwie 4 z 225 i postępie 23% serwer PC zostaje wyłączony. Dalsze raporty testowe trafiają tylko do modułu telefonu. Scenariusze obejmują zakończenie, przerwanie, pominięcie obiektu, zmianę A2 na A3, utratę połączenia i ponowne zakończenie. Kolejne próby sprawdzają krótkotrwałą zmianę PLA na PETG w tym samym slocie, pustą pozycję A2, wymianę RFID, zmianę koloru i pierwsze odczyty zgodnego lub obcego RFID. Puste pozycje są raportowane samym indeksem. W każdej próbie sprawdzana jest liczba powiadomień i brak nieautoryzowanych rozliczeń. Parametr `--seconds 9300` rozkłada jeden kompletny druk na 2 h 35 min, z raportami co najwyżej co 15 sekund. Jest to syntetyczna oś czasu.
+
+### Sprawdzanie kolejnych raportów AMS Lite
+
+Uruchom `python check_handoff.py --virtual --trace frames.csv` w katalogu projektu. Wybierz nową nazwę pliku przy kolejnej próbie. Test wykorzystuje wirtualny zegar monitora i przekazuje stan co 15 sekund lub częściej przy zmianach warstwy. Sieć testowa TLS, FTPS i lokalne bazy nadal działają w czasie rzeczywistym. Parametr `--seconds 9300` bez opcji `--virtual` pozwala sprawdzić przebieg w naturalnym tempie.
+
+W pliku CSV kolumna `pc_online` pokazuje dostępność komputera. `paired_after_g` zawiera prognozę pozostałej masy po zakończeniu, gdy telefon ma wiarygodne przypisanie. Puste pole oznacza brak prognozy. W scenariuszu `material` jeden raport na warstwie 129 zawiera PETG. Od tej chwili prognoza ma pozostać pusta mimo późniejszych odczytów PLA. W wierszach chłodzenia `cooling` ma wartość 1. Końcowe powiadomienie jest sprawdzane oddzielnie po trzech komunikatach końcowych i przejściu do stanu bezczynności. Raporty CI są syntetyczne i nie zawierają danych konta ani identyfikatorów urządzeń.
+
+Test `python check_plate_session.py` sprawdza także pojedynczy komunikat o pominięciu obiektu tuż przed rozłączeniem. Po wznowieniu wcześniejsza zgoda na automatyczne odjęcie całej masy powinna być wycofana.

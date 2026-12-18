@@ -84,6 +84,26 @@ class Resumption(TestCase):
                 self.assertNotIn("approved",pending(self.db)[0])
                 self.assertFalse(snapshot(self.db)["jobs"])
 
+    def test_skip_only_delta_survives_reconnect_without_refreshing_the_readings(self):
+        self.approve()
+        now=0
+        monitor=Monitor(lambda:now)
+        monitor.connection("waiting","private-serial")
+        task=self.msg["task"]
+        monitor.update(dict(print=dict(subtask_id=task,gcode_state="RUNNING",layer_num=1,total_layer_num=10)))
+        now=45
+        self.assertTrue(monitor.update(dict(print=dict(command="push_status",s_obj=[2]))))
+        self.assertEqual(monitor.read()["status"],"stale")
+        self.assertEqual(monitor.read()["age"],45)
+        self.assertEqual(monitor.read()["values"],{})
+        self.recorder(monitor.read(private=True,capture=True)["values"])
+        self.recorder=Recorder(self.path,"private-serial")
+        self.send(state="FINISH",layer_num=10)
+        self.assertFalse(snapshot(self.db)["jobs"])
+        run,=pending(self.db)
+        self.assertTrue(run["platePlan"]["skipped"])
+        self.assertNotIn("approved",run)
+
     def test_measurement_during_print_invalidates_choice(self):
         self.approve()
         change(self.db,"weigh",dict(id=1,version=1,gross=987))
