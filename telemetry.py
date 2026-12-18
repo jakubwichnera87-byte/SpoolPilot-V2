@@ -475,6 +475,17 @@ class Monitor:
                     proposal=dict(values["platePlan"],slot=values.get("active"),material=self.file_info.get("material"))
                 if proposal and proposal.get("grams") and not self.skipped:
                     projection.update(task=self.job,device=self.device,plan=proposal,readings=dict(values))
+                elif (not self.skipped and values.get("active") and values.get("total_layer_num")
+                      and not (proposal or {}).get("grams")):
+                    existing=values.get("cloudPlan") or values.get("platePlan") or {}
+                    if not existing.get("grams") and existing.get("reason") in (
+                            None,"login","access","missing","transfer","unavailable","weight"):
+                        from printer_files import locate_job
+                        labels=self.file_labels
+                        paths=locate_job("plate",labels.get("gcode_file",""),labels.get("plate_idx"))
+                        if paths:
+                            fallback=dict(studio=True,slot=values["active"],plate=paths[0][2])
+                            projection.update(task=self.job,device=self.device,plan=fallback,readings=dict(values))
             if private:
                 if self.skipped:
                     values["omitted"]=True

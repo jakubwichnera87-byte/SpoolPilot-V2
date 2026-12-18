@@ -65,6 +65,7 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,so
   }
   if(v.pairedPlan){
     const paired=v.pairedPlan
+    if(paired.studio) line('p','Bambu Studio · lokalny plan '+mass(paired.planned))
     line('p','Plan z serwera zapisany na telefonie · '+paired.slot+
       (paired.after>=0?' · po wydruku około '+mass(paired.after):' · niedobór '+mass(-paired.after)))
   }
@@ -74,6 +75,7 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,so
       verify:'Sprawdź przypisanie szpuli, zmiany podajników i ważenia.'}
     if(f.reason) line('b',warnings[f.reason])
     else{
+      if(f.studio) line('p','Bambu Studio · lokalny plan '+mass(f.planned)+' · sprawdź przypisanie przed rozliczeniem.')
       line('b',(f.cached?'Według planu z serwera · ':'')+f.slot+' · SP-'+f.reel+(f.cached?' · przed drukiem ':' · w magazynie ')+mass(f.before)+
         (f.after<0?' · zabraknie około '+mass(-f.after):' · po wydruku około '+mass(f.after)))
       if(f.after>=0&&f.after<=5) line('p','Zapas do 5 g. Sprawdź szpulę.')

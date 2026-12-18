@@ -1195,5 +1195,27 @@ G1 E400"""
         state=server.snapshot(db)
         assert not state["runs"] and len(state["jobs"])==1
         assert {r["slot"]:r["grams"] for r in state["reels"]}=={"A2":470,"A3":485}
+    server.DB=tmp+'/studio-fallback.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        server.change(db,"add",dict(name="Blue Gray",slot="A2",grams=924,tare=180,price=60,
+                                     color="#334455",material="PLA"))
+    gcode.write_text("; total layer number: 225\n; filament used [g] = 0,195.87\n; filament_type = PETG;PLA\n")
+    submit(server.DB,gcode)
+    server.recorder=Recorder(server.DB,"A1MINI")
+    server.monitor=server.Monitor()
+    server.monitor.connection("waiting","A1MINI")
+    server.monitor.update({"print":dict(gcode_state="RUNNING",subtask_id="234",subtask_name="Input",
+                       layer_num=1,total_layer_num=225,ams=dict(tray_now=1,ams=[dict(id=0,
+                       tray=[dict(id=0),dict(id=1,tray_type="PLA",tray_color="334455FF")])]))})
+    server.monitor.file_key=("234",(),225)
+    server.monitor.file_info=dict(reason="login")
+    server.recorder(server.monitor.read(private=True)["values"])
+    p.reload()
+    p.click("#stock")
+    p.locator("#readings").filter(has_text="Drukarka odrzuciła logowanie").wait_for()
+    p.locator("#readings").filter(has_text="Bambu Studio · lokalny plan 195,87 g").wait_for()
+    p.locator("#readings").filter(has_text="po wydruku około 728,13 g").wait_for()
+    server.monitor.connection("disabled")
+    server.recorder=None
     assert not errors,errors
     browser.close()

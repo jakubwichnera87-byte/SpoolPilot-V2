@@ -266,7 +266,10 @@ def saved_plan(directory,expected,slot,cloud=None):
                     run=db.execute("SELECT id,finished FROM runs WHERE identity=?",(expected,)).fetchone()
                     if run and (run[1] or not compatible_feed(db,run[0],printer,key,printer["match"])):
                         return
-            return dict(slot=slot,after=estimate["after"])
+            summary=dict(slot=slot,after=estimate["after"])
+            if estimate.get("studio"):
+                summary.update(studio=True,planned=estimate["planned"])
+            return summary
     except (*NETWORK_ERRORS,sqlite3.Error):
         return
 

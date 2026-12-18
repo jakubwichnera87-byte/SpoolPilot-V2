@@ -312,13 +312,16 @@ class Recorder:
         """Read-only, local display. Never infer the loaded reel from matching colors."""
         from inventory import connect
         slot=plan.get("slot")
-        if not slot or not plan.get("material") or self.error or device!=bytes.fromhex(self.fingerprint):
+        from_studio=plan.get("studio") is True
+        if not slot or not (from_studio or plan.get("material")) or self.error or device!=bytes.fromhex(self.fingerprint):
             return
         if slot!=readings.get("active"):
             return dict(reason="slot")
         with closing(connect(self.path)) as db:
             db.execute("BEGIN")
-            row=db.execute("""SELECT u.id,e.reel_id,r.grams,r.material,r.color,t.digest FROM runs u
+            if from_studio and not db.execute("SELECT 1 FROM studio_inbox LIMIT 1").fetchone():
+                return
+            row=db.execute("""SELECT u.id,e.reel_id,e.layer,r.grams,r.material,r.color,t.digest FROM runs u
                 JOIN feed_events e ON e.run_id=u.id JOIN reels r ON r.id=e.reel_id AND r.slot=e.slot
                 LEFT JOIN reel_tags t ON t.reel_id=r.id
                 WHERE u.identity=? AND e.slot=? AND u.job_id IS NULL AND u.finished IS NULL
@@ -330,13 +333,28 @@ class Recorder:
                 AND (SELECT count(*) FROM feed_events WHERE run_id=u.id)=1""",
                 (identity(self.device,task),slot)).fetchone()
             if not row or resolve_mount(db,row["id"],slot,readings)!=(row["reel_id"],None):
-                return dict(reason="verify")
-            if polymer(plan["material"])!=polymer(row["material"]):
+                return None if from_studio else dict(reason="verify")
+            if from_studio:
+                import studio
+                seen=db.execute("SELECT material,conflict FROM local_trays WHERE run_id=? AND slot=?",
+                                (row["id"],slot)).fetchone()
+                if (row["layer"]!=1 or not seen or seen["conflict"]
+                        or seen["material"]!=polymer(row["material"])):
+                    return
+                grams=studio.estimate(db,row["id"],row["material"],readings["total_layer_num"],plan["plate"])
+                if not grams:
+                    return
+            else:
+                grams=plan["grams"]
+            if not from_studio and polymer(plan["material"])!=polymer(row["material"]):
                 return dict(reason="material")
             if binding is not None:
                 binding.update(material=polymer(row["material"]),color=row["color"].lstrip("#").upper(),tag=row["digest"])
-            after=round(row["grams"]*100)-round(plan["grams"]*100)
-            return dict(slot=slot,reel=row["reel_id"],before=row["grams"],after=after/100)
+            after=round(row["grams"]*100)-round(grams*100)
+            forecast=dict(slot=slot,reel=row["reel_id"],before=row["grams"],after=after/100)
+            if from_studio:
+                forecast.update(studio=True,planned=grams)
+            return forecast
 
     def __call__(self,report):
         phase=report.get("state")

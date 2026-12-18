@@ -30,6 +30,61 @@ class Slicer(TestCase):
         observe(self.db,"test",dict(data,**kw))
         return pending(self.db)[0].get("proposal")
 
+    def display(self,source="lan",reason="login",plate=2,tray="PLA",layer=1):
+        from capture import Recorder
+        from lan import local_readings
+        from telemetry import Monitor
+        monitor=Monitor()
+        monitor.source=source
+        monitor.connection("waiting","TEST")
+        monitor.update({"print":dict(gcode_state="RUNNING",subtask_name="Part Name",subtask_id="123",
+                        gcode_file=f"Metadata/plate_{plate}.gcode",total_layer_num=5,layer_num=layer,
+                        ams=dict(tray_now=1,ams=[dict(id="0",tray=[dict(id="1",tray_type=tray)])]))})
+        if source=="lan":
+            monitor.file_key=("123",(),5)
+            monitor.file_info=dict(reason=reason)
+        else:
+            monitor.cloud_plan=dict(reason=reason)
+        record=Recorder(self.path,"TEST")
+        record(monitor.read(private=True)["values"])
+        return local_readings(monitor,record)["values"]
+
+    def test_local_slice_is_display_only_after_printer_login_denial(self):
+        payload=self.data+b"; filament_type = PLA\n"
+        self.file.write_bytes(project({"Metadata/plate_1.gcode":self.data,"Metadata/plate_2.gcode":payload}))
+        submit(self.path,self.file,plate=2)
+        values=self.display()
+        self.assertEqual(values["forecast"],dict(slot="A2",reel=1,before=570,after=536.59,studio=True,planned=33.41))
+        self.assertEqual(values["platePlan"],dict(reason="login"))
+        self.assertNotIn("forecast",self.display(plate=1))
+        self.assertNotIn("forecast",self.display(reason="identity"))
+        self.assertTrue(self.display(source="cloud",reason="missing")["forecast"]["studio"])
+        self.assertNotIn("forecast",self.display(source="cloud",reason="conflict"))
+        self.assertNotIn("forecast",self.display(source="cloud",reason="missing"))
+        self.assertNotIn("forecast",self.display(tray="PETG"))
+        observe(self.db,"TEST",dict(task="123",state="FINISH",layer_num=5))
+        self.assertFalse(snapshot(self.db)["jobs"])
+        self.assertEqual(snapshot(self.db)["reels"][0]["grams"],570)
+
+    def test_unknown_or_wrong_profile_cannot_trigger_background_fallback(self):
+        submit(self.path,self.file)
+        self.assertNotIn("forecast",self.display())
+        with self.db:
+            self.db.execute("DELETE FROM studio_inbox")
+        self.file.write_bytes(self.data+b"; filament_type = PETG\n")
+        submit(self.path,self.file)
+        self.assertNotIn("forecast",self.display())
+        self.assertNotIn("proposal",pending(self.db)[0])
+        self.assertNotIn("studio_materials",export(self.db))
+
+    def test_repeated_and_partial_jobs_have_no_forecast(self):
+        self.file.write_bytes(self.data+b"; filament_type = PLA\n")
+        submit(self.path,self.file)
+        self.assertNotIn("forecast",self.display(layer=2))
+        self.report(task="124")
+        self.assertNotIn("forecast",self.display())
+        self.assertFalse(any("proposal" in run for run in pending(self.db)))
+
     def test_command_reads_without_mutating_source_or_exposing_names(self):
         env=dict(os.environ,SPOOL_DB=str(self.path),SLIC3R_PP_OUTPUT_NAME="C:\\Path\\Secret.gcode.3mf")
         summary=subprocess.check_output([sys.executable,"server.py",self.file],env=env,timeout=10)

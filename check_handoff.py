@@ -25,7 +25,7 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
     handset=root/"inventory.sqlite"
     serial="A1TEST1"
     task=str(48201+index)
-    modes=("finish","failed","skip","switch","reconnect","finish","material","empty","rfid","color","other_tag","trusted_tag","mass","late_plan")
+    modes=("finish","failed","skip","switch","reconnect","finish","material","empty","rfid","color","other_tag","trusted_tag","mass","late_plan","studio")
     mode=modes[index%len(modes)]
     real_start=monotonic()
     elapsed=0
@@ -51,6 +51,14 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
                    "Metadata/plate_2.gcode":"; total layer number: 225\n; filament used [g] = 0,195.87\n; filament_type = PETG;PLA"})
     reports=0
     seen_change=False
+
+    expected=dict(slot="A2",after=728.13)
+    if mode=="studio":
+        from studio import submit
+        local_file=root/"Visible print title.3mf"
+        local_file.write_bytes(plate)
+        submit(workstation,local_file,plate=2)
+        expected.update(studio=True,planned=195.87)
 
     def send(state,layer,percent,pc_on=False,**extra):
         nonlocal reports,seen_change
@@ -104,7 +112,7 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
                 if seen_change:
                     assert not shown,(mode,reports,layer,shown)
                 else:
-                    assert shown==dict(slot="A2",after=728.13),(mode,reports,layer,shown)
+                    assert shown==expected,(mode,reports,layer,shown)
         if trace:
             trace.writerow((index+1,mode,reports,round(now()-start,3),int(pc_on),layer,percent,state,
                             values.get("active"),trays[tray].get("tray_type"),int(seen_change),
@@ -134,12 +142,16 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
                 assert desktop.announce(dict(command="project_file",subtask_id=task,plate_idx=2,
                                              url="file:///sdcard/cache/part.3mf",md5=md5(plate,usedforsecurity=False).hexdigest()))
                 send("RUNNING",1,4,True)
-                assert transfer(desktop,plate)["grams"]==195.87
+                if mode=="studio":
+                    desktop.file_key=(task,(),225)
+                    desktop.file_info=dict(reason="login")
+                else:
+                    assert transfer(desktop,plate)["grams"]==195.87
                 send("RUNNING",1,4,True)
                 mobile.widget()
                 assert phone._background_lock.acquire(timeout=8)
                 phone._background_lock.release()
-                assert json.loads(mobile.readings())["values"]["pairedPlan"]==dict(slot="A2",after=728.13)
+                assert json.loads(mobile.readings())["values"]["pairedPlan"]==expected
                 session=(root/"phone-session").read_text()
                 assert all(secret not in session for secret in (serial,"40506070",fingerprint("40506070")))
                 for layer,pct in enumerate((4,10,16,23),1):
@@ -185,7 +197,7 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
         assert offline["cached"] and offline["reels"][0]["grams"]==924
         result=offline["printer"]["phoneResult"]
         assert "feedCheck" not in offline["printer"]
-        if mode in ("finish","reconnect","trusted_tag"):
+        if mode in ("finish","reconnect","trusted_tag","studio"):
             assert result=="finished" and notice["forecast"]["after"]==728.13
         else:
             assert result==("failed" if mode=="failed" else "review")
@@ -203,7 +215,7 @@ def simulate(root,index,seconds,*,virtual=False,trace=None):
 
 if __name__=="__main__":
     args=ArgumentParser()
-    args.add_argument("--prints",type=int,default=14)
+    args.add_argument("--prints",type=int,default=15)
     args.add_argument("--seconds",type=float,default=0,help="duration per completed print, zero runs accelerated")
     args.add_argument("--virtual",action="store_true",help="advance the telemetry clock by up to 15s per sample without sleeping")
     args.add_argument("--trace",type=Path,help="create a new CSV with synthetic telemetry and phone estimates")

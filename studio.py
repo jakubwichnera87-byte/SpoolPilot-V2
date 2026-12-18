@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from slices import inspect_stream
+from feeders import polymer
 
 
 SCHEMA="""
@@ -14,6 +15,10 @@ CREATE TABLE IF NOT EXISTS studio_inbox(
   mass INTEGER NOT NULL, plate INTEGER NOT NULL, queued INTEGER NOT NULL,
   PRIMARY KEY(name_hash,content_hash,plate));
 CREATE INDEX IF NOT EXISTS studio_recent ON studio_inbox(queued);
+CREATE TABLE IF NOT EXISTS studio_materials(
+  name_hash TEXT NOT NULL, content_hash TEXT NOT NULL, plate INTEGER NOT NULL,
+  profile TEXT NOT NULL, PRIMARY KEY(name_hash,content_hash,plate),
+  FOREIGN KEY(name_hash,content_hash,plate) REFERENCES studio_inbox ON DELETE CASCADE);
 """
 
 
@@ -24,6 +29,10 @@ def key(title):
     if not stem or len(stem)>=80 or re.fullmatch(r'(?i)(?:plate_?\d+|temp|untitled|output|print)',stem):
         return None
     return sha256(unicodedata.normalize("NFC",stem).casefold().encode()).hexdigest()
+
+
+def profile(material):
+    return sha256(polymer(material).encode()).hexdigest()
 
 
 def submit(database,path,output=None,plate=None):
@@ -46,17 +55,23 @@ def submit(database,path,output=None,plate=None):
         raise ValueError("Brak wiarygodnej masy, liczby warstw lub numeru płyty.")
     if sum(g>0 for g in summary["tools"])!=1 or summary["count"]:
         raise ValueError("Wczytaj plik w planerze i sprawdź podział na narzędzia.")
+    tool=next(i for i,g in enumerate(summary["tools"]) if g>0)
+    names=summary.get("materials",[])
+    material=names[tool] if tool<len(names) else None
     with closing(connect(database)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM studio_inbox WHERE queued<CAST(strftime('%s','now') AS INTEGER)-21600 OR queued>CAST(strftime('%s','now') AS INTEGER)")
         db.execute("""INSERT OR REPLACE INTO studio_inbox VALUES(?,?,?,?,?,CAST(strftime('%s','now') AS INTEGER))""",
                    (name,summary["digest"],layers,round(grams*100),plate))
+        if material:
+            db.execute("INSERT OR REPLACE INTO studio_materials VALUES(?,?,?,?)",
+                       (name,summary["digest"],plate,profile(material)))
         db.execute("""DELETE FROM studio_inbox WHERE rowid IN
             (SELECT rowid FROM studio_inbox ORDER BY queued DESC,rowid DESC LIMIT -1 OFFSET 128)""")
     return dict(grams=round(grams*100)/100,layers=layers,plate=plate or None)
 
 
-def proposals(db,runs):
+def matches(db):
     # Hash only the final name. Never store the original path or the G-code.
     items={}
     for row in db.execute("SELECT * FROM studio_inbox WHERE queued BETWEEN CAST(strftime('%s','now') AS INTEGER)-21600 AND CAST(strftime('%s','now') AS INTEGER)"):
@@ -74,13 +89,50 @@ def proposals(db,runs):
             continue
         matched.setdefault(index,[]).append(row["id"])
     for index,ids in matched.items():
-        if len(ids)!=1 or ids[0] not in runs:
+        if len(ids)==1:
+            yield ids[0],items[index][0]
+
+
+def tool_profile(db,item):
+    row=db.execute("""SELECT profile FROM studio_materials WHERE name_hash=? AND content_hash=? AND plate=?""",
+                   (item["name_hash"],item["content_hash"],item["plate"])).fetchone()
+    return row[0] if row else None
+
+
+def estimate(db,rid,material,layers,plate):
+    """A forecast from a unique prior slice, without authority to debit stock."""
+    item=next((entry for run,entry in matches(db) if run==rid),None)
+    if not item or item["layers"]!=layers or tool_profile(db,item)!=profile(material):
+        return
+    if item["plate"] and item["plate"]!=plate:
+        return
+    if db.execute("SELECT 1 FROM run_plans WHERE run_id=?",(rid,)).fetchone():
+        return
+    previous=db.execute("SELECT mass,slot,material,conflict FROM local_cloud_checks WHERE run_id=?",(rid,)).fetchone()
+    if previous:
+        slot=db.execute("SELECT slot FROM feed_events WHERE run_id=? LIMIT 1",(rid,)).fetchone()
+        if (previous["conflict"] or previous["mass"]!=item["mass"]
+                or previous["material"] and previous["material"]!=polymer(material)
+                or previous["slot"] and (not slot or previous["slot"]!=slot[0])):
+            return
+    return item["mass"]/100
+
+
+def proposals(db,runs):
+    for rid,item in matches(db):
+        if rid not in runs:
             continue
-        run=runs[ids[0]]
+        run=runs[rid]
         if "platePlan" in run or run["phase"]=="FAILED" or run["protected"]:
             continue
         events=run["events"]
         if len(events)!=1 or not events[0]["reel_id"] or events[0]["layer"]!=1 or events[0].get("issue"):
             continue
-        item=items[index][0]
+        if db.execute("SELECT 1 FROM local_skips WHERE run_id=?",(rid,)).fetchone():
+            continue
+        expected=tool_profile(db,item)
+        if expected:
+            reel=db.execute("SELECT material FROM reels WHERE id=?",(events[0]["reel_id"],)).fetchone()
+            if not reel or profile(reel[0])!=expected:
+                continue
         run["proposal"]=dict(grams=item["mass"]/100,plate=item["plate"] or None,layers=item["layers"])
