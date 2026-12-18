@@ -59,6 +59,7 @@ function render({status,age,values:v,captureError,unconfirmedPrint,etaMs,time,so
       conflict:'Niezgodne dane materiału lub sumy mas'}
     line('p','Bambu Cloud · '+(plan.grams?'plan płyty '+mass(plan.grams):reasons[plan.reason]??'Brak planu'))
     if(plan.skipped) line('p','Pominięto obiekty. Plan całej płyty wymaga korekty.')
+    else if(plan.slotGrams) line('p','Plan AMS · '+Object.entries(plan.slotGrams).map(([slot,g])=>slot+' '+mass(g)).join(' · '))
     else if(plan.grams&&!v.forecast) line('p','Sprawdź podział na szpule w Historii.')
   }
   if(v.pairedPlan){

@@ -21,6 +21,62 @@ class Delayed(TestCase):
         self.job=dict(request_id="random",cloud=task(),title="Cloud",wh=10,rate=1,
                       usage=[dict(id=1,grams=30,version=1),dict(id=2,grams=15,version=1)])
 
+    def record_ams(self,**options):
+        from datetime import datetime,timezone
+        with self.db:
+            self.db.execute("UPDATE reels SET color='#000000'")
+        for part in self.job["cloud"]["amsDetailMapping"]:
+            part["filamentType"]="PLA"
+        for layer,slot in enumerate(("A1","A2","A1"),1):
+            data=dict(task="801",state="RUNNING",active=slot,layer_num=layer,total_layer_num=3,
+                      slots={slot:dict(material="PLA",color="000000")})
+            if layer==2:
+                data.update(options)
+            observe(self.db,"PRIVATE123",data)
+        observe(self.db,"PRIVATE123",dict(task="801",state="FINISH",layer_num=3,total_layer_num=3))
+        self.job["cloud"]["endTime"]=datetime.now(timezone.utc).isoformat()
+
+    def test_identical_black_pla_cannot_swap_ams_amounts(self):
+        self.record_ams()
+        self.job["usage"][0]["grams"]=15
+        self.job["usage"][1]["grams"]=30
+        with self.assertRaisesRegex(ValueError,"AMS"):
+            change(self.db,"job",self.job)
+        self.assertFalse(snapshot(self.db)["jobs"])
+        self.assertEqual([r["grams"] for r in snapshot(self.db)["reels"]],[500,500])
+
+    def test_verified_split_uses_history_not_current_slot_order(self):
+        self.record_ams()
+        from cloud import preview
+        rows=preview(self.db,self.job["cloud"])["rows"]
+        self.assertEqual([r["observedReel"] for r in rows],[1,2])
+        with self.db:
+            self.db.execute("UPDATE reels SET slot='' WHERE id=1")
+            self.db.execute("UPDATE reels SET slot='A1' WHERE id=2")
+            self.db.execute("UPDATE reels SET slot='A2' WHERE id=1")
+        self.assertEqual(preview(self.db,self.job["cloud"])["rows"],rows)
+        change(self.db,"job",dict(self.job,observedSplit=True))
+        self.assertEqual([r["grams"] for r in snapshot(self.db)["reels"]],[485,470])
+
+    def test_unverified_slot_or_skip_cannot_leave_partial_suggestions(self):
+        self.record_ams(unverified_slots=["A2"])
+        self.assertFalse(any("observedReel" in row for row in parse(self.db,self.job["cloud"])["rows"]))
+        with self.assertRaisesRegex(ValueError,"AMS"):
+            change(self.db,"job",dict(self.job,observedSplit=True))
+
+    def test_weighing_invalidates_draft_even_if_material_matches(self):
+        self.record_ams()
+        self.assertTrue(all("observedReel" in row for row in parse(self.db,self.job["cloud"])["rows"]))
+        change(self.db,"weigh",dict(id=2,version=1,gross=580))
+        self.job["usage"][1]["version"]=2
+        with self.assertRaisesRegex(ValueError,"AMS"):
+            change(self.db,"job",dict(self.job,observedSplit=True))
+        self.assertFalse(snapshot(self.db)["jobs"])
+
+    def test_skip_invalidates_split(self):
+        self.record_ams(omitted=True)
+        self.assertFalse(any("observedReel" in row for row in parse(self.db,self.job["cloud"])["rows"]))
+
     def test_black_reels_require_the_right_polymer_and_weight(self):
         with self.db:
             self.db.execute("UPDATE reels SET color='#000000'")

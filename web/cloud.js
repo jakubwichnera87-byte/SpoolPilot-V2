@@ -53,6 +53,8 @@ export function cloudImport(api,getReels,draft){
         box.append(label)
       }
       const reels=getReels().filter(r=>!r.archived&&(report.running||r.grams>0||report.protected.includes(r.id)))
+      const observed=report.rows.every(row=>row.observedReel!=null)
+      if(observed) box.append(node('p','Podział z Bambu Cloud pasuje do historii podajników AMS. Sprawdź masy przed zapisem.'))
       const choices=report.rows.map(row=>{
         const label=node('label',[(row.slot||'Podajnik '+row.key),row.material,row.amount/100+' g'].filter(Boolean).join(' · '))
         const select=node('select','')
@@ -61,6 +63,10 @@ export function cloudImport(api,getReels,draft){
           if(row.compatible&&!row.compatible.includes(r.material)) continue
           const history=report.protected.includes(r.id)?' · tylko historia':''
           select.add(new Option('SP-'+r.id+' · '+[r.slot,r.name,r.material,r.grams+' g'].filter(Boolean).join(' · ')+history,r.id))
+        }
+        if(observed){
+          select.value=String(row.observedReel)
+          select.disabled=true
         }
         label.append(select)
         if(select.options.length===1) label.append(node("span","Brak pasującej szpuli w magazynie."))

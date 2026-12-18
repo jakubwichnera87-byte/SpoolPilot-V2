@@ -106,6 +106,8 @@ def parse(db,task,monitor=None):
     if task.get("startTime") and instant(task["startTime"])>end:
         raise ValueError("Niepoprawna kolejność dat zadania")
     rows=materials(task)
+    if run and not resume and end>=instant(run["started"],True):
+        attach_reels(db,run,rows)
     seconds=number(task,"costTime",1,0,2678400) if task.get("costTime") is not None else None
     return dict(title=field(task,"title"),finished=end.replace(tzinfo=None).isoformat(" "),
                 seconds=seconds,rows=rows,protected=sorted(set(protected(db,end))),
@@ -136,6 +138,58 @@ def materials(task):
     if sum(r["amount"] for r in rows)!=total:
         raise ValueError("Suma mas podajników różni się od masy wydruku")
     return rows
+
+
+def attach_reels(db,run,rows):
+    """Suggest an entire split only when independent AMS observations agree."""
+    if (run["phase"]!="FINISH" or not run["layers"] or run["layer"]!=run["layers"]
+            or not rows or any(not r["slot"] or not r["material"] for r in rows)):
+        return
+    key=run["id"]
+    if db.execute("""SELECT 1 FROM local_skips WHERE run_id=? UNION ALL
+                     SELECT 1 FROM run_plans WHERE run_id=? AND (conflict OR skipped OR mass!=?)""",
+                  (key,key,sum(r["amount"] for r in rows))).fetchone():
+        return
+    evidence=db.execute("""SELECT e.layer,e.slot,e.reel_id,r.material,r.color,t.material AS observed,
+                        t.color AS observed_color,t.tag,g.digest,t.conflict,i.issue,a.reel_id AS archived,
+                        EXISTS(SELECT 1 FROM measurements m WHERE m.reel_id=e.reel_id
+                            AND julianday(m.created)>=julianday(?)) AS weighed
+                        FROM feed_events e
+                        LEFT JOIN reels r ON r.id=e.reel_id
+                        LEFT JOIN local_trays t ON t.run_id=e.run_id AND t.slot=e.slot
+                        LEFT JOIN reel_tags g ON g.reel_id=e.reel_id
+                        LEFT JOIN feed_issues i ON i.event=e.id
+                        LEFT JOIN archive a ON a.reel_id=e.reel_id
+                        WHERE e.run_id=? ORDER BY e.id""",(run["started"],key))
+    verified={}
+    for e in evidence:
+        slot=e["slot"]
+        if ((not verified and e["layer"]!=1) or not e["reel_id"] or not e["observed"]
+                or e["conflict"] or e["issue"] or e["archived"] or e["weighed"]
+                or not e["material"] or e["observed"]!=polymer(e["material"])
+                or e["observed_color"] and "#"+e["observed_color"]!=e["color"].upper()
+                or e["tag"] and e["tag"]!=e["digest"]
+                or slot in verified and verified[slot][0]!=e["reel_id"]):
+            return
+        verified[slot]=(e["reel_id"],e["observed"])
+    if (set(verified)!={r["slot"] for r in rows}
+            or len({v[0] for v in verified.values()})!=len(verified)
+            or any(verified[r["slot"]][1]!=polymer(r["material"]) for r in rows)):
+        return
+    for row in rows:
+        row["observedReel"]=verified[row["slot"]][0]
+
+
+def check_split(rows,usage,required):
+    expected=Counter()
+    for row in rows:
+        if "observedReel" not in row:
+            if required:
+                raise ValueError("Powiązanie AMS się zmieniło. Odśwież podgląd zadania.")
+            return
+        expected[row["observedReel"]]+=row["amount"]
+    if expected!={reel:round(amount*100) for reel,_,amount,_ in usage}:
+        raise ValueError("Masy szpul różnią się od podziału potwierdzonego przez AMS. Sprawdź podajniki.")
 
 
 def check_debits(rows,allocations):

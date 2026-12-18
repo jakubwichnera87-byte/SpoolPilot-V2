@@ -127,6 +127,14 @@ def active_plan(region,serial,token,ids):
         plan=dict(grams=sum(p["amount"] for p in parts)/100)
         if len(parts)==1 and parts[0]["slot"] and parts[0]["material"]:
             plan.update(slot=parts[0]["slot"],material=parts[0]["material"])
+        elif len(parts)>1 and all(part["slot"] for part in parts):
+            # This remains a plate plan, even when several tool rows use one tray.
+            # No reel identity is implied by these amounts.
+            amounts={}
+            for part in parts:
+                slot=part["slot"]
+                amounts[slot]=amounts.get(slot,0)+part["amount"]
+            plan["slotGrams"]={slot:amount/100 for slot,amount in sorted(amounts.items())}
         return plan
     except (OSError,ValueError,TypeError,HTTPException,CookieError,RecursionError,OverflowError,CloudError):
         return dict(reason="unavailable")

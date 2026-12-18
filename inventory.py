@@ -387,6 +387,7 @@ def record_job(db, data, *, energy_known=True,monitor=None):
         raise ValueError("Podział musi odpowiadać masie z raportu Cloud")
     if report:
         cloud.check_debits(report["rows"],allocations)
+        cloud.check_split(report["rows"],usage,data.get("observedSplit") is True)
     cents,energy=electricity(data) if energy_known else (None,None)
     job = db.execute("""INSERT INTO jobs(title,reel,grams,material_cost,power_cost,failed,request_id)
                      VALUES(?,?,?,?,?,?,?)""",

@@ -144,7 +144,7 @@ def replay(root,cycles,interval):
                             endTime=datetime.now(timezone.utc).isoformat(),weight=amount/100,
                             amsDetailMapping=[dict(ams=tray,weight=amount/100,filamentType=plastic)])
                 reel=next(r for r in snapshot(db)["reels"] if r["id"]==tray)
-                action=dict(request_id="check",title=report["title"],cloud=report,wh=10,rate=1,
+                action=dict(request_id="check",title=report["title"],cloud=report,wh=10,rate=1,observedSplit=True,
                             usage=[dict(id=tray,version=reel["version"],grams=amount/100)])
                 change(db,"job",action)
                 try:

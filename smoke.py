@@ -1158,5 +1158,42 @@ G1 E400"""
         state=server.snapshot(db)
         assert not state["runs"] and len(state["jobs"])==1
         assert state["reels"][0]["grams"]==728.13
+    server.DB=tmp+'/matching-ams.sqlite'
+    with closing(server.connect(server.DB)) as db:
+        for slot in ("A2","A3"):
+            server.change(db,"add",dict(name="Black",slot=slot,grams=500,tare=180,price=60,
+                                        color="#000000",material="PLA"))
+    server.monitor.source="cloud"
+    server.monitor.connection("waiting","PRIVATE123")
+    server.monitor.update({"print":dict(gcode_state="RUNNING",subtask_id="801",layer_num=1,total_layer_num=3)})
+    server.monitor.track_cloud(lambda ids:dict(grams=45,slotGrams={"A2":30,"A3":15}))
+    p.reload()
+    p.click("#stock")
+    p.locator("#readings").filter(has_text="Plan AMS · A2 30,00 g · A3 15,00 g").wait_for()
+    server.monitor.connection("disabled")
+    record=Recorder(server.DB,"PRIVATE123")
+    for layer,slot in enumerate(("A2","A3","A2"),1):
+        record(dict(task="801",state="RUNNING",layer_num=layer,total_layer_num=3,active=slot,
+                    slots={slot:dict(color="000000",material="PLA")}))
+    record(dict(task="801",state="FINISH",layer_num=3))
+    finished=dict(task(),endTime=datetime.now(timezone.utc).isoformat(),
+                  amsDetailMapping=[dict(ams=1,weight=30,filamentType="PLA"),dict(ams=2,weight=15,filamentType="PLA")])
+    p.reload()
+    p.click("#log")
+    p.click("#cloudImport summary")
+    p.set_input_files("#cloudFile",dict(name="test.json",mimeType="application/json",buffer=json.dumps(finished).encode()))
+    p.locator("#cloudPreview").filter(has_text="pasuje do historii podajników AMS").wait_for()
+    for i in range(2):
+        selector=p.locator("#cloudPreview select").nth(i)
+        assert selector.is_disabled() and selector.input_value()==str(i+1)
+    p.click("#cloudPreview button")
+    assert p.input_value("dialog [name=grams]")=="30"
+    assert p.input_value("#amounts input[data-id='2']")=="15"
+    p.click("#saveEntry")
+    p.locator("#jobs").get_by_text("Test Cloud",exact=True).wait_for()
+    with closing(server.connect(server.DB)) as db:
+        state=server.snapshot(db)
+        assert not state["runs"] and len(state["jobs"])==1
+        assert {r["slot"]:r["grams"] for r in state["reels"]}=={"A2":470,"A3":485}
     assert not errors,errors
     browser.close()

@@ -39,6 +39,7 @@ function draft(usage,partial,note,name,run,basis){
   if(basis) current.plannedBasis=basis
   if(run?.cloud){
     current.cloud=run.cloud
+    if(run.rows.every(row=>row.observedReel!=null)) current.observedSplit=true
     if(run.resume!=null) current.confirmCloudFinish=run.resume
     fields.printer.value='Bambu Cloud'
     fields.minutes.value=Math.round((run.seconds??0)/60)

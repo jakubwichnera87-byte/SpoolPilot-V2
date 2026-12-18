@@ -91,8 +91,18 @@ class ActivePlan(TestCase):
         self.get(dict(self.job,amsDetailMapping=[dict(ams=0,weight=100),dict(ams=1,weight=95.87)]))
         self.assertNotIn("forecast",self.display())
         self.assertEqual(self.display()["cloudPlan"]["grams"],195.87)
+        self.assertEqual(self.display()["cloudPlan"]["slotGrams"],{"A1":100,"A2":95.87})
         self.clock=31
         self.assertEqual(self.display(),{})
+
+    def test_per_slot_plan_aggregates_tool_rows_and_never_drops_unknown_mass(self):
+        parts=[dict(ams=1,weight=0.03),dict(ams=1,weight=150.12),dict(ams=2,weight=45.72)]
+        def fetch():
+            with patch("bambu.exchange",return_value=dict(hits=[dict(self.job,amsDetailMapping=parts)])):
+                return bambu.active_plan("global","DEMO1","dummy",{"200"})
+        self.assertEqual(fetch(),dict(grams=195.87,slotGrams={"A2":150.15,"A3":45.72}))
+        parts[-1].pop("ams")
+        self.assertEqual(fetch(),dict(grams=195.87))
 
     def test_delayed_response_does_not_follow_next_job(self):
         hold=Event()
